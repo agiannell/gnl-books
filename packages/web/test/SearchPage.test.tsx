@@ -52,7 +52,9 @@ const hit = (sourceId: string | null, over: Record<string, unknown> = {}) => ({
 
 const results = (...books: unknown[]) => ({ data: { searchBooks: books } });
 const imported = { data: { importBook: { __typename: 'Book', id: 'book-1' } } };
-const added = { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ' } } };
+/** The API's reply to AddToShelf: the entry, on the shelf it was asked to go to. */
+const addedAs = (shelf: string) => ({ data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf } } });
+const added = addedAs('TO_READ');
 
 const variablesOf = (api: ReturnType<typeof fakeApi>, operationName: string) =>
   api.calls.flatMap((call, i) => (call.operationName === operationName ? [api.variables[i]] : []));
@@ -153,7 +155,7 @@ describe('SearchPage', () => {
     const api = renderAt('/p/p-2/search', {
       SearchBooks: results(hit('s-1')),
       ImportBook: imported,
-      AddToShelf: added,
+      AddToShelf: addedAs('CURRENTLY_READING'),
     });
     const user = await search('title');
     await screen.findByText('Title s-1');
@@ -164,7 +166,7 @@ describe('SearchPage', () => {
   });
 
   it('offers all three shelves', async () => {
-    renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: added });
+    renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: addedAs('READ') });
     const user = await search('title');
     await screen.findByText('Title s-1');
     expect(screen.getByRole('button', { name: 'Want to read' })).toBeTruthy();
@@ -174,15 +176,16 @@ describe('SearchPage', () => {
   });
 
   it('marks a hit the reader already has, with the shelf it is on', async () => {
-    renderAt('/p/p-2/search', {
-      SearchShelf: shelfOf(['s-1', 'READ'], [null, 'TO_READ']),
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: shelfOf(['s-1', 'READ']),
       SearchBooks: results(hit('s-1'), hit('s-2')),
     });
     await search('title');
     const row = (await screen.findByText('Title s-1')).closest('li')!;
     expect(row.textContent).toContain('On Sam’s shelf: Read');
     expect((within(row).getByRole('button', { name: 'Already read' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Title s-2').closest('li')!.textContent).not.toContain('shelf:');
+    expect(screen.getByText('Title s-2').closest('li')!.textContent).not.toContain('On Sam’s shelf');
+    expect(variablesOf(api, 'SearchShelf')).toContainEqual({ id: 'p-2' });
   });
 
   it('asks before moving a book the reader already has, and moves it once confirmed', async () => {
@@ -190,16 +193,20 @@ describe('SearchPage', () => {
       SearchShelf: shelfOf(['s-1', 'READ']),
       SearchBooks: results(hit('s-1')),
       ImportBook: imported,
-      AddToShelf: added,
+      AddToShelf: addedAs('TO_READ'),
     });
     const user = await search('title');
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
+    expect(screen.getByRole('status').textContent).toBe('Move it from Read to Want to read? It won’t count as read any more.');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Move it' }));
     expect(variablesOf(api, 'AddToShelf')).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Move it' }));
-    expect((await screen.findByRole('status')).textContent).toBe('Moved to Want to read');
+    expect(await screen.findByText('Moved to Want to read')).toBeTruthy();
     expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'TO_READ' }]);
-    expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Want to read');
+    const row = screen.getByText('Title s-1').closest('li')!;
+    expect(row.textContent).toContain('On Sam’s shelf: Want to read');
+    expect(row.contains(document.activeElement)).toBe(true);
     expect(screen.queryByRole('button', { name: 'Move it' })).toBeNull();
   });
 
@@ -208,16 +215,17 @@ describe('SearchPage', () => {
       SearchShelf: shelfOf(['s-1', 'TO_READ']),
       SearchBooks: results(hit('s-1')),
       ImportBook: imported,
-      AddToShelf: added,
+      AddToShelf: addedAs('CURRENTLY_READING'),
     });
     const user = await search('title');
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Reading now' }));
     expect((await screen.findByRole('status')).textContent).toBe('Moved to Reading now');
     expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' }]);
+    expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Reading now');
   });
 
-  it('leaves the book where it is when the move is cancelled', async () => {
+  it('leaves the book where it is when the move is cancelled, and gives focus back', async () => {
     const api = renderAt('/p/p-2/search', {
       SearchShelf: shelfOf(['s-1', 'READ']),
       SearchBooks: results(hit('s-1')),
@@ -227,29 +235,95 @@ describe('SearchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('button', { name: 'Move it' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Want to read' }));
     expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Read');
     expect(api.calls.map((c) => c.operationName)).not.toContain('AddToShelf');
   });
 
+  it('moves to the shelf picked last when the choice changes while asking', async () => {
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: shelfOf(['s-1', 'READ']),
+      SearchBooks: results(hit('s-1')),
+      ImportBook: imported,
+      AddToShelf: addedAs('CURRENTLY_READING'),
+    });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    await user.click(screen.getByRole('button', { name: 'Want to read' }));
+    await user.click(screen.getByRole('button', { name: 'Reading now' }));
+    expect(screen.getByRole('status').textContent).toMatch(/^Move it from Read to Reading now\?/);
+    await user.click(screen.getByRole('button', { name: 'Move it' }));
+    await screen.findByText('Moved to Reading now');
+    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' }]);
+  });
+
+  it('keeps the book on its shelf when a confirmed move fails, and checks the shelf again', async () => {
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: shelfOf(['s-1', 'READ']),
+      SearchBooks: results(hit('s-1')),
+      ImportBook: imported,
+      AddToShelf: { errors: [{ message: 'Profile or book not found' }] },
+    });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    await user.click(screen.getByRole('button', { name: 'Want to read' }));
+    await user.click(screen.getByRole('button', { name: 'Move it' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Profile or book not found');
+    const row = screen.getByText('Title s-1').closest('li')!;
+    expect(row.textContent).toContain('On Sam’s shelf: Read');
+    await waitFor(() => expect(variablesOf(api, 'SearchShelf')).toHaveLength(2));
+    await waitFor(() =>
+      expect((within(row).getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect((within(row).getByRole('button', { name: 'Already read' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('treats a book added from this search as on the shelf', async () => {
-    const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: added });
+    const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: addedAs('READ') });
     const user = await search('title');
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Already read' }));
     await screen.findByText('Added to Read');
+    const row = screen.getByText('Title s-1').closest('li')!;
+    expect(row.textContent).toContain('On Sam’s shelf: Read');
+    expect((within(row).getByRole('button', { name: 'Already read' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
     expect(screen.getByRole('button', { name: 'Move it' })).toBeTruthy();
     expect(variablesOf(api, 'AddToShelf')).toHaveLength(1);
   });
 
-  it('still searches when the reader’s shelf cannot be loaded, and says hits are not marked', async () => {
-    renderAt('/p/p-2/search', {
-      SearchShelf: { errors: [{ message: 'Database unavailable' }] },
+  it('does not let a book be shelved before the reader’s shelf has been checked', async () => {
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: () => new Promise(() => {}),
       SearchBooks: results(hit('s-1')),
     });
-    expect((await screen.findByRole('alert')).textContent).toMatch(/aren’t marked/);
     await search('title');
-    expect(await screen.findByText('Title s-1')).toBeTruthy();
+    await screen.findByText('Title s-1');
+    for (const label of ['Want to read', 'Reading now', 'Already read']) {
+      expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(api.calls.map((c) => c.operationName)).not.toContain('ImportBook');
+  });
+
+  it('still searches when the reader’s shelf cannot be loaded, and adds once it loads again', async () => {
+    renderAt('/p/p-2/search', {
+      SearchShelf: [{ errors: [{ message: 'Database unavailable' }] }, shelfOf(['s-1', 'READ'])],
+      SearchBooks: results(hit('s-1')),
+    });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/can’t be added until it loads/);
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    expect((screen.getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Read'));
+    expect((screen.getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows Not found for a reader the API does not know', async () => {
+    renderAt('/p/p-9/search', { SearchShelf: { data: { profile: null } } });
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
+    expect(screen.queryByLabelText(/title, author or isbn/i)).toBeNull();
   });
 
   it('reports a failed add on that book and lets the reader try again', async () => {
@@ -262,9 +336,11 @@ describe('SearchPage', () => {
     await screen.findByText('Title s-1');
     await user.click(screen.getAllByRole('button', { name: 'Want to read' })[0]!);
     expect((await screen.findByRole('alert')).textContent).toContain('Profile or book not found');
-    // The other book is untouched, and the failed one can be tried again.
+    // The other book is untouched, and the failed one can be tried again once the shelf is checked again.
     expect(screen.getAllByRole('alert')).toHaveLength(1);
-    await user.click(screen.getAllByRole('button', { name: 'Want to read' })[0]!);
+    const retry = screen.getAllByRole('button', { name: 'Want to read' })[0] as HTMLButtonElement;
+    await waitFor(() => expect(retry.disabled).toBe(false));
+    await user.click(retry);
     expect((await screen.findByRole('status')).textContent).toBe('Added to Want to read');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(api.calls.filter((c) => c.operationName === 'AddToShelf')).toHaveLength(2);

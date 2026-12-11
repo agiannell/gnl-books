@@ -6,9 +6,9 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 ## P0 — fix soon (bugs and risk)
 
 - [x] **Search add moves shelved books** (S/M) [2.1]
-  - Mark hits already on the reader's shelf in search ("On your shelf: Read").
-  - Ask before a move (done for moves back toward To read; moving forward needs no confirmation, `web/src/shelfMoves.ts`).
-  - Files: `web/src/SearchPage.tsx`, `core/src/shelf.ts`.
+  - Mark hits already on the reader's shelf in search ("On Sam's shelf: Read"); shelf buttons wait until the shelf has loaded.
+  - Ask before a move back (Read → Reading now → Want to read); forward moves need no confirmation.
+  - Files: `web/src/SearchPage.tsx`, `web/src/shelfMoves.ts`, `web/src/queries.ts`. The API is unchanged.
 - [ ] **Session expiry and network errors** (M) [2.2]
   - Add an Apollo error link that turns 401s into "Session expired, sign in again".
   - Surface silent-renew failures (`web/src/auth.ts`, `web/src/apollo.ts`).

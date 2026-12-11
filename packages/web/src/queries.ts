@@ -308,8 +308,7 @@ export const SEARCH_BOOKS = gql`
   }
 `;
 
-// What the search page needs to mark hits the reader already has: each entry's shelf and the
-// catalog id it was imported from (a search hit has no id of ours yet).
+// Search hits are matched to the reader's shelf by catalog id, since a hit has no id of ours yet.
 export const SEARCH_SHELF = gql`
   query SearchShelf($id: ID!) {
     profile(id: $id) {
@@ -326,14 +325,6 @@ export const SEARCH_SHELF = gql`
     }
   }
 `;
-
-export interface SearchShelfData {
-  profile: {
-    id: string;
-    name: string;
-    shelf: { id: string; shelf: ShelfName; book: { id: string; sourceId: string | null } }[];
-  } | null;
-}
 
 // A search hit becomes one of our books only when it is imported; shelves refer to our id.
 export const IMPORT_BOOK = gql`
@@ -459,6 +450,14 @@ export interface SearchHit {
   coverUrl: string | null;
   seriesName: string | null;
   seriesPosition: number | null;
+}
+
+export interface SearchShelfData {
+  profile: {
+    id: string;
+    name: string;
+    shelf: { id: string; shelf: ShelfName; book: { id: string; sourceId: string | null } }[];
+  } | null;
 }
 
 export interface GoalSummary {
