@@ -11,7 +11,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - the API connecting as a **limited database role**, not `admin`;
 - **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
 
-Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the P0 list (search "add" moving already-shelved books is fixed in PR #45; expired sessions show raw errors; kids can lock the parent PIN from a book page; web TypeScript not strict; old-Safari crash risk), hardcoded config, alarms/backups, UX gaps, docs cleanup.
+Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the P0 list (search "add" moving already-shelved books has a fix open in PR #45; expired sessions show raw errors; kids can lock the parent PIN from a book page; web TypeScript not strict; old-Safari crash risk), hardcoded config, alarms/backups, UX gaps, housekeeping (dependency versions).
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 

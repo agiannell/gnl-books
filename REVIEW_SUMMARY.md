@@ -1,5 +1,7 @@
 # App review — summary
 
+> A snapshot as of 2026-11-12; file names in it may have moved since (for example `test.yml`/`deploy.yml`, `CONTEXT.md` and `TODO.md`). [`REVIEW_TODO.md`](REVIEW_TODO.md) tracks what has been done.
+
 Reviewed 2026-11-12, at the point where the web app, API, open sign-up and join requests are deployed and
 working. Scope: hardcoded configuration, UX (seamless for a family on a shared tablet, nothing confusing,
 features a user would expect), and code structure, bloat, design and best practice across

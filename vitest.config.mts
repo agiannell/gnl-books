@@ -31,7 +31,7 @@ export default defineConfig({
       {
         extends: true,
         // happy-dom, not jsdom: chosen when the author's Node was older than
-        // jsdom 31's 24.15 minimum. Either would work on current Node 24.
+        // jsdom 31's 24.15 minimum.
         plugins: [react()],
         test: {
           name: 'web',
