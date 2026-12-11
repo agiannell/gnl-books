@@ -162,16 +162,27 @@ describe('web', () => {
       DistributionConfig: Match.objectLike({
         Aliases: ['books.gnlfamily.com'],
         DefaultCacheBehavior: Match.objectLike({ ViewerProtocolPolicy: 'redirect-to-https' }),
-        ViewerCertificate: Match.objectLike({ MinimumProtocolVersion: 'TLSv1.2_2021' }),
+        // sni-only, not a dedicated IP, which CloudFront bills at about $600 a month.
+        ViewerCertificate: Match.objectLike({ MinimumProtocolVersion: 'TLSv1.2_2021', SslSupportMethod: 'sni-only' }),
       }),
     });
   });
 
-  it('requests the certificate in us-east-1, where CloudFront needs it', () => {
-    // DnsValidatedCertificate is a custom resource, not AWS::CertificateManager::Certificate.
-    template.hasResourceProperties('AWS::CloudFormation::CustomResource', {
-      DomainName: 'books.gnlfamily.com',
-      Region: 'us-east-1',
+  it('uses the shared gnlfamily.com certificate from aws-foundation instead of creating one', () => {
+    // A DnsValidatedCertificate is a custom resource that calls ACM in us-east-1.
+    template.resourcePropertiesCountIs('AWS::CloudFormation::CustomResource', { Region: 'us-east-1' }, 0);
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 0);
+
+    const parameters = template.findParameters('*', {
+      Type: 'AWS::SSM::Parameter::Value<String>',
+      Default: '/foundation/certificate/gnlfamily-wildcard',
+    });
+    expect(Object.keys(parameters)).toHaveLength(1);
+    const [certificateParameter] = Object.keys(parameters);
+    template.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        ViewerCertificate: Match.objectLike({ AcmCertificateArn: { Ref: certificateParameter } }),
+      }),
     });
   });
 

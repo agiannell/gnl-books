@@ -52,6 +52,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 - **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users, plus a throwaway test sign-up made while testing join requests. **Delete that test user** (it has no family or data) once the owner has finished testing. A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
+- **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
 - The DSQL cluster is the only copy of the data; there is **no backup plan yet** (it is on the P1 list). The cluster and the pool are RETAIN with deletion protection.
 
 ## Deploy and verify

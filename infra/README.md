@@ -8,7 +8,7 @@ The AWS CDK app (TypeScript) that defines everything gnl-books runs on, in one s
 |---|---|
 | Database | An Aurora DSQL cluster (retained, deletion-protected). |
 | Migrations | A Lambda that applies `db/migrations/*.sql` and then provisions the API's limited database role, run by a CDK trigger on every deploy that changes it. |
-| Web | A private S3 bucket and a CloudFront distribution on the site domain, with a certificate and Route 53 records. A response headers policy sets the content security policy. Hashed `assets/*` are cached for a year; everything else is `no-cache`. |
+| Web | A private S3 bucket and a CloudFront distribution on the site domain, using the shared certificate from `aws-foundation`, and Route 53 records. A response headers policy sets the content security policy. Hashed `assets/*` are cached for a year; everything else is `no-cache`. |
 | Auth | A Cognito user pool (retained, deletion-protected, email sign-up) with a public PKCE app client and a hosted-UI domain. |
 | API | The GraphQL Lambda behind an API Gateway HTTP API, reached through CloudFront at `/graphql` on the site's own origin. |
 
@@ -18,6 +18,7 @@ The database has two roles. The migration runner connects as `admin`; the API co
 
 - Node 24 and Yarn 1; run `yarn install` at the repo root.
 - AWS credentials for the target account, and the region bootstrapped for CDK.
+- The `aws-foundation` stack deployed in the same account. It owns the `*.gnlfamily.com` CloudFront certificate (SSM parameter `/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert.
 - The web build: `yarn build:web` from the repo root. The stack publishes `packages/web/dist`, so synth, diff and deploy fail without it.
 - A Secrets Manager secret named `gnl-books/app` holding JSON with a `hardcoverApiKey` key. It is created by hand, not by the stack, and the API cannot search for books until it exists. (`gnl-books/cdk` is created and owned by the stack.)
 
