@@ -486,7 +486,7 @@ At step 8, on a shared device (kitchen Echo / Show 15):
 
 ## Risks
 
-- **Five unfamiliar technologies at once** (DSQL, Pothos/Apollo, React Router v7, Cognito+OAuth, Alexa/APL). The single biggest risk to the project shipping. Mitigated by the build order: useful app by step 7, voice and widget as additive.
+- **Five unfamiliar technologies at once** (DSQL, Pothos/Apollo, React Router 8, Cognito+OAuth, Alexa/APL). The single biggest risk to the project shipping. Mitigated by the build order: useful app by step 7, voice and widget as additive.
 - **Apollo's two entry points** (Lambda vs standalone) can drift. Keeping the schema and all resolver logic in `schema.ts`, with both entry points as thin wrappers, is the discipline that prevents "works locally, breaks deployed."
 - **DSQL optimistic concurrency.** Forgetting retry logic produces rare, confusing failures under concurrent writes. The `withRetry()` wrapper must be the only way `core` opens a transaction.
 - **DSQL migration constraints** — one DDL per transaction, DDL separate from DML, `OC001` retries expected. The runner has to be built for this from the start.

@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Read first
 
-- `HANDOFF.md` is the first thing to read: where the project stands, decisions already made, how the owner likes to work, and state that lives outside the repo (secrets, users, CI). `TODO.md` is the checklist; `REVIEW_SUMMARY.md` / `REVIEW_TODO.md` are the latest review and its task list.
+- `HANDOFF.md` is the first thing to read: where the project stands, decisions already made, how the owner likes to work, and state that lives outside the repo (secrets, users, CI). `TODO.md` is the owner's local checklist, kept out of git because the repo is public (it may not exist on your machine); `REVIEW_SUMMARY.md` / `REVIEW_TODO.md` are the latest review and its task list.
 - Each workspace has its own `CLAUDE.md` with its commands, architecture and test traps: `infra/`, `packages/core/`, `packages/graphql/`, `packages/web/`. Read the one you are about to work in.
-- `PLAN.md` is the original design (schema, API, auth, build order); the Alexa and Echo parts of it are shelved. `CONTEXT.md` is an older handoff and is partly stale. The plan was partly written from memory, so verify any package or version it names against the registry (`npm view <pkg>`).
+- `PLAN.md` is the original design (schema, API, auth, build order); the Alexa and Echo parts of it are shelved. The plan was partly written from memory, so verify any package or version it names against the registry (`npm view <pkg>`).
 - The app is built and deployed (the web app, the API, the infra). The Alexa skill and Echo widget were shelved on 2026-11-10; do not treat them as planned work.
 
 ## Commands
@@ -38,7 +38,7 @@ DATABASE_URL="postgres://admin:${E}@${H}:5432/postgres?sslmode=verify-full" yarn
 
 `jsonb` columns (`books.authors`, `shelf_entries.tags`) are written as `JSON.stringify(...)` text, because `pg` would send a JS array as a Postgres array, which `jsonb` rejects. Reads come back already parsed. The types encode this.
 
-Run tests from the repo root only. Projects are defined inline in the root `vitest.config.mts` (`infra` has the CDK cleanup setup file; `packages` is node-only and skips `packages/web`; `web` runs the SPA's tests in happy-dom with Testing Library, because jsdom 31 needs Node 24.15 or later and the author's machine has 24.12). `packages/web/test/auth.live.test.ts` hits the real Cognito discovery endpoint and only runs with `VITE_LIVE_COGNITO=1`. Running Vitest from inside a workspace finds no config and silently drops the setup file and timeout, so workspaces have no `test` script. Every workspace needs a `typecheck` script, or the root `yarn workspaces run typecheck` errors. `vitest run` exits 1 when a project has no tests yet. Only the web workspace has a lint script (`yarn workspace @gnl-books/web lint`, oxlint); CI does not run it.
+Run tests from the repo root only. Projects are defined inline in the root `vitest.config.mts` (`infra` has the CDK cleanup setup file; `packages` is node-only and skips `packages/web`; `web` runs the SPA's tests in happy-dom with Testing Library; it was chosen because jsdom 31 needs Node 24.15 or later, which an earlier machine lacked, and nothing has needed jsdom since). `packages/web/test/auth.live.test.ts` hits the real Cognito discovery endpoint and only runs with `VITE_LIVE_COGNITO=1`. Running Vitest from inside a workspace finds no config and silently drops the setup file and timeout, so workspaces have no `test` script. Every workspace needs a `typecheck` script, or the root `yarn workspaces run typecheck` errors. `vitest run` exits 1 when a project has no tests yet. Only the web workspace has a lint script (`yarn workspace @gnl-books/web lint`, oxlint); CI does not run it.
 
 ## Architecture (big picture)
 

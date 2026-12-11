@@ -66,7 +66,6 @@ Deploys are manual: **Actions → Deploy → Run workflow** in GitHub (typecheck
 |---|---|
 | [`HANDOFF.md`](HANDOFF.md) | Current state, decisions already made, access, deploy and verify runbook. Start here when picking the project up. |
 | [`PLAN.md`](PLAN.md) | The original design: schema, API, auth, build order. The Alexa and Echo Show parts are shelved. |
-| [`TODO.md`](TODO.md) | The build checklist. |
 | [`REVIEW_SUMMARY.md`](REVIEW_SUMMARY.md), [`REVIEW_TODO.md`](REVIEW_TODO.md) | The latest whole-app review and the tasks it produced. |
 | [`CLAUDE.md`](CLAUDE.md) | Conventions and traps for AI coding assistants; also a dense reference for people. Each workspace has one too. |
 
