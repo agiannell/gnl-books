@@ -194,15 +194,16 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 
 ## P3 — docs and housekeeping
 
-- [ ] **`CLAUDE.md`** (S) [9]
-  - Rewrite the intro ("Early stage…"), the lint note and the architecture section (no Alexa/Echo clients).
-- [ ] **`CONTEXT.md`** (S) [9]
-  - Refresh it, or retire it in favour of TODO.md.
-- [ ] **Root README** (M) [9]
+- [x] **`CLAUDE.md`** (S) [9]
+  - Rewrite the intro ("Early stage…"), the lint note and the architecture section (no Alexa/Echo clients). Done in PR #44.
+- [x] **`CONTEXT.md`** (S) [9]
+  - Retired: deleted, since `HANDOFF.md` replaced it.
+- [x] **Root README** (M) [9]
   - What the app is, setup, the hand-made `gnl-books/app` secret, bootstrap, deploy, tests (including local Postgres).
-  - Replace the boilerplate `infra/README.md`.
-- [ ] **`TODO.md` and `PLAN.md`** (S) [9]
+  - Replace the boilerplate `infra/README.md`. Both done in PR #44.
+- [x] **`TODO.md` and `PLAN.md`** (S) [9]
   - Prune stale lines ("Admin-created users only", Alexa open questions, "React Router v7").
+  - `TODO.md` is now kept out of git (it named a personal email, and the other personal repos keep theirs local).
 - [ ] **Dependency versions** (S) [9]
   - Align duplicates across workspaces (`vite`, `@vitejs/plugin-react`, `tsx`).
   - Add `packageManager` and `engines`.

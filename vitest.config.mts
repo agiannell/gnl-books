@@ -30,8 +30,8 @@ export default defineConfig({
       },
       {
         extends: true,
-        // happy-dom, not jsdom: jsdom 31 needs Node 24.15 or later, and this
-        // machine has 24.12 (CI is fine, .nvmrc resolves to the newest 24).
+        // happy-dom, not jsdom: chosen when the author's Node was older than
+        // jsdom 31's 24.15 minimum. Either would work on current Node 24.
         plugins: [react()],
         test: {
           name: 'web',

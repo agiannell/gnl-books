@@ -1,6 +1,6 @@
 # HANDOFF
 
-Written 2026-11-12 for whoever (or whichever Claude account) picks this project up next. The earlier Claude account's memory does not carry over, so what it knew is written down here. Read this, then the root `CLAUDE.md`, then the `CLAUDE.md` in the workspace you are touching. `TODO.md` is the checklist, `PLAN.md` is the original design, `REVIEW_SUMMARY.md` / `REVIEW_TODO.md` are the latest review and the work it produced.
+Written 2026-11-12 for whoever (or whichever Claude account) picks this project up next, and picked up on 2026-12-10 on a new machine and a new Claude account. A Claude account's memory does not carry over, so what it knew is written down here. Read this, then the root `CLAUDE.md`, then the `CLAUDE.md` in the workspace you are touching. `TODO.md` is the owner's local checklist (kept out of git, since the repo is public), `PLAN.md` is the original design, `REVIEW_SUMMARY.md` / `REVIEW_TODO.md` are the latest review and the work it produced.
 
 ## What this is, and where it stands
 
@@ -11,7 +11,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - the API connecting as a **limited database role**, not `admin`;
 - **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
 
-Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the P0 list (search "add" moves already-shelved books; expired sessions show raw errors; kids can lock the parent PIN from a book page; web TypeScript not strict; old-Safari crash risk), hardcoded config, alarms/backups, UX gaps, docs cleanup.
+Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the P0 list (search "add" moving already-shelved books is fixed in PR #45; expired sessions show raw errors; kids can lock the parent PIN from a book page; web TypeScript not strict; old-Safari crash risk), hardcoded config, alarms/backups, UX gaps, docs cleanup.
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 
@@ -33,7 +33,6 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 - **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", the owner merges and **deploys themselves**, then Claude verifies live from logs.
 - **Brief what/why above every file edit.** Use the Write/Edit tools for file contents, never shell heredocs or redirects (shell is for commands, git and scaffolders). One file per call.
 - **Install with `yarn add`** (never hand-typed versions), and use official scaffolders. For a workspace add use `--registry https://registry.npmjs.org` (see the registry trap below).
-- **Skip Snyk scans in this repo.** The owner's global instructions say to scan, but they apply only to work repos under `~/pluralsight`; here, skip silently.
 - **Keep the repo free of AWS account ids, hosted-zone ids and personal details** (it is public). Use placeholders; tests use the fake account `111111111111`.
 - **Critical examination:** say what is wrong or risky rather than agreeing. Report failures with output; state what was skipped. Mutation-check tests (break the code, see it fail, restore).
 - Commit messages and PR descriptions end with the attribution lines the session specifies.
@@ -42,9 +41,9 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 - **AWS:** `zsh -ic 'assume agiannell >/dev/null 2>&1; <aws or cdk command>'`. Each Bash call is a fresh shell, so the `assume` goes inside every call. Prefer `--query` so account ids are never printed. Read-only calls are fine; ask before anything that changes the account.
 - **An auto-mode permission classifier may refuse** applying migrations to the production cluster, creating a scratch DSQL cluster, and granting IAM changes. Do not work around it. The tested alternative for database work is a **throwaway local Postgres** (recipe in `packages/core/CLAUDE.md`): it reproduces the cluster's generated `schema.ts` exactly and runs `joinRequests.live.test.ts`. Migrations reach production through the deploy's runner.
-- **GitHub CLI** (`gh`) is authenticated as the repo owner. `gh auth refresh -h github.com -s user` is needed only for billing endpoints.
+- **GitHub:** use the GitHub MCP tools for PRs, issues and reviews, not the `gh` CLI (the owner's preference; `gh` is not signed in on the current machine). `git push` works over SSH.
 - **Yarn registry trap:** Yarn 1 in a workspaces repo ignores the project `.npmrc` and reads `~/.yarnrc`, which on the owner's machine points at a private Artifactory mirror. The project `.yarnrc` fixes root commands; a `yarn workspace <ws> add` still needs `--registry https://registry.npmjs.org`. CI fails the build if `yarn.lock` contains a non-public host. A workspace `add` can also leave `node_modules` without vitest; `yarn install --frozen-lockfile` restores it.
-- **Node 24.12 locally**; `jsdom` 31 needs 24.15+, so the web tests use happy-dom.
+- **Node 24.22 locally** (it was 24.12, which is why the web tests use happy-dom: `jsdom` 31 needs 24.15+).
 
 ## State that lives outside the repo
 
@@ -62,7 +61,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 3. Verify from logs (no sign-in needed): the migration runner's log (`/aws/lambda/<MigrationRunner function>`) shows `applying NNNN_…` and `applied N migration(s)`; the API function's log has no `ERROR`/`denied`/`42501`/`AccessDenied`; the API role's policy has `dsql:DbConnect` (not admin). Anything needing a signed-in user (the browser flows) the owner checks and reports.
 4. A new migration is applied by the runner on deploy, so the API briefly runs old code against the new schema; write migrations additively (nullable columns, new tables).
 
-Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued with no jobs for hours and ended one Deploy in `startup_failure`; the workflow files were fine. If a deploy "doesn't start", check githubstatus.com and `gh run list` before suspecting the workflow, then re-run once healthy.
+Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued with no jobs for hours and ended one Deploy in `startup_failure`; the workflow files were fine. If a deploy "doesn't start", check githubstatus.com and the repo's Actions tab before suspecting the workflow, then re-run once healthy.
 
 ## Gotchas learned the hard way
 
