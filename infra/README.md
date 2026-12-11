@@ -36,7 +36,7 @@ yarn typecheck
 
 ## Deploying
 
-Deploys go through the manual GitHub Actions workflow (**Actions → Deploy → Run workflow**), which assumes an AWS role over OIDC in the `production` environment, runs typecheck and tests, builds the web app, shows the `cdk diff`, and deploys (about three minutes). The runbook, including how to check the result from the logs, is in [`HANDOFF.md`](../HANDOFF.md).
+Every push to `main` deploys through GitHub Actions (`.github/workflows/ci.yml`). Once the checks pass for that commit, the `deploy` job assumes an AWS role over OIDC in the `production` environment, builds the web app, shows the `cdk diff`, and deploys (about three minutes). Deploys never overlap; a later one waits. **Actions → CI → Run workflow** on `main` re-runs one. The runbook, including how to check the result from the logs, is in [`HANDOFF.md`](../HANDOFF.md).
 
 New migrations are applied by the runner during the deploy, so the API briefly runs the old code against the new schema; write migrations additively.
 

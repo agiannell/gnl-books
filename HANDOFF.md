@@ -30,7 +30,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 ## How the owner likes to work with Claude
 
-- **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", the owner merges and **deploys themselves**, then Claude verifies live from logs.
+- **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", the owner merges (**merging deploys**, since 2026-12), then Claude verifies live from logs.
 - **Brief what/why above every file edit.** Use the Write/Edit tools for file contents, never shell heredocs or redirects (shell is for commands, git and scaffolders). One file per call.
 - **Install with `yarn add`** (never hand-typed versions), and use official scaffolders. For a workspace add use `--registry https://registry.npmjs.org` (see the registry trap below).
 - **Skip Snyk scans in this repo.** The owner's global instructions say to scan, but they apply only to work repos under `~/pluralsight`; here, skip silently.
@@ -49,7 +49,8 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 ## State that lives outside the repo
 
 - **Secrets Manager `gnl-books/app`** (hand-made, never touched by CDK): JSON with key `hardcoverApiKey`, the Hardcover token. Never put the token through chat or the repo. The API cannot work without this secret. **`gnl-books/cdk`** is stack-owned (`parentTokenKey`, the PIN-unlock signing key).
-- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, workflows `test.yml` (on push/PR) and `deploy.yml` (manual only).
+- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, one workflow `ci.yml` (checks on push/PR, then deploys on push to `main`).
+- **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM and the account's budget alert. It must be deployed before this stack can use them.
 - **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users, plus a throwaway test sign-up made while testing join requests. **Delete that test user** (it has no family or data) once the owner has finished testing. A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
@@ -57,8 +58,8 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 ## Deploy and verify
 
-1. Merge to `main`. `test.yml` runs on push.
-2. The owner starts **Actions → Deploy → Run workflow** (typecheck, tests, web build, `cdk diff`, `cdk deploy`, about 3 minutes). Local fallback: `yarn typecheck && yarn test && yarn build:web && cd infra && yarn cdk diff && yarn cdk deploy` under `assume`.
+1. Merge to `main`. `ci.yml` runs the checks on that commit, then its `deploy` job deploys it (web build, `cdk diff`, `cdk deploy`, about 3 minutes). Deploys queue rather than overlap. To re-run one: **Actions → CI → Run workflow** on `main`.
+2. Local fallback, with the owner's go-ahead: `yarn typecheck && yarn test && yarn build:web && cd infra && yarn cdk diff && yarn cdk deploy` under `assume`.
 3. Verify from logs (no sign-in needed): the migration runner's log (`/aws/lambda/<MigrationRunner function>`) shows `applying NNNN_…` and `applied N migration(s)`; the API function's log has no `ERROR`/`denied`/`42501`/`AccessDenied`; the API role's policy has `dsql:DbConnect` (not admin). Anything needing a signed-in user (the browser flows) the owner checks and reports.
 4. A new migration is applied by the runner on deploy, so the API briefly runs old code against the new schema; write migrations additively (nullable columns, new tables).
 

@@ -58,7 +58,7 @@ Note that the dev server proxies `/graphql` to the **deployed** API, so a local 
 
 ## Deploying
 
-Deploys are manual: **Actions → Deploy → Run workflow** in GitHub (typecheck, tests, web build, `cdk diff`, `cdk deploy`). The migration runner applies new migrations as part of the deploy. See [`infra`](infra) for what the stack contains and the secrets it expects.
+Every push to `main` deploys from GitHub Actions once the checks pass for that commit (typecheck, tests, web build, synth, then `cdk diff` and `cdk deploy`), so merging a PR deploys it. **Actions → CI → Run workflow** on `main` re-runs a deploy. The migration runner applies new migrations as part of the deploy. See [`infra`](infra) for what the stack contains and the secrets it expects.
 
 ## Documentation
 
