@@ -73,9 +73,10 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - What DSQL supports: AWS Backup or a snapshot.
   - Write a restore runbook.
 - [x] **Deploy workflow guards** (S) [8]
-  - A `concurrency` group for deploys (`ci.yml`, `deploy-production`, never cancelled).
+  - A `concurrency` group for deploys (`ci.yml`, `deploy-production`): one in progress is never cancelled; a newer push replaces one still waiting.
   - `timeout-minutes` on the jobs.
   - The lockfile host check runs in the `check` job the deploy depends on.
+  - Only the head of `main` deploys, so "Re-run jobs" on an older run cannot roll production back.
 - [ ] **Diff review before deploy** (M) [8]
   - Run `cdk diff` on PRs (needs read-only creds).
   - ~~Gate deploys on a green `test.yml` for the same commit.~~ Done: the deploy job `needs` the checks in the same run.
