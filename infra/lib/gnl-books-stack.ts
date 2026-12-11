@@ -234,9 +234,9 @@ export class GnlBooksStack extends cdk.Stack {
       deletionProtection: true,
     });
 
-    // Hosted UI. A Cognito-owned prefix domain: a custom domain would need
-    // another us-east-1 certificate for no benefit at family scale. The prefix
-    // is unique per region, so the first deploy fails if someone else has it.
+    // Hosted UI. A Cognito-owned prefix domain: a custom domain adds DNS and
+    // certificate wiring for no benefit at family scale. The prefix is unique
+    // per region, so the first deploy fails if someone else has it.
     const userPoolDomain = this.userPool.addDomain('HostedUiDomain', {
       cognitoDomain: { domainPrefix: AUTH_DOMAIN_PREFIX },
     });
