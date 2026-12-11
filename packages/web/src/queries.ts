@@ -308,6 +308,24 @@ export const SEARCH_BOOKS = gql`
   }
 `;
 
+// Search hits are matched to the reader's shelf by catalog id, since a hit has no id of ours yet.
+export const SEARCH_SHELF = gql`
+  query SearchShelf($id: ID!) {
+    profile(id: $id) {
+      id
+      name
+      shelf {
+        id
+        shelf
+        book {
+          id
+          sourceId
+        }
+      }
+    }
+  }
+`;
+
 // A search hit becomes one of our books only when it is imported; shelves refer to our id.
 export const IMPORT_BOOK = gql`
   mutation ImportBook($sourceId: String!) {
@@ -432,6 +450,14 @@ export interface SearchHit {
   coverUrl: string | null;
   seriesName: string | null;
   seriesPosition: number | null;
+}
+
+export interface SearchShelfData {
+  profile: {
+    id: string;
+    name: string;
+    shelf: { id: string; shelf: ShelfName; book: { id: string; sourceId: string | null } }[];
+  } | null;
 }
 
 export interface GoalSummary {
