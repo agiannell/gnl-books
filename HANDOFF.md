@@ -4,7 +4,7 @@ Written 2026-11-12 for whoever (or whichever Claude account) picks this project 
 
 ## What this is, and where it stands
 
-A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-west-2`): a React SPA, a GraphQL Lambda, Aurora DSQL, Cognito. Adults sign in; kids are profiles. It is **deployed and working**. Everything through PR #43 is merged and deployed:
+A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-west-2`): a React SPA, a GraphQL Lambda, Aurora DSQL, Cognito. Adults sign in; kids are profiles. It is **deployed and working**. Every merge to `main` deploys (see "Deploy and verify"). What was built through PR #43:
 
 - shelves, search (Hardcover), manual add, book page (rating, review, progress, finish), reading goals, CSV export in Goodreads' format, time zone, parent PIN gate, a Settings page (readers, join requests, goals, time zone, export);
 - Radix Themes UI, favicon and apple-touch icon, search relevance ranking, remove-from-shelf;
@@ -15,7 +15,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 
-**Repo state at writing:** `main` matches production for code. It also includes the review docs, this file, the READMEs and the workspace `CLAUDE.md` files (PR #44, docs only, nothing to deploy).
+**Repo state:** every push to `main` deploys, so once its CI run is green, `main` is what runs in production. A red or cancelled run means the previous commit is still live.
 
 ## Decisions already made (do not reopen without a reason)
 
@@ -30,7 +30,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 ## How the owner likes to work with Claude
 
-- **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", the owner merges and **deploys themselves**, then Claude verifies live from logs.
+- **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", the owner merges (**merging deploys**, since the automatic-deploy PR), then Claude verifies live from logs.
 - **Brief what/why above every file edit.** Use the Write/Edit tools for file contents, never shell heredocs or redirects (shell is for commands, git and scaffolders). One file per call.
 - **Install with `yarn add`** (never hand-typed versions), and use official scaffolders. For a workspace add use `--registry https://registry.npmjs.org` (see the registry trap below).
 - **Keep the repo free of AWS account ids, hosted-zone ids and personal details** (it is public). Use placeholders; tests use the fake account `111111111111`.
@@ -48,8 +48,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 ## State that lives outside the repo
 
 - **Secrets Manager `gnl-books/app`** (hand-made, never touched by CDK): JSON with key `hardcoverApiKey`, the Hardcover token. Never put the token through chat or the repo. The API cannot work without this secret. **`gnl-books/cdk`** is stack-owned (`parentTokenKey`, the PIN-unlock signing key).
-- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, workflows `test.yml` (on push/PR) and `deploy.yml` (manual only).
-- **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users, plus a throwaway test sign-up made while testing join requests. **Delete that test user** (it has no family or data) once the owner has finished testing. A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
+- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, one workflow `ci.yml` (checks on push/PR, then deploys on push to `main`).- **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users, plus a throwaway test sign-up made while testing join requests. **Delete that test user** (it has no family or data) once the owner has finished testing. A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
 - **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
@@ -57,8 +56,8 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 ## Deploy and verify
 
-1. Merge to `main`. `test.yml` runs on push.
-2. The owner starts **Actions → Deploy → Run workflow** (typecheck, tests, web build, `cdk diff`, `cdk deploy`, about 3 minutes). Local fallback: `yarn typecheck && yarn test && yarn build:web && cd infra && yarn cdk diff && yarn cdk deploy` under `assume`.
+1. Merge to `main`. `ci.yml` runs the checks on that commit, then its `deploy` job deploys it (web build, `cdk diff`, `cdk deploy`, about 3 minutes). Deploys never overlap; if several merges land during one, only the newest waiting run goes ahead (it contains the others) and the skipped runs show as cancelled. To re-deploy, use **Actions → CI → Run workflow** on `main`, never "Re-run jobs" on an older run: that would deploy the older commit, and the deploy job refuses any commit that is no longer the head of `main`.
+2. Local fallback, with the owner's go-ahead: `yarn typecheck && yarn test && yarn build:web && cd infra && yarn cdk diff && yarn cdk deploy` under `assume`.
 3. Verify from logs (no sign-in needed): the migration runner's log (`/aws/lambda/<MigrationRunner function>`) shows `applying NNNN_…` and `applied N migration(s)`; the API function's log has no `ERROR`/`denied`/`42501`/`AccessDenied`; the API role's policy has `dsql:DbConnect` (not admin). Anything needing a signed-in user (the browser flows) the owner checks and reports.
 4. A new migration is applied by the runner on deploy, so the API briefly runs old code against the new schema; write migrations additively (nullable columns, new tables).
 

@@ -13,10 +13,10 @@ yarn test --project infra          # the stack's Template assertions and the mig
 yarn build:web                     # REQUIRED before synth/diff/deploy: the stack publishes packages/web/dist
 cd infra && yarn cdk synth         # needs CDK_DEFAULT_ACCOUNT (set by the credentials); does a real Route 53 lookup
 cd infra && yarn cdk diff          # read this before any deploy, especially for a DSQL cluster replacement
-cd infra && yarn cdk deploy --require-approval never   # normally run by .github/workflows/deploy.yml, not by hand
+cd infra && yarn cdk deploy --require-approval never   # normally run by the deploy job in .github/workflows/ci.yml, not by hand
 ```
 
-Deploys go through the manual GitHub Actions workflow (`workflow_dispatch`, `production` environment, OIDC). Ask the user before deploying, from CI or locally. `cdk.json` runs `npx tsc` before every synth, so synth is slow and fails on any type error.
+Deploys run from GitHub Actions on every push to `main`, after the checks pass for that commit (`ci.yml`'s `deploy` job, `production` environment, OIDC), so merging a PR deploys it. Ask the user before deploying locally or re-running the workflow. `cdk.json` runs `npx tsc` before every synth, so synth is slow and fails on any type error.
 
 ## Layout
 

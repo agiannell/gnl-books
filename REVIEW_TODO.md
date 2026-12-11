@@ -43,12 +43,12 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 
 - [ ] **Web config from env** (M) [3]
   - Cognito region, pool id, client id and hosted-UI URL from `VITE_*` env (`web/src/config.ts`).
-  - Fill it from stack outputs in `deploy.yml`, or have the stack write `config.json` into the site.
+  - Fill it from stack outputs in the deploy job (`ci.yml`), or have the stack write `config.json` into the site.
 - [ ] **Dev proxy target from env** (S) [3]
   - `web/vite.config.ts`, so local dev can point at something other than production.
 - [ ] **Infra config module** (M) [3, 8]
   - Add `infra/config.ts` reading CDK context: domains, region, hosted-UI prefix, dev port, secret names, throttle, memory/timeouts, token lifetimes, resource-name prefix.
-  - Update the infra tests and `test.yml` to use it.
+  - Update the infra tests and `ci.yml` to use it.
 - [ ] **One dev port** (S) [3]
   - Shared between `LOCAL_DEV_URL` and `vite.config.ts`.
 - [ ] **Shared limits module** (M) [3]
@@ -72,13 +72,14 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 - [ ] **DSQL backup plan** (M) [2.7] **(verify)**
   - What DSQL supports: AWS Backup or a snapshot.
   - Write a restore runbook.
-- [ ] **Deploy workflow guards** (S) [8]
-  - A `concurrency` group in `deploy.yml`.
+- [x] **Deploy workflow guards** (S) [8]
+  - A `concurrency` group for deploys (`ci.yml`, `deploy-production`): one in progress is never cancelled; a newer push replaces one still waiting.
   - `timeout-minutes` on the jobs.
-  - Run the lockfile host check there too.
+  - The lockfile host check runs in the `check` job the deploy depends on.
+  - Only the head of `main` deploys, so "Re-run jobs" on an older run cannot roll production back.
 - [ ] **Diff review before deploy** (M) [8]
   - Run `cdk diff` on PRs (needs read-only creds).
-  - Gate deploys on a green `test.yml` for the same commit.
+  - ~~Gate deploys on a green `test.yml` for the same commit.~~ Done: the deploy job `needs` the checks in the same run.
 - [ ] **Lint and format** (M) [8]
   - oxlint across all workspaces, plus a formatter (Prettier or Biome) and `.editorconfig`.
   - Root `lint`/`format` scripts, run in CI.
