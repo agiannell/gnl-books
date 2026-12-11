@@ -61,7 +61,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 3. Verify from logs (no sign-in needed): the migration runner's log (`/aws/lambda/<MigrationRunner function>`) shows `applying NNNN_…` and `applied N migration(s)`; the API function's log has no `ERROR`/`denied`/`42501`/`AccessDenied`; the API role's policy has `dsql:DbConnect` (not admin). Anything needing a signed-in user (the browser flows) the owner checks and reports.
 4. A new migration is applied by the runner on deploy, so the API briefly runs old code against the new schema; write migrations additively (nullable columns, new tables).
 
-Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued with no jobs for hours and ended one Deploy in `startup_failure`; the workflow files were fine. If a deploy "doesn't start", check githubstatus.com and the repo's Actions tab before suspecting the workflow, then re-run once healthy.
+Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued with no jobs for hours and ended one deploy run in `startup_failure`; the workflow files were fine. If a deploy "doesn't start", check githubstatus.com and the repo's Actions tab before suspecting the workflow, then re-run once healthy.
 
 ## Gotchas learned the hard way
 
