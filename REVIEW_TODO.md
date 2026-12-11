@@ -5,9 +5,9 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 
 ## P0 — fix soon (bugs and risk)
 
-- [ ] **Search add moves shelved books** (S/M) [2.1]
+- [x] **Search add moves shelved books** (S/M) [2.1]
   - Mark hits already on the reader's shelf in search ("On your shelf: Read").
-  - Ask before a move.
+  - Ask before a move (done for moves back toward To read; moving forward needs no confirmation, `web/src/shelfMoves.ts`).
   - Files: `web/src/SearchPage.tsx`, `core/src/shelf.ts`.
 - [ ] **Session expiry and network errors** (M) [2.2]
   - Add an Apollo error link that turns 401s into "Session expired, sign in again".

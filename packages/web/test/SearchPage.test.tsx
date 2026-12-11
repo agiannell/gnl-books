@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -7,8 +7,25 @@ import { createApolloClient } from '../src/apollo.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 
+/** The reader's shelf as the search page asks for it: one [catalog id, shelf] pair per entry. */
+const shelfOf = (...entries: [string | null, string][]) => ({
+  data: {
+    profile: {
+      __typename: 'Profile',
+      id: 'p-2',
+      name: 'Sam',
+      shelf: entries.map(([sourceId, shelf], i) => ({
+        __typename: 'ShelfEntry',
+        id: `e-${i + 1}`,
+        shelf,
+        book: { __typename: 'Book', id: `book-${i + 1}`, sourceId },
+      })),
+    },
+  },
+});
+
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
-  const api = fakeApi(handlers);
+  const api = fakeApi({ SearchShelf: shelfOf(), ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   // Only the pages, not App: App adds the sign-in gate, which is tested on its own.
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
@@ -37,6 +54,9 @@ const results = (...books: unknown[]) => ({ data: { searchBooks: books } });
 const imported = { data: { importBook: { __typename: 'Book', id: 'book-1' } } };
 const added = { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ' } } };
 
+const variablesOf = (api: ReturnType<typeof fakeApi>, operationName: string) =>
+  api.calls.flatMap((call, i) => (call.operationName === operationName ? [api.variables[i]] : []));
+
 const search = async (text: string) => {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText(/title, author or isbn/i), text);
@@ -54,7 +74,7 @@ describe('SearchPage', () => {
     expect(screen.getByText('by Ann Lee')).toBeTruthy();
     expect(screen.getByText('Dog Man #1')).toBeTruthy();
     expect(screen.getByText('2019 · 200 pages')).toBeTruthy();
-    expect(api.variables[0]).toEqual({ query: 'dog man' });
+    expect(variablesOf(api, 'SearchBooks')).toEqual([{ query: 'dog man' }]);
   });
 
   it('shows each hit’s cover, and a plain tile for a hit without one', async () => {
@@ -111,7 +131,7 @@ describe('SearchPage', () => {
     expect(button.disabled).toBe(true);
     await user.type(screen.getByLabelText(/title, author or isbn/i), '   ');
     expect(button.disabled).toBe(true);
-    expect(api.calls).toEqual([]);
+    expect(variablesOf(api, 'SearchBooks')).toEqual([]);
   });
 
   it('shows the API’s message when the search fails, and nothing from an earlier search', async () => {
@@ -139,19 +159,97 @@ describe('SearchPage', () => {
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Reading now' }));
     expect((await screen.findByRole('status')).textContent).toBe('Added to Reading now');
-    expect(api.calls.map((c) => c.operationName)).toEqual(['SearchBooks', 'ImportBook', 'AddToShelf']);
-    expect(api.variables[1]).toEqual({ sourceId: 's-1' });
-    expect(api.variables[2]).toEqual({ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' });
+    expect(variablesOf(api, 'ImportBook')).toEqual([{ sourceId: 's-1' }]);
+    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' }]);
   });
 
   it('offers all three shelves', async () => {
     renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: added });
     const user = await search('title');
     await screen.findByText('Title s-1');
+    expect(screen.getByRole('button', { name: 'Want to read' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reading now' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Already read' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Added to Read');
+  });
+
+  it('marks a hit the reader already has, with the shelf it is on', async () => {
+    renderAt('/p/p-2/search', {
+      SearchShelf: shelfOf(['s-1', 'READ'], [null, 'TO_READ']),
+      SearchBooks: results(hit('s-1'), hit('s-2')),
+    });
+    await search('title');
+    const row = (await screen.findByText('Title s-1')).closest('li')!;
+    expect(row.textContent).toContain('On Sam’s shelf: Read');
+    expect((within(row).getByRole('button', { name: 'Already read' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Title s-2').closest('li')!.textContent).not.toContain('shelf:');
+  });
+
+  it('asks before moving a book the reader already has, and moves it once confirmed', async () => {
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: shelfOf(['s-1', 'READ']),
+      SearchBooks: results(hit('s-1')),
+      ImportBook: imported,
+      AddToShelf: added,
+    });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    await user.click(screen.getByRole('button', { name: 'Want to read' }));
+    expect(variablesOf(api, 'AddToShelf')).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Move it' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Moved to Want to read');
+    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'TO_READ' }]);
+    expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Want to read');
+    expect(screen.queryByRole('button', { name: 'Move it' })).toBeNull();
+  });
+
+  it('moves a book forward without asking', async () => {
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: shelfOf(['s-1', 'TO_READ']),
+      SearchBooks: results(hit('s-1')),
+      ImportBook: imported,
+      AddToShelf: added,
+    });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    await user.click(screen.getByRole('button', { name: 'Reading now' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Moved to Reading now');
+    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' }]);
+  });
+
+  it('leaves the book where it is when the move is cancelled', async () => {
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: shelfOf(['s-1', 'READ']),
+      SearchBooks: results(hit('s-1')),
+    });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    await user.click(screen.getByRole('button', { name: 'Want to read' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Move it' })).toBeNull();
+    expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Read');
+    expect(api.calls.map((c) => c.operationName)).not.toContain('AddToShelf');
+  });
+
+  it('treats a book added from this search as on the shelf', async () => {
+    const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: added });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Already read' }));
     await screen.findByText('Added to Read');
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Added to Want to read'));
+    expect(screen.getByRole('button', { name: 'Move it' })).toBeTruthy();
+    expect(variablesOf(api, 'AddToShelf')).toHaveLength(1);
+  });
+
+  it('still searches when the reader’s shelf cannot be loaded, and says hits are not marked', async () => {
+    renderAt('/p/p-2/search', {
+      SearchShelf: { errors: [{ message: 'Database unavailable' }] },
+      SearchBooks: results(hit('s-1')),
+    });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/aren’t marked/);
+    await search('title');
+    expect(await screen.findByText('Title s-1')).toBeTruthy();
   });
 
   it('reports a failed add on that book and lets the reader try again', async () => {

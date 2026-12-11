@@ -308,6 +308,33 @@ export const SEARCH_BOOKS = gql`
   }
 `;
 
+// What the search page needs to mark hits the reader already has: each entry's shelf and the
+// catalog id it was imported from (a search hit has no id of ours yet).
+export const SEARCH_SHELF = gql`
+  query SearchShelf($id: ID!) {
+    profile(id: $id) {
+      id
+      name
+      shelf {
+        id
+        shelf
+        book {
+          id
+          sourceId
+        }
+      }
+    }
+  }
+`;
+
+export interface SearchShelfData {
+  profile: {
+    id: string;
+    name: string;
+    shelf: { id: string; shelf: ShelfName; book: { id: string; sourceId: string | null } }[];
+  } | null;
+}
+
 // A search hit becomes one of our books only when it is imported; shelves refer to our id.
 export const IMPORT_BOOK = gql`
   mutation ImportBook($sourceId: String!) {
