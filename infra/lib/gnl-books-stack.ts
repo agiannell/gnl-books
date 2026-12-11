@@ -12,6 +12,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
@@ -21,6 +22,8 @@ import { Construct } from 'constructs';
 const ZONE_NAME = 'gnlfamily.com';
 const SITE_DOMAIN = 'books.gnlfamily.com';
 const AUTH_DOMAIN_PREFIX = 'gnl-books';
+// Published by aws-foundation, which must be deployed before this stack.
+const CERTIFICATE_PARAMETER = '/foundation/certificate/gnlfamily-wildcard';
 // The stack-owned secret; the API reads PARENT_TOKEN_KEY out of its JSON.
 const CDK_SECRET_NAME = 'gnl-books/cdk';
 const PARENT_TOKEN_KEY = 'parentTokenKey';
@@ -89,16 +92,14 @@ export class GnlBooksStack extends cdk.Stack {
       domainName: ZONE_NAME,
     });
 
-    // CloudFront needs its certificate in us-east-1. DnsValidatedCertificate is
-    // deprecated, but it is the way to create one from this us-west-2 stack
-    // without bootstrapping us-east-1 (a custom resource calls ACM there).
-    // Same approach as smash-bros-battle; if CDK removes the class, this is the
-    // only place to change.
-    const certificate = new acm.DnsValidatedCertificate(this, 'SiteCertificate', {
-      domainName: SITE_DOMAIN,
-      hostedZone,
-      region: 'us-east-1',
-    });
+    // CloudFront needs its certificate in us-east-1. The aws-foundation repo owns
+    // it (*.gnlfamily.com) and publishes its ARN; read at deploy time, so this
+    // stack holds no CloudFormation export that would lock the foundation.
+    const certificate = acm.Certificate.fromCertificateArn(
+      this,
+      'Certificate',
+      ssm.StringParameter.valueForStringParameter(this, CERTIFICATE_PARAMETER),
+    );
 
     // The bucket only holds build output that is redeployed every time, so
     // unlike the database it is not worth retaining.

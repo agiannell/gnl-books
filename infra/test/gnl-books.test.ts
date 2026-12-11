@@ -167,11 +167,20 @@ describe('web', () => {
     });
   });
 
-  it('requests the certificate in us-east-1, where CloudFront needs it', () => {
-    // DnsValidatedCertificate is a custom resource, not AWS::CertificateManager::Certificate.
-    template.hasResourceProperties('AWS::CloudFormation::CustomResource', {
-      DomainName: 'books.gnlfamily.com',
-      Region: 'us-east-1',
+  it('uses the shared gnlfamily.com certificate from aws-foundation instead of creating one', () => {
+    template.resourcePropertiesCountIs('AWS::CloudFormation::CustomResource', { DomainName: 'books.gnlfamily.com' }, 0);
+    template.resourceCountIs('AWS::CertificateManager::Certificate', 0);
+
+    const parameters = template.findParameters('*', {
+      Type: 'AWS::SSM::Parameter::Value<String>',
+      Default: '/foundation/certificate/gnlfamily-wildcard',
+    });
+    const [certificateParameter] = Object.keys(parameters);
+    expect(certificateParameter).toBeDefined();
+    template.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        ViewerCertificate: Match.objectLike({ AcmCertificateArn: { Ref: certificateParameter } }),
+      }),
     });
   });
 

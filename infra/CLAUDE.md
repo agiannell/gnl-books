@@ -33,7 +33,7 @@ Deploys go through the manual GitHub Actions workflow (`workflow_dispatch`, `pro
 - **Cognito:** self sign-up is on (email verified first). The pool is `RETAIN` with deletion protection. The web client is public (PKCE). The API role may call `cognito-idp:AdminGetUser` on this pool only. The pool id, client id and hosted-UI URL are copied **by hand** into `packages/web/src/config.ts` from the stack outputs; recreating the pool means updating that file.
 - **Secrets:** `gnl-books/cdk` is stack-owned (generated `parentTokenKey`). `gnl-books/app` is hand-made (holds `hardcoverApiKey`); the stack imports it by name and never creates or changes it, and the API cannot work until it exists.
 - **Stateful resources are protected:** the DSQL cluster and the user pool are `RETAIN` with deletion protection. The site bucket is `DESTROY` on purpose.
-- The us-east-1 certificate for CloudFront uses the deprecated `DnsValidatedCertificate`, because only us-west-2 is bootstrapped.
+- **Shared resources come from the `aws-foundation` repo** (a sibling repo, one stack in this account): the us-east-1 CloudFront certificate for `*.gnlfamily.com`, read from SSM `/foundation/certificate/gnlfamily-wildcard` at deploy time, and the account's monthly budget alert. The foundation must be deployed before this stack; a missing parameter fails the deploy. Tests and CI synth need no AWS, since the parameter is only resolved by CloudFormation.
 - `aws-cdk` (the CLI) is pinned exactly while `aws-cdk-lib` and `@aws-cdk/aws-dsql-alpha` use `^`; keep them compatible by hand.
 
 ## Tests

@@ -67,8 +67,8 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - CloudWatch alarms and an SNS topic with an email subscription for GraphQL Lambda errors/duration/throttles, API 5xx/429, and the migration runner.
 - [ ] **Log retention** (S) [2.6]
   - On both Lambdas, plus API Gateway access logs.
-- [ ] **Budget alert** (S) [2.6]
-  - An AWS Budget with a small threshold.
+- [x] **Budget alert** (S) [2.6]
+  - An AWS Budget with a small threshold. Covered account-wide by the `aws-foundation` stack ($10/month).
 - [ ] **DSQL backup plan** (M) [2.7] **(verify)**
   - What DSQL supports: AWS Backup or a snapshot.
   - Write a restore runbook.
