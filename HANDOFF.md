@@ -11,7 +11,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - the API connecting as a **limited database role**, not `admin`;
 - **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
 
-Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the P0 list (search "add" moving already-shelved books has a fix open in PR #45; expired sessions show raw errors; kids can lock the parent PIN from a book page; web TypeScript not strict; old-Safari crash risk), hardcoded config, alarms/backups, UX gaps, housekeeping (dependency versions).
+Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the P0 list (search "add" moving already-shelved books was fixed in PR #45; expired sessions show raw errors; kids can lock the parent PIN from a book page; web TypeScript not strict; old-Safari crash risk), hardcoded config, alarms/backups, UX gaps, housekeeping (dependency versions).
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 
@@ -48,7 +48,8 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 ## State that lives outside the repo
 
 - **Secrets Manager `gnl-books/app`** (hand-made, never touched by CDK): JSON with key `hardcoverApiKey`, the Hardcover token. Never put the token through chat or the repo. The API cannot work without this secret. **`gnl-books/cdk`** is stack-owned (`parentTokenKey`, the PIN-unlock signing key).
-- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, one workflow `ci.yml` (checks on push/PR, then deploys on push to `main`).- **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users, plus a throwaway test sign-up made while testing join requests. **Delete that test user** (it has no family or data) once the owner has finished testing. A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
+- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, one workflow `ci.yml` (checks on push/PR, then deploys on push to `main`).
+- **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users; the throwaway sign-up from join-request testing was deleted on 2026-12-11. The second adult was created by hand and has not signed in yet (`FORCE_CHANGE_PASSWORD`); temporary passwords expire, so it may need a resend (`admin-create-user --message-action RESEND`). A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
 - **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
@@ -78,5 +79,4 @@ Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued w
 
 1. Read `REVIEW_SUMMARY.md` section 2 (the top 10) and pick from the P0 list in `REVIEW_TODO.md`. Do them as small PRs, one per item.
 2. Ask the owner whether they verified approving a join request and the "Request declined" screen.
-3. Clean up the throwaway Cognito test user once the owner says testing is done.
 4. When touching web code, first read `packages/web/CLAUDE.md` (CSP limits, cache rules, test fixtures); for API changes, `packages/graphql/CLAUDE.md` (the three mock files).
