@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { AuthProvider } from 'react-oidc-context';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createApolloClient } from './apollo.ts';
-import { getAccessToken, sessionExpired, userManager } from './auth.ts';
+import { getAccessToken, handleUnauthenticated, userManager } from './auth.ts';
 import './index.css';
 import { ParentSessionProvider } from './ParentSessionProvider.tsx';
 import { createParentSession } from './parentSession.ts';
@@ -17,7 +17,7 @@ const parentSession = createParentSession();
 const client = createApolloClient({
   getAccessToken,
   getParentToken: parentSession.getToken,
-  onUnauthenticated: () => void sessionExpired(),
+  onUnauthenticated: () => void handleUnauthenticated(),
 });
 
 createRoot(document.getElementById('root')!).render(

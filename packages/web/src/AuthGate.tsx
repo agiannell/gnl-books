@@ -23,8 +23,10 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <Heading as="h1" size="6">
           {expired ? SESSION_EXPIRED : 'Welcome back'}
         </Heading>
-        {/* After an expiry, auth.error is the refused renew, which the heading already explains. */}
-        {auth.error && !expired && <Alert>Sign-in failed: {auth.error.message}</Alert>}
+        {/* The refused renew behind an expiry is already explained by the heading. */}
+        {auth.error && !(expired && auth.error.source === 'renewSilent') && (
+          <Alert>Sign-in failed: {auth.error.message}</Alert>
+        )}
         <Text size="3">Sign in to see your family’s library.</Text>
         {!expired && (
           <Text size="2" color="gray">

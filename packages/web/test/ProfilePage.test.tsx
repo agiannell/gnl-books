@@ -73,10 +73,16 @@ describe('ProfilePage', () => {
     });
 
     it('says so again when the retry fails too', async () => {
-      const api = renderAt('/p/p-2', { ProfilePage: offline });
+      let failRetry = () => {};
+      const heldRetry = () =>
+        new Promise((_, reject) => {
+          failRetry = () => reject(new TypeError('Failed to fetch'));
+        });
+      renderAt('/p/p-2', { ProfilePage: [offline, heldRetry] });
       await screen.findByRole('alert');
       fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-      await waitFor(() => expect(api.calls).toHaveLength(2));
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      failRetry();
       expect((await screen.findByRole('alert')).textContent).toContain(UNREACHABLE);
     });
   });

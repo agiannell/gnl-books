@@ -52,6 +52,51 @@ describe('getAccessToken', () => {
   });
 });
 
+describe('handleUnauthenticated', () => {
+  const storedUser = { expired: false, access_token: 'tok' };
+
+  it('keeps the session when renewing after a 401 works', async () => {
+    const auth = await loadAuth(storedUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockResolvedValue({ expired: false, access_token: 'new' } as never);
+    await auth.handleUnauthenticated();
+    expect(auth.isSessionExpired()).toBe(false);
+    expect(auth.userManager.removeUser).not.toHaveBeenCalled();
+  });
+
+  it('signs out after a 401 when Cognito refuses the refresh token', async () => {
+    const auth = await loadAuth(storedUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockRejectedValue(new ErrorResponse({ error: 'invalid_grant' }));
+    await auth.handleUnauthenticated();
+    expect(auth.isSessionExpired()).toBe(true);
+    expect(auth.userManager.removeUser).toHaveBeenCalled();
+  });
+
+  it('keeps the session after a 401 when Cognito cannot be reached', async () => {
+    const auth = await loadAuth(storedUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockRejectedValue(new TypeError('Failed to fetch'));
+    await auth.handleUnauthenticated();
+    expect(auth.isSessionExpired()).toBe(false);
+    expect(auth.userManager.removeUser).not.toHaveBeenCalled();
+  });
+
+  it('shares one renew between 401s that arrive together', async () => {
+    const auth = await loadAuth(storedUser);
+    const renew = vi
+      .spyOn(auth.userManager, 'signinSilent')
+      .mockResolvedValue({ expired: false, access_token: 'new' } as never);
+    await Promise.all([auth.handleUnauthenticated(), auth.handleUnauthenticated()]);
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a 401 with no stored session as expired, with nothing to renew', async () => {
+    const auth = await loadAuth(null);
+    const renew = vi.spyOn(auth.userManager, 'signinSilent');
+    await auth.handleUnauthenticated();
+    expect(renew).not.toHaveBeenCalled();
+    expect(auth.isSessionExpired()).toBe(true);
+  });
+});
+
 describe('sessionExpired', () => {
   it('tells subscribers once, however many times expiry is reported', async () => {
     const auth = await loadAuth(null);

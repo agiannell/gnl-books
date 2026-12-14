@@ -10,7 +10,7 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - Ask before a move back (Read → Reading now → Want to read); forward moves need no confirmation.
   - Files: `web/src/SearchPage.tsx`, `web/src/shelfMoves.ts`, `web/src/queries.ts`. The API is unchanged.
 - [x] **Session expiry and network errors** (M) [2.2]
-  - A 401, or Cognito refusing the refresh token, clears the session; the sign-in card says "Your session expired. Sign in again." and returns to the same page.
+  - Cognito refusing the refresh token (checked again after any 401) clears the session; the sign-in card says "Your session expired. Sign in again." and returns to the same page.
   - A network failure never signs anyone out: it says the server could not be reached, with Try again on every page that loads a query.
   - Files: `web/src/errors.ts` (`describeError`), `web/src/auth.ts`, `web/src/apollo.ts`, `web/src/AuthGate.tsx`, `ErrorAlert` in `web/src/ui.tsx`. The API is unchanged.
 - [ ] **Route error element** (S) [2.2]

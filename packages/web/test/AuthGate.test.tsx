@@ -47,11 +47,23 @@ describe('AuthGate', () => {
     useAuth.mockReturnValue({
       isLoading: false,
       isAuthenticated: false,
-      error: new Error('invalid_grant'),
+      error: Object.assign(new Error('invalid_grant'), { source: 'renewSilent' }),
       signinRedirect,
     });
     renderGate();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('still says so when signing in again fails', () => {
+    session.expired = true;
+    useAuth.mockReturnValue({
+      isLoading: false,
+      isAuthenticated: false,
+      error: Object.assign(new Error('Failed to fetch'), { source: 'signinRedirect' }),
+      signinRedirect,
+    });
+    renderGate();
+    expect(screen.getByRole('alert').textContent).toContain('Sign-in failed: Failed to fetch');
   });
 
   it('shows its children to a signed-in user', () => {
