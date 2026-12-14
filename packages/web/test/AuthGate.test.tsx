@@ -3,8 +3,12 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthGate from '../src/AuthGate.tsx';
 
-const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
+const { useAuth, session } = vi.hoisted(() => ({ useAuth: vi.fn(), session: { expired: false } }));
 vi.mock('react-oidc-context', () => ({ useAuth }));
+vi.mock('../src/auth.ts', () => ({
+  isSessionExpired: () => session.expired,
+  subscribeSessionExpired: () => () => undefined,
+}));
 
 const signinRedirect = vi.fn();
 const renderGate = (path = '/') =>
@@ -18,9 +22,38 @@ const renderGate = (path = '/') =>
 
 beforeEach(() => {
   signinRedirect.mockReset().mockResolvedValue(undefined);
+  session.expired = false;
 });
 
 describe('AuthGate', () => {
+  it('welcomes someone who is signed out', () => {
+    useAuth.mockReturnValue({ isLoading: false, isAuthenticated: false, signinRedirect });
+    renderGate();
+    expect(screen.getByRole('heading').textContent).toBe('Welcome back');
+  });
+
+  it('asks to sign in again after the session expired', () => {
+    session.expired = true;
+    useAuth.mockReturnValue({ isLoading: false, isAuthenticated: false, signinRedirect });
+    renderGate('/p/abc');
+    expect(screen.getByRole('heading').textContent).toBe('Your session expired. Sign in again.');
+    expect(screen.queryByText(/New here\?/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(signinRedirect).toHaveBeenCalledWith({ state: { returnTo: '/p/abc' } });
+  });
+
+  it('keeps the failed renew’s error out of the expiry card', () => {
+    session.expired = true;
+    useAuth.mockReturnValue({
+      isLoading: false,
+      isAuthenticated: false,
+      error: new Error('invalid_grant'),
+      signinRedirect,
+    });
+    renderGate();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('shows its children to a signed-in user', () => {
     useAuth.mockReturnValue({ isLoading: false, isAuthenticated: true, signinRedirect });
     renderGate();
