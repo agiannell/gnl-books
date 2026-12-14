@@ -11,7 +11,10 @@ export interface Call {
  * handler is the whole JSON response body (`{ data }` or `{ errors }`), or a
  * list of them: each request takes the next one, and the last repeats. A handler
  * (or a list item) may instead be a function returning the body, or a promise of
- * it, so a test can hold a reply back. `variables[i]` and `queries[i]` (the
+ * it, so a test can hold a reply back. A `Response` (or a function returning
+ * one) is sent as it is, for a status other than 200 or another content type;
+ * a function that throws stands for a request that never got an answer.
+ * `variables[i]` and `queries[i]` (the
  * document text) belong to `calls[i]`.
  */
 export function fakeApi(handlers: Record<string, unknown>) {
@@ -34,6 +37,7 @@ export function fakeApi(handlers: Record<string, unknown>) {
     const handler = handlers[operationName];
     const picked = Array.isArray(handler) ? (handler.length > 1 ? handler.shift() : handler[0]) : handler;
     const reply = typeof picked === 'function' ? await (picked as () => unknown)() : picked;
+    if (reply instanceof Response) return reply;
     return new Response(JSON.stringify(reply), { status: 200, headers: { 'content-type': 'application/json' } });
   });
   return { fetch: fetch as unknown as typeof globalThis.fetch, calls, variables, queries, urls };
