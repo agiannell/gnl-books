@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
+import { UNREACHABLE } from '../src/errors.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
@@ -70,7 +71,7 @@ const bookPage = (entry: Record<string, unknown> = {}, bookOver: Record<string, 
 });
 
 const reply = (name: string, over: Record<string, unknown> = {}) => ({ data: { [name]: entryFields(over) } });
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const PATH = '/p/p-2/book/b-1';
 const lastCall = (api: ReturnType<typeof fakeApi>) => api.variables[api.variables.length - 1];
 const names = (api: ReturnType<typeof fakeApi>) => api.calls.map((c) => c.operationName);
@@ -156,6 +157,17 @@ describe('BookPage', () => {
       await user.click(screen.getByRole('button', { name: '5 stars' }));
       expect((await screen.findByRole('alert')).textContent).toContain('Shelf entry not found');
       expect(screen.getByRole('button', { name: '2 stars' }).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('says the server could not be reached when the connection drops', async () => {
+      const offline = () => {
+        throw new TypeError('Failed to fetch');
+      };
+      renderAt(PATH, { BookPage: bookPage({ rating: 2 }), RateBook: offline });
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'Dog Man' });
+      await user.click(screen.getByRole('button', { name: '5 stars' }));
+      expect((await screen.findByRole('alert')).textContent).toBe(UNREACHABLE);
     });
   });
 

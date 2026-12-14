@@ -3,6 +3,7 @@ import { useApolloClient, useMutation } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
 import { CREATE_FAMILY, ME } from './queries.ts';
+import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
 
 // The server enforces all of these too; checking here only saves a round trip.
@@ -103,7 +104,7 @@ export default function CreateFamily() {
               autoComplete="off"
             />
           </Field>
-          {(invalid ?? error) && <Alert>{invalid ?? error?.message}</Alert>}
+          {(invalid ?? error) && <Alert>{invalid ?? describeError(error)}</Alert>}
           <Button type="submit" size="3" disabled={loading}>
             {loading ? 'Creating…' : 'Create family'}
           </Button>

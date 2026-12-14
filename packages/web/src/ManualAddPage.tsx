@@ -3,6 +3,7 @@ import { Button, Card, Flex, Grid, Heading, Text, TextField } from '@radix-ui/th
 import { type FormEvent, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { ADD_MANUAL_BOOK, ADD_TO_SHELF, type ShelfName } from './queries.ts';
+import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 
 const SHELVES: { shelf: ShelfName; label: string }[] = [
@@ -73,7 +74,7 @@ export default function ManualAddPage() {
       setPages('');
       setYear('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e));
     } finally {
       setBusy(false);
     }

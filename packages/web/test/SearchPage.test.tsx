@@ -262,7 +262,7 @@ describe('SearchPage', () => {
       SearchShelf: shelfOf(['s-1', 'READ']),
       SearchBooks: results(hit('s-1')),
       ImportBook: imported,
-      AddToShelf: { errors: [{ message: 'Profile or book not found' }] },
+      AddToShelf: { errors: [{ message: 'Profile or book not found', extensions: { code: 'NOT_FOUND' } }] },
     });
     const user = await search('title');
     await screen.findByText('Title s-1');
@@ -330,7 +330,7 @@ describe('SearchPage', () => {
     const api = renderAt('/p/p-2/search', {
       SearchBooks: results(hit('s-1'), hit('s-2')),
       ImportBook: imported,
-      AddToShelf: [{ errors: [{ message: 'Profile or book not found' }] }, added],
+      AddToShelf: [{ errors: [{ message: 'Profile or book not found', extensions: { code: 'NOT_FOUND' } }] }, added],
     });
     const user = await search('title');
     await screen.findByText('Title s-1');

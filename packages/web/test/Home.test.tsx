@@ -77,9 +77,9 @@ describe('Home', () => {
   });
 
   it('shows an error when the API refuses', async () => {
-    renderHome({ Me: { errors: [{ message: 'Not signed in' }] } });
+    renderHome({ Me: { errors: [{ message: 'Not authorized', extensions: { code: 'FORBIDDEN' } }] } });
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('Not signed in');
+    expect(alert.textContent).toContain('Not authorized');
   });
 
   it('sends the bearer token with both queries', async () => {

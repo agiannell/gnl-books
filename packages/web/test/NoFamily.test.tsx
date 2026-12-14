@@ -14,7 +14,7 @@ const family = {
 };
 const notDenied = { data: { joinRequestDenied: false } };
 const denied = { data: { joinRequestDenied: true } };
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 
 const renderHome = (handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({ Me: noFamily, JoinRequestDenied: notDenied, ...handlers });

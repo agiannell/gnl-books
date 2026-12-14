@@ -67,7 +67,7 @@ export default function RemoveFromShelf({
           </Button>
         </Flex>
       )}
-      {error && <Alert>Something went wrong: {error}</Alert>}
+      {error && <Alert>{error}</Alert>}
     </Panel>
   );
 }

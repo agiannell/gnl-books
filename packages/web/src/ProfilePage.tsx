@@ -7,19 +7,19 @@ import GoalProgress from './GoalProgress.tsx';
 import NotFound from './NotFound.tsx';
 import { PROFILE, type ProfileData } from './queries.ts';
 import Shelves from './Shelves.tsx';
-import { Alert, Loading } from './ui.tsx';
+import { ErrorAlert, Loading } from './ui.tsx';
 
 /** One reader's page: their goal and their shelves. */
 export default function ProfilePage() {
   const { profileId = '' } = useParams();
   // Show what is cached at once but always ask again: books are added on the search page, where this
   // query is not active, so a refetch from there would not reach it.
-  const { data, loading, error } = useQuery<ProfileData>(PROFILE, {
+  const { data, loading, error, refetch } = useQuery<ProfileData>(PROFILE, {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });
 
-  if (error) return <Alert>Something went wrong: {error.message}</Alert>;
+  if (error) return <ErrorAlert error={error} onRetry={refetch} />;
   if (loading || !data) return <Loading />;
   // The API answers null for another family's id and for a malformed one alike.
   if (!data.profile) return <NotFound />;

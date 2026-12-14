@@ -26,7 +26,7 @@ const renewed = () => ({
   data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
 });
 const csvReply = (csv: string) => ({ data: { exportGoodreadsCsv: csv } });
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 
 const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({
@@ -128,7 +128,7 @@ describe('the export section of the settings', () => {
     const user = userEvent.setup();
     const s = await section();
     await user.click(await s.findByRole('button', { name: 'Download books for Pat' }));
-    expect((await s.findByRole('alert')).textContent).toBe('Something went wrong: Profile not found');
+    expect((await s.findByRole('alert')).textContent).toBe('Profile not found');
     expect(saved).toEqual([]);
     await user.click(s.getByRole('button', { name: 'Download books for Pat' }));
     expect((await s.findByRole('status')).textContent).toBe('Downloading pat-books.csv');
@@ -167,7 +167,7 @@ describe('the export section of the settings', () => {
     const user = userEvent.setup();
     const s = await section();
     await user.click(await s.findByRole('button', { name: 'Download books for Pat' }));
-    expect((await s.findByRole('alert')).textContent).toBe('Something went wrong: The API sent no file');
+    expect((await s.findByRole('alert')).textContent).toBe('The API sent no file');
     expect(saved).toEqual([]);
   });
 
@@ -190,6 +190,6 @@ describe('the export section of the settings', () => {
     renderSettings({ SettingsProfiles: failure('Not authorized') });
     const s = await section();
     expect((await s.findByRole('alert')).textContent).toContain('Not authorized');
-    expect(s.queryByRole('button')).toBeNull();
+    expect(s.getAllByRole('button').map((button) => button.textContent)).toEqual(['Try again']);
   });
 });

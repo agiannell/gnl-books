@@ -4,12 +4,13 @@ import { Button, Text } from '@radix-ui/themes';
 import { useState } from 'react';
 import { downloadTextFile, exportFileName } from './download.ts';
 import { EXPORT_GOODREADS_CSV, SETTINGS_PROFILES, type SettingsProfilesData } from './queries.ts';
-import { Alert, Loading, Panel, Status } from './ui.tsx';
+import { describeError } from './errors.ts';
+import { Alert, ErrorAlert, Loading, Panel, Status } from './ui.tsx';
 
 /** A reader's whole shelf as a file Goodreads can import: for a child who grows up and gets their own account. */
 export default function ExportSection() {
   const client = useApolloClient();
-  const { data, loading, error } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
+  const { data, loading, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   // The reader being exported, so only that one waits and the others stay ready.
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'done' | 'failed'; text: string } | null>(null);
@@ -29,7 +30,7 @@ export default function ExportSection() {
       downloadTextFile(fileName, csv);
       setMessage({ kind: 'done', text: `Downloading ${fileName}` });
     } catch (e) {
-      setMessage({ kind: 'failed', text: `Something went wrong: ${e instanceof Error ? e.message : String(e)}` });
+      setMessage({ kind: 'failed', text: describeError(e) });
     } finally {
       setBusyId(null);
     }
@@ -38,7 +39,7 @@ export default function ExportSection() {
   return (
     <Panel id="export-heading" title="Export books">
       <Text color="gray">Save a reader’s books as a file that Goodreads can import.</Text>
-      {error && <Alert>Something went wrong: {error.message}</Alert>}
+      {error && <ErrorAlert error={error} onRetry={refetch} />}
       {!error && (loading || !data) && <Loading />}
       {!error && data && (
         <ul className="card-list">

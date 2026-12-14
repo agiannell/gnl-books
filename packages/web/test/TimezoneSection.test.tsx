@@ -11,7 +11,7 @@ import { fakeApi } from './fakeApi.ts';
 
 const zone = (timezone: string) => ({ data: { family: { __typename: 'Family', id: 'f-1', timezone } } });
 const saved = (timezone: string) => ({ data: { setTimezone: { __typename: 'Family', id: 'f-1', timezone } } });
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const renewed = () => ({
   data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
 });
@@ -112,7 +112,7 @@ describe('the time zone section of the settings', () => {
     await waitFor(() => expect(picker(s).value).toBe('America/Chicago'));
     await user.selectOptions(picker(s), 'Europe/Paris');
     await user.click(saveButton(s));
-    expect((await s.findByRole('alert')).textContent).toBe('Something went wrong: Time zone not recognized');
+    expect((await s.findByRole('alert')).textContent).toBe('Time zone not recognized');
     expect(picker(s).value).toBe('Europe/Paris');
     expect(saveButton(s).disabled).toBe(false);
   });

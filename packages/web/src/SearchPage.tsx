@@ -16,6 +16,7 @@ import {
   type ShelfName,
 } from './queries.ts';
 import { moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
+import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 
 // Matches the API's limit on a search.
@@ -90,7 +91,7 @@ function Hit({ hit, profileId, readerName, shelvedOn, shelfLoaded, reloadShelf }
       setAddedTo(shelf);
       setOutcome({ kind: 'added', text: done });
     } catch (error) {
-      setOutcome({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
+      setOutcome({ kind: 'failed', message: describeError(error) });
       // The save may have reached the server even though the reply did not.
       reloadShelf();
     }
@@ -164,7 +165,7 @@ function Hit({ hit, profileId, readerName, shelvedOn, shelfLoaded, reloadShelf }
               )}
               {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
               {outcome?.kind === 'added' && <Status>{outcome.text}</Status>}
-              {outcome?.kind === 'failed' && <Alert>Something went wrong: {outcome.message}</Alert>}
+              {outcome?.kind === 'failed' && <Alert>{outcome.message}</Alert>}
             </Flex>
           </div>
         </div>
@@ -215,7 +216,7 @@ export default function SearchPage() {
       });
       setHits({ query, books: result.data?.searchBooks ?? [] });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e));
     } finally {
       setSearching(false);
     }
@@ -259,7 +260,7 @@ export default function SearchPage() {
         </Flex>
       )}
       {searching && <Loading>Searching…</Loading>}
-      {error && <Alert>Something went wrong: {error}</Alert>}
+      {error && <Alert>{error}</Alert>}
       {hits &&
         !searching &&
         (hits.books.length === 0 ? (

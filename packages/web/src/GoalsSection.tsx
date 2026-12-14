@@ -2,7 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { Button, Flex, Separator, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
 import { type GoalSummary, REMOVE_GOAL, SET_GOAL, SETTINGS_GOALS, type SettingsGoalsData } from './queries.ts';
-import { Alert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
 
 // The API's limits on a goal (packages/core/src/goals.ts).
@@ -76,7 +76,7 @@ function Goal({ profileId, name, year, goal, edit, busy }: {
 export default function GoalsSection() {
   // The browser's year to start with; the arrows reach any year the API accepts.
   const [year, setYear] = useState(() => new Date().getFullYear());
-  const { data, loading, error } = useQuery<SettingsGoalsData>(SETTINGS_GOALS, {
+  const { data, loading, error, refetch } = useQuery<SettingsGoalsData>(SETTINGS_GOALS, {
     variables: { year },
     fetchPolicy: 'cache-and-network',
   });
@@ -95,7 +95,7 @@ export default function GoalsSection() {
           Later year
         </Button>
       </Flex>
-      {error && <Alert>Something went wrong: {error.message}</Alert>}
+      {error && <ErrorAlert error={error} onRetry={refetch} />}
       {!error && (loading || !data) && <Loading />}
       {!error && data && (
         <ul className="card-list">
@@ -114,7 +114,7 @@ export default function GoalsSection() {
           ])}
         </ul>
       )}
-      {editError && <Alert>Something went wrong: {editError}</Alert>}
+      {editError && <Alert>{editError}</Alert>}
     </Panel>
   );
 }

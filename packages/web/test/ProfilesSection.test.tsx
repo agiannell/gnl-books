@@ -53,7 +53,7 @@ const reader = (id: string, name: string, over: Record<string, unknown> = {}) =>
   ...over,
 });
 const readers = (...profiles: unknown[]) => ({ data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles } } });
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const created = { data: { createProfile: { __typename: 'Profile', id: 'p-9' } } };
 const deleted = { data: { deleteProfile: true } };
 // The goals section sits on the same page and loads on its own; its tests are in GoalsSection.test.tsx.

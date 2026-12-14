@@ -1,8 +1,9 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
+import { UNREACHABLE } from '../src/errors.ts';
 import ProfilePage from '../src/ProfilePage.tsx';
 import { fakeApi } from './fakeApi.ts';
 
@@ -58,6 +59,28 @@ const profile = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('ProfilePage', () => {
+  describe('when the page could not load', () => {
+    const offline = () => {
+      throw new TypeError('Failed to fetch');
+    };
+
+    it('offers to try again, and shows the page once it loads', async () => {
+      renderAt('/p/p-2', { ProfilePage: [offline, profile()] });
+      expect((await screen.findByRole('alert')).textContent).toContain(UNREACHABLE);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByRole('heading', { name: /Sam/, level: 1 })).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says so again when the retry fails too', async () => {
+      const api = renderAt('/p/p-2', { ProfilePage: offline });
+      await screen.findByRole('alert');
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(api.calls).toHaveLength(2));
+      expect((await screen.findByRole('alert')).textContent).toContain(UNREACHABLE);
+    });
+  });
+
   it('names the reader, asking the API for the profile in the address', async () => {
     const api = renderAt('/p/p-2', { ProfilePage: profile() });
     expect(await screen.findByRole('heading', { name: /Sam/, level: 1 })).toBeTruthy();
@@ -114,7 +137,7 @@ describe('ProfilePage', () => {
   });
 
   it('shows an error when the API refuses', async () => {
-    renderAt('/p/p-2', { ProfilePage: { errors: [{ message: 'Not signed in' }] } });
-    expect((await screen.findByRole('alert')).textContent).toContain('Not signed in');
+    renderAt('/p/p-2', { ProfilePage: { errors: [{ message: 'Not authorized', extensions: { code: 'FORBIDDEN' } }] } });
+    expect((await screen.findByRole('alert')).textContent).toContain('Not authorized');
   });
 });

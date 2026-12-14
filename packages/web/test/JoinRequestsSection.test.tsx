@@ -18,7 +18,7 @@ const request = (id: string, email: string, requestedAt = '2026-11-11T12:00:00.0
 const requests = (...items: ReturnType<typeof request>[]) => ({
   data: { family: { __typename: 'Family', id: 'f-1', joinRequests: items } },
 });
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const renewed = () => ({
   data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
 });
