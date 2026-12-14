@@ -1,5 +1,6 @@
-import { UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { ErrorResponse, UserManager, WebStorageStateStore } from 'oidc-client-ts';
 import { authority, COGNITO } from './config.ts';
+import { NetworkError } from './errors.ts';
 
 export const userManager = new UserManager({
   authority,
@@ -17,12 +18,51 @@ export const userManager = new UserManager({
   automaticSilentRenew: true,
 });
 
+let expired = false;
+const expiryListeners = new Set<() => void>();
+
+export function isSessionExpired(): boolean {
+  return expired;
+}
+
+export function subscribeSessionExpired(listener: () => void): () => void {
+  expiryListeners.add(listener);
+  return () => expiryListeners.delete(listener);
+}
+
+/** The session is over: forget it, and tell the sign-in card to say so. Reporting it twice is harmless. */
+export async function sessionExpired(): Promise<void> {
+  if (expired) return;
+  expired = true;
+  expiryListeners.forEach((listener) => listener());
+  await userManager.removeUser();
+}
+
+// Cognito answering with an OAuth error (invalid_grant) means the refresh token is dead.
+// Anything else (offline, a timeout, a 5xx) leaves a good session that a later try can renew.
+const sessionWasRefused = (error: unknown) => error instanceof ErrorResponse;
+
+export function handleSilentRenewError(error: Error): void {
+  if (sessionWasRefused(error)) void sessionExpired();
+}
+
+userManager.events.addSilentRenewError(handleSilentRenewError);
+
 /**
  * The access token the API expects, refreshed first if the tab slept past its
- * expiry. Undefined when there is no usable session; the API then answers 401.
+ * expiry. Undefined when there is no session; throws a NetworkError when
+ * Cognito could not be reached, so a dropped connection never signs anyone out.
  */
 export async function getAccessToken(): Promise<string | undefined> {
   let user = await userManager.getUser();
-  if (user?.expired) user = await userManager.signinSilent().catch(() => null);
+  if (user?.expired) {
+    try {
+      user = await userManager.signinSilent();
+    } catch (error) {
+      if (!sessionWasRefused(error)) throw new NetworkError('Couldn’t reach sign-in', { cause: error });
+      await sessionExpired();
+      return undefined;
+    }
+  }
   return user && !user.expired ? user.access_token : undefined;
 }
