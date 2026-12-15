@@ -13,8 +13,9 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - Cognito refusing the refresh token (checked again after any 401) clears the session; the sign-in card says "Your session expired. Sign in again." and returns to the same page.
   - A network failure never signs anyone out: it says the server could not be reached, with Try again on every page that loads a query.
   - Files: `web/src/errors.ts` (`describeError`), `web/src/auth.ts`, `web/src/apollo.ts`, `web/src/AuthGate.tsx`, `ErrorAlert` in `web/src/ui.tsx`. The API is unchanged.
-- [ ] **Route error element** (S) [2.2]
-  - Add an `errorElement` (friendly page with "Go home") to the routes in `web/src/routes.tsx`.
+- [x] **Route error element** (S) [2.2]
+  - A page that crashes while rendering shows "Something went wrong" with Go home and Reload, inside the frame; a crash in the frame itself shows the same card on its own.
+  - Files: `web/src/RouteError.tsx`, `web/src/routes.tsx`.
 - [ ] **Stop kids locking parents out** (M) [2.3]
   - Move "Remove from shelf" behind Settings or a parent-mode toggle, not a PIN box on every book page (`RemoveFromShelf.tsx`, `BookPage.tsx:262`).
   - Consider a separate attempt counter for book-page tries.
