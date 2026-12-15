@@ -1,5 +1,6 @@
 import { useApolloClient } from '@apollo/client/react';
 import { useState } from 'react';
+import { describeError } from './errors.ts';
 
 /**
  * Runs one change at a time and keeps what the reader needs to see: that it is running, or why
@@ -17,7 +18,7 @@ export function useEdit() {
       await client.mutate(mutation);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(describeError(e));
       return false;
     } finally {
       setBusy(false);

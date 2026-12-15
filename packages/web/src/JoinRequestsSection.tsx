@@ -6,7 +6,7 @@ import {
   SETTINGS_JOIN_REQUESTS,
   type SettingsJoinRequestsData,
 } from './queries.ts';
-import { Alert, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Loading, Panel } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 const when = (iso: string) =>
@@ -17,7 +17,7 @@ const when = (iso: string) =>
  * family, with the same access to every reader's books, so it says so.
  */
 export default function JoinRequestsSection() {
-  const { data, loading, error } = useQuery<SettingsJoinRequestsData>(SETTINGS_JOIN_REQUESTS, {
+  const { data, loading, error, refetch } = useQuery<SettingsJoinRequestsData>(SETTINGS_JOIN_REQUESTS, {
     fetchPolicy: 'cache-and-network',
   });
   const { edit, busy, error: editError } = useEdit();
@@ -32,7 +32,7 @@ export default function JoinRequestsSection() {
         Someone who signs up can ask to join your family by entering a parent’s email. Only approve people you know:
         they will see every reader’s books and ratings.
       </Text>
-      {error && <Alert>Something went wrong: {error.message}</Alert>}
+      {error && <ErrorAlert error={error} onRetry={refetch} />}
       {!error && (loading || !data) && <Loading />}
       {!error && data && requests.length === 0 && <Text color="gray">No one is waiting to join.</Text>}
       {!error && requests.length > 0 && (
@@ -73,7 +73,7 @@ export default function JoinRequestsSection() {
           ))}
         </ul>
       )}
-      {editError && <Alert>Something went wrong: {editError}</Alert>}
+      {editError && <Alert>{editError}</Alert>}
     </Panel>
   );
 }

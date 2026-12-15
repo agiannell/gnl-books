@@ -1,7 +1,8 @@
 import { CheckCircledIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
-import { Callout, Card, Flex, Heading, Link as ThemeLink, Spinner, Text } from '@radix-ui/themes';
+import { Button, Callout, Card, Flex, Heading, Link as ThemeLink, Spinner, Text } from '@radix-ui/themes';
 import type { ReactNode } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router';
+import { describeError } from './errors.ts';
 
 /** A link inside a sentence, in the theme's colour: a router link, so it never reloads the page. */
 export function TextLink(props: LinkProps) {
@@ -36,6 +37,28 @@ export function Alert({ children }: { children: ReactNode }) {
         <ExclamationTriangleIcon />
       </Callout.Icon>
       <Callout.Text>{children}</Callout.Text>
+    </Callout.Root>
+  );
+}
+
+/**
+ * A failed request in plain words, with a way to try it again when there is one. A retry that fails
+ * is not handled here: the query's own error state brings this alert back.
+ */
+export function ErrorAlert({ error, onRetry }: { error: unknown; onRetry?: () => Promise<unknown> }) {
+  return (
+    <Callout.Root color="red" size="1" role="alert">
+      <Callout.Icon>
+        <ExclamationTriangleIcon />
+      </Callout.Icon>
+      <Callout.Text>{describeError(error)}</Callout.Text>
+      {onRetry && (
+        <Flex>
+          <Button type="button" variant="soft" color="red" size="1" onClick={() => void onRetry().catch(() => undefined)}>
+            Try again
+          </Button>
+        </Flex>
+      )}
     </Callout.Root>
   );
 }

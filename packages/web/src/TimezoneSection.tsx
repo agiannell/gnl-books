@@ -2,7 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { Button, Flex, Text } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
 import { SET_TIMEZONE, SETTINGS_TIMEZONE, type SettingsTimezoneData } from './queries.ts';
-import { Alert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 // The browser's zone names, plus UTC (which its list leaves out). The API checks the choice again,
@@ -57,7 +57,7 @@ function Picker({ saved }: { saved: string }) {
             </Flex>
           )}
         </Flex>
-        {error && <Alert>Something went wrong: {error}</Alert>}
+        {error && <Alert>{error}</Alert>}
       </Flex>
     </form>
   );
@@ -65,10 +65,10 @@ function Picker({ saved }: { saved: string }) {
 
 /** The family's time zone: which day a finished book lands on. */
 export default function TimezoneSection() {
-  const { data, loading, error } = useQuery<SettingsTimezoneData>(SETTINGS_TIMEZONE, { fetchPolicy: 'cache-and-network' });
+  const { data, loading, error, refetch } = useQuery<SettingsTimezoneData>(SETTINGS_TIMEZONE, { fetchPolicy: 'cache-and-network' });
   return (
     <Panel id="timezone-heading" title="Time zone">
-      {error && <Alert>Something went wrong: {error.message}</Alert>}
+      {error && <ErrorAlert error={error} onRetry={refetch} />}
       {!error && (loading || !data) && <Loading />}
       {/* Rebuilt when the saved zone changes, so the picker starts on what is saved. */}
       {!error && data && <Picker key={data.family.timezone} saved={data.family.timezone} />}

@@ -3,7 +3,7 @@ import { PersonIcon } from '@radix-ui/react-icons';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField } from '@radix-ui/themes';
 import { type CSSProperties, type FormEvent, useState } from 'react';
 import { CREATE_PROFILE, DELETE_PROFILE, SETTINGS_PROFILES, type SettingsProfile, type SettingsProfilesData } from './queries.ts';
-import { Alert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
 
 // Matches the API's limits on a profile.
@@ -164,12 +164,12 @@ function Reader({
 
 /** The family's readers: who is on the tablet, adding one, and removing one with all their books. */
 export default function ProfilesSection() {
-  const { data, loading, error } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
+  const { data, loading, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   const { edit, busy, error: editError } = useEdit();
   // Only one confirmation is open at a time.
   const [confirming, setConfirming] = useState<string | null>(null);
 
-  if (error) return <Alert>Something went wrong: {error.message}</Alert>;
+  if (error) return <ErrorAlert error={error} onRetry={refetch} />;
   if (loading && !data) return <Loading />;
   if (!data) return <Loading />;
 
@@ -189,7 +189,7 @@ export default function ProfilesSection() {
           />
         ))}
       </ul>
-      {editError && <Alert>Something went wrong: {editError}</Alert>}
+      {editError && <Alert>{editError}</Alert>}
       <Separator size="4" />
       <AddProfile edit={edit} busy={busy} />
     </Panel>

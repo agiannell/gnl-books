@@ -2,6 +2,7 @@ import { useApolloClient, useMutation } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
 import { JOIN_REQUEST_DENIED, ME, REQUEST_TO_JOIN } from './queries.ts';
+import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
 
 // The server checks the address again. This only catches a typo before the request is made.
@@ -108,7 +109,7 @@ export default function JoinFamily({
               autoComplete="off"
             />
           </Field>
-          {(invalid ?? error) && <Alert>{invalid ?? error?.message}</Alert>}
+          {(invalid ?? error) && <Alert>{invalid ?? describeError(error)}</Alert>}
           <Button type="submit" size="3" disabled={loading}>
             {loading ? 'Sending…' : 'Ask to join'}
           </Button>

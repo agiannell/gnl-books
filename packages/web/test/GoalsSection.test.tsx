@@ -31,7 +31,7 @@ const goals = (pat: unknown, sam: unknown = null) => ({
     },
   },
 });
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 
 const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({
@@ -216,7 +216,7 @@ describe('the goals section of the settings', () => {
       await s.findByText(row(/Pat: no goal/));
       await user.type(s.getByLabelText(`Books to read in ${thisYear} for Pat`), '12');
       await user.click(s.getByRole('button', { name: 'Set goal for Pat' }));
-      expect((await s.findByText(/Profile not found/)).textContent).toContain('Something went wrong');
+      expect((await s.findByRole('alert')).textContent).toBe('Profile not found');
       expect((s.getByLabelText(`Books to read in ${thisYear} for Pat`) as HTMLInputElement).value).toBe('12');
     });
 

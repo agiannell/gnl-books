@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { TextField } from '@radix-ui/themes';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
-import { Alert, Field, Loading, Panel, Status, TextLink } from '../src/ui.tsx';
+import { describe, expect, it, vi } from 'vitest';
+import { UNREACHABLE } from '../src/errors.ts';
+import { Alert, ErrorAlert, Field, Loading, Panel, Status, TextLink } from '../src/ui.tsx';
 
 describe('Alert', () => {
   it('is announced as an alert, with its words', () => {
@@ -13,6 +14,25 @@ describe('Alert', () => {
   it('is not a status', () => {
     render(<Alert>x</Alert>);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('ErrorAlert', () => {
+  it('says what went wrong in plain words', () => {
+    render(<ErrorAlert error={new TypeError('Failed to fetch')} />);
+    expect(screen.getByRole('alert').textContent).toBe(UNREACHABLE);
+  });
+
+  it('tries again when asked', () => {
+    const retry = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<ErrorAlert error={new TypeError('Failed to fetch')} onRetry={retry} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no retry when there is nothing to retry', () => {
+    render(<ErrorAlert error={new Error('Shelf entry not found')} />);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
 

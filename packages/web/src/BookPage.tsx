@@ -17,7 +17,7 @@ import {
   REVIEW_BOOK,
   type ShelfName,
 } from './queries.ts';
-import { Alert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
 
 const SHELF_LABELS: Record<ShelfName, string> = {
@@ -172,14 +172,14 @@ function Finish({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
 export default function BookPage() {
   const { profileId = '', bookId = '' } = useParams();
   // Always ask again, so a change made elsewhere (or by someone else in the family) shows.
-  const { data, loading, error } = useQuery<BookPageData>(BOOK_PAGE, {
+  const { data, loading, error, refetch } = useQuery<BookPageData>(BOOK_PAGE, {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });
   const { edit, busy, error: editError } = useEdit();
   const navigate = useNavigate();
 
-  if (error) return <Alert>Something went wrong: {error.message}</Alert>;
+  if (error) return <ErrorAlert error={error} onRetry={refetch} />;
   if (loading || !data) return <Loading />;
   if (!data.profile) return <NotFound />;
 
@@ -239,7 +239,7 @@ export default function BookPage() {
           {book.description}
         </Text>
       )}
-      {editError && <Alert>Something went wrong: {editError}</Alert>}
+      {editError && <Alert>{editError}</Alert>}
 
       <Grid columns={{ initial: '1', md: '2' }} gap="4">
         {entry.shelf !== 'READ' && <Progress key={`progress-${entry.id}`} entry={entry} edit={edit} busy={busy} />}

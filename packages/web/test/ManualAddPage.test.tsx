@@ -86,7 +86,7 @@ describe('ManualAddPage', () => {
   it('does not save the book twice when only shelving failed and the reader tries again', async () => {
     const api = renderAt('/p/p-2/add', {
       AddManualBook: made,
-      AddToShelf: [{ errors: [{ message: 'Profile or book not found' }] }, shelved],
+      AddToShelf: [{ errors: [{ message: 'Profile or book not found', extensions: { code: 'NOT_FOUND' } }] }, shelved],
     });
     const user = userEvent.setup();
     await fill(user, { title: 'Zine', authors: 'Cam' });

@@ -9,10 +9,10 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - Mark hits already on the reader's shelf in search ("On Sam's shelf: Read"); shelf buttons wait until the shelf has loaded.
   - Ask before a move back (Read → Reading now → Want to read); forward moves need no confirmation.
   - Files: `web/src/SearchPage.tsx`, `web/src/shelfMoves.ts`, `web/src/queries.ts`. The API is unchanged.
-- [ ] **Session expiry and network errors** (M) [2.2]
-  - Add an Apollo error link that turns 401s into "Session expired, sign in again".
-  - Surface silent-renew failures (`web/src/auth.ts`, `web/src/apollo.ts`).
-  - Add a Retry action to error alerts.
+- [x] **Session expiry and network errors** (M) [2.2]
+  - Cognito refusing the refresh token (checked again after any 401) clears the session; the sign-in card says "Your session expired. Sign in again." and returns to the same page.
+  - A network failure never signs anyone out: it says the server could not be reached, with Try again on every page that loads a query.
+  - Files: `web/src/errors.ts` (`describeError`), `web/src/auth.ts`, `web/src/apollo.ts`, `web/src/AuthGate.tsx`, `ErrorAlert` in `web/src/ui.tsx`. The API is unchanged.
 - [ ] **Route error element** (S) [2.2]
   - Add an `errorElement` (friendly page with "Go home") to the routes in `web/src/routes.tsx`.
 - [ ] **Stop kids locking parents out** (M) [2.3]

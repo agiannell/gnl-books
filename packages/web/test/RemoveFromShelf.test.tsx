@@ -67,7 +67,7 @@ const profile = (shelf: unknown[]) => ({
   data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf } },
 });
 const removed = { data: { removeFromShelf: true } };
-const failure = (message: string) => ({ errors: [{ message }] });
+const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const unlockReply = { data: { unlockParent: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() } } };
 const PATH = '/p/p-2/book/b-1';
 
@@ -223,7 +223,7 @@ describe('removing a book from a shelf', () => {
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
-      expect((await c.findByRole('alert')).textContent).toBe('Something went wrong: Shelf entry not found');
+      expect((await c.findByRole('alert')).textContent).toBe('Shelf entry not found');
       expect(r.router.state.location.pathname).toBe(PATH);
       expect(c.getByRole('button', { name: 'Yes, remove it' })).toBeTruthy();
       await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
