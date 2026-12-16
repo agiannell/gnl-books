@@ -162,7 +162,7 @@ function Reader({
   );
 }
 
-/** The family's readers: who is on the tablet, adding one, and removing one with all their books. */
+/** The family's readers: who is in the app, adding one, and removing one with all their books. */
 export default function ProfilesSection() {
   const { data, loading, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   const { edit, busy, error: editError } = useEdit();

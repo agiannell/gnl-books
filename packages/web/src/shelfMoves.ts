@@ -10,8 +10,8 @@ const READING_ORDER: ShelfName[] = ['TO_READ', 'CURRENTLY_READING', 'READ'];
 
 /**
  * What to ask before moving a book the reader already has from one shelf to another, or null when
- * there is nothing to ask. Moving forward is ordinary progress; moving back is more likely a slip on
- * a shared tablet.
+ * there is nothing to ask. Moving forward is ordinary progress; moving back is more likely a child's
+ * slip.
  */
 export function moveQuestion(from: ShelfName, to: ShelfName): string | null {
   if (READING_ORDER.indexOf(to) >= READING_ORDER.indexOf(from)) return null;

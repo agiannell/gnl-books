@@ -9,7 +9,7 @@ export const userManager = new UserManager({
   redirect_uri: window.location.origin,
   response_type: 'code',
   scope: 'openid email profile',
-  // The family tablet should stay signed in (the refresh token lives 365 days),
+  // A child's computer should stay signed in (the refresh token lives 365 days),
   // so the session is kept in localStorage rather than sessionStorage, which
   // would sign out whenever the tab closes. The trade-off is that a script
   // injected into the page could read it, so the site must not load third-party

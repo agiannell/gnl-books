@@ -4,7 +4,7 @@ Written 2026-11-12 for whoever (or whichever Claude account) picks this project 
 
 ## What this is, and where it stands
 
-A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-west-2`): a React SPA, a GraphQL Lambda, Aurora DSQL, Cognito. Adults sign in; kids are profiles. It is **deployed and working**. Every merge to `main` deploys (see "Deploy and verify"). What was built through PR #43:
+A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-west-2`): a React SPA, a GraphQL Lambda, Aurora DSQL, Cognito. Adults sign in; kids are profiles. **How the family uses it:** children on a shared Mac, each in their own macOS account with a browser that stays signed in; parents on their own phones and at a child's Mac. There is no shared tablet, though `PLAN.md`, `REVIEW_SUMMARY.md` and older specs assume one. It is **deployed and working**. Every merge to `main` deploys (see "Deploy and verify"). What was built through PR #43:
 
 - shelves, search (Hardcover), manual add, book page (rating, review, progress, finish), reading goals, CSV export in Goodreads' format, time zone, parent PIN gate, a Settings page (readers, join requests, goals, time zone, export);
 - Radix Themes UI, favicon and apple-touch icon, search relevance ranking, remove-from-shelf;
