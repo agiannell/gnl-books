@@ -76,36 +76,25 @@ const operations = (r: ReturnType<typeof renderAt>) => r.api.calls.map((c) => c.
 
 describe('removing a book from a shelf', () => {
   describe('while the app is locked', () => {
-    it('asks for the parent PIN in the card, and offers nothing to remove', async () => {
+    it('has no PIN box, says a parent can unlock in Settings, and offers nothing to remove', async () => {
       renderAt(PATH, { BookPage: profile([entry()]) });
       const c = await card();
-      expect(c.getByLabelText('Parent PIN')).toBeTruthy();
-      expect(c.getByText(/needs a parent/)).toBeTruthy();
+      expect(c.queryByLabelText('Parent PIN')).toBeNull();
+      expect(c.getByText(/Only a parent can take a book off a shelf/)).toBeTruthy();
+      expect(c.getByRole('link', { name: 'Go to Settings' }).getAttribute('href')).toBe('/settings');
       expect(c.queryByRole('button', { name: 'Remove from shelf' })).toBeNull();
     });
 
-    it('offers the removal once the right PIN is entered, without leaving the page', async () => {
+    it('lets a parent unlock in Settings and come back to remove the book', async () => {
       const r = renderAt(PATH, { BookPage: profile([entry()]), UnlockParent: unlockReply });
       const user = userEvent.setup();
-      const c = await card();
-      await user.type(c.getByLabelText('Parent PIN'), '1234');
-      await user.click(c.getByRole('button', { name: 'Unlock' }));
-      expect(await c.findByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
-      expect(c.queryByLabelText('Parent PIN')).toBeNull();
-      expect(operations(r)).toEqual(['BookPage', 'UnlockParent']);
-    });
+      await user.click((await card()).getByRole('link', { name: 'Go to Settings' }));
+      await user.type(await screen.findByLabelText('Parent PIN'), '1234');
+      await user.click(screen.getByRole('button', { name: 'Unlock' }));
+      await waitFor(() => expect(screen.queryByLabelText('Parent PIN')).toBeNull());
 
-    it('stays locked on a wrong PIN, and says how many tries are left', async () => {
-      renderAt(PATH, {
-        BookPage: profile([entry()]),
-        UnlockParent: { errors: [{ message: 'Incorrect PIN', extensions: { code: 'PIN_INCORRECT', attemptsRemaining: 4 } }] },
-      });
-      const user = userEvent.setup();
-      const c = await card();
-      await user.type(c.getByLabelText('Parent PIN'), '0000');
-      await user.click(c.getByRole('button', { name: 'Unlock' }));
-      expect((await c.findByRole('alert')).textContent).toBe('Incorrect PIN. 4 tries left');
-      expect(c.queryByRole('button', { name: 'Remove from shelf' })).toBeNull();
+      await act(() => r.router.navigate(-1));
+      expect(await (await card()).findByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
     });
   });
 
@@ -257,7 +246,7 @@ describe('removing a book from a shelf', () => {
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       expect(c.getByText(/cannot be undone/)).toBeTruthy();
       act(() => r.session.set(null));
-      expect(await c.findByLabelText('Parent PIN')).toBeTruthy();
+      expect(await c.findByRole('link', { name: 'Go to Settings' })).toBeTruthy();
       expect(c.queryByText(/cannot be undone/)).toBeNull();
       act(() => r.session.set({ token: 'parent', expiresAt: future() }));
       expect(await c.findByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
@@ -267,6 +256,6 @@ describe('removing a book from a shelf', () => {
 
   it('is on the page for a book on any shelf', async () => {
     renderAt(PATH, { BookPage: profile([entry('e-1', { shelf: 'READ', dateRead: '2026-02-14' })]) });
-    expect(await (await card()).findByLabelText('Parent PIN')).toBeTruthy();
+    expect(await (await card()).findByText(/Only a parent can take a book off a shelf/)).toBeTruthy();
   });
 });

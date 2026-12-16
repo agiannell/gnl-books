@@ -1,15 +1,16 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useParentSession } from './ParentSessionProvider.tsx';
-import PinForm from './PinForm.tsx';
 import { REMOVE_FROM_SHELF } from './queries.ts';
 import { Alert, Panel } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 /**
  * Takes a book off a reader's shelf, which is parent-only because it deletes their rating, review and
- * reading history. A child who finds it sees the PIN box; the API checks the unlock as well, so this is
- * the polite half of the lock. Asks once more before it deletes, and calls `onRemoved` when it has.
+ * reading history. While locked it only points to Settings: a PIN box on the page children use most
+ * invited guesses, and five wrong ones lock the family out of every parent action. The API checks the
+ * unlock as well. Asks once more before it deletes, and calls `onRemoved` when it has.
  */
 export default function RemoveFromShelf({
   entryId,
@@ -41,10 +42,12 @@ export default function RemoveFromShelf({
   return (
     <Panel id="remove-heading" title="Remove from shelf">
       {!unlocked ? (
-        <>
-          <Text color="gray">Taking a book off a shelf needs a parent. Enter the parent PIN to go on.</Text>
-          <PinForm />
-        </>
+        <Flex direction="column" gap="3" align="start">
+          <Text color="gray">Only a parent can take a book off a shelf. Unlock in Settings, then come back to this page.</Text>
+          <Button asChild variant="soft" color="gray" size="3">
+            <Link to="/settings">Go to Settings</Link>
+          </Button>
+        </Flex>
       ) : confirming ? (
         <Flex direction="column" gap="3" align="start">
           <Text color="red">
