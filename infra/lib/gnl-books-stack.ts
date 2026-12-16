@@ -124,7 +124,7 @@ export class GnlBooksStack extends cdk.Stack {
 }`),
     });
 
-    // Security headers for the SPA. The sign-in session lives in localStorage (so the family tablet
+    // Security headers for the SPA. The sign-in session lives in localStorage (so a child's computer
     // stays signed in), which a script injected into the page could read, so the main defence is that
     // only this site's own scripts may run: no inline scripts, nothing from other hosts.
     // - connect-src: the API (same origin) and the two Cognito hosts the sign-in library calls with
@@ -253,7 +253,7 @@ export class GnlBooksStack extends cdk.Stack {
         callbackUrls: [`https://${SITE_DOMAIN}`, LOCAL_DEV_URL],
         logoutUrls: [`https://${SITE_DOMAIN}`, LOCAL_DEV_URL],
       },
-      // Long-lived so the family tablet stays signed in; revocation stays on so
+      // Long-lived so a child's computer stays signed in; revocation stays on so
       // a lost device can still be cut off.
       refreshTokenValidity: cdk.Duration.days(365),
       enableTokenRevocation: true,

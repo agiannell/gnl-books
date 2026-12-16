@@ -484,7 +484,7 @@ builder.mutationType({
         }),
     }),
 
-    // Adds a reader to the family. Parent-only: a kid on the shared tablet must
+    // Adds a reader to the family. Parent-only: a kid in a signed-in browser must
     // not be able to add or impersonate profiles.
     createProfile: t.field({
       type: ProfileRef,

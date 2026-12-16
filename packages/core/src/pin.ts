@@ -1,7 +1,7 @@
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 
 // The parent PIN gates sensitive actions inside an already signed-in session,
-// because a kid using the family tablet has that session. It is a convenience
+// because a kid at the family computer has that session. It is a convenience
 // gate, not a secret worth defending offline: a 4-8 digit PIN has at most 10^8
 // values, so no hash stops someone who has read the database. Hashing keeps the
 // PIN out of plain sight in a dump; the real protection is that the API is only

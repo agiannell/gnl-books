@@ -6,7 +6,7 @@ import PinForm from './PinForm.tsx';
 
 /**
  * Shows its children only to an unlocked parent; everyone else gets the PIN form. The
- * lock is the only thing between a child with the tablet and the parent-only actions
+ * lock is the only thing between a child at a signed-in computer and the parent-only actions
  * (the API checks it too), so it asks again whenever the unlock runs out.
  */
 export default function ParentGate({ children }: { children: ReactNode }) {

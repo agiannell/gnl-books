@@ -10,7 +10,7 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 
-// Locked by default, as a child on the tablet finds it; `unlocked` starts a parent's session. The first
+// Locked by default, as a child at the computer finds it; `unlocked` starts a parent's session. The first
 // click in an unlocked session asks for a fresh token (that has its own tests), so it is answered here.
 const renewed = () => ({
   data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
