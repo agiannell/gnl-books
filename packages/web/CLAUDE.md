@@ -47,4 +47,4 @@ The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` eleme
 
 ## Known rough edges
 
-The review in `REVIEW_SUMMARY.md` lists them. The ones that bite while working here: this package's `tsconfig.app.json` does not set `strict`; `TimezoneSection.tsx` calls `Intl.supportedValuesOf` at import time; limits such as the PIN pattern and name lengths are duplicated from the server; shelf labels are repeated in four files.
+The review in `REVIEW_SUMMARY.md` lists them. The ones that bite while working here: `TimezoneSection.tsx` calls `Intl.supportedValuesOf` at import time; limits such as the PIN pattern and name lengths are duplicated from the server; shelf labels are repeated in four files.

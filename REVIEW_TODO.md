@@ -19,9 +19,9 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 - [x] **Stop kids locking parents out** (M) [2.3]
   - Book pages no longer have a PIN box: while locked, "Remove from shelf" says a parent can unlock in Settings and links there; after unlocking, Back shows the Remove button (`RemoveFromShelf.tsx`).
   - A separate counter for book-page tries was dropped: it needs a migration and leaves Settings' family lock as it is. Design: `docs/superpowers/specs/2026-12-16-remove-without-pin-box-design.md`.
-- [ ] **Strict TypeScript in web** (S/M) [2.4]
-  - Add `"strict": true` to `packages/web/tsconfig.app.json` and `tsconfig.node.json`, or extend `tsconfig.base.json`.
-  - Fix what it finds.
+- [x] **Strict TypeScript in web** (S/M) [2.4]
+  - It was already strict: TypeScript 6 turns `strict` on by default, so nothing failed. Both web tsconfigs now set `strict` and `noImplicitReturns` explicitly, so the `~5.9` fallback (strict off by default) cannot silently drop them.
+  - Kept web's own config rather than extending `tsconfig.base.json`, which targets Node (`NodeNext`, no DOM).
 - [ ] **Guard `Intl.supportedValuesOf`** (S) [2.10]
   - Do it lazily, with a fallback list (`web/src/TimezoneSection.tsx:10`, `core/src/families.ts:17`), so old Safari can't crash the app.
 - [ ] **Limit GraphQL query cost** (M) [2.8]
