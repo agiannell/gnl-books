@@ -22,8 +22,9 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 - [x] **Strict TypeScript in web** (S/M) [2.4]
   - It was already strict: TypeScript 6 turns `strict` on by default, so nothing failed. Both web tsconfigs now set `strict` and `noImplicitReturns` explicitly, so the `~5.9` fallback (strict off by default) cannot silently drop them.
   - Kept web's own config rather than extending `tsconfig.base.json`, which targets Node (`NodeNext`, no DOM).
-- [ ] **Guard `Intl.supportedValuesOf`** (S) [2.10]
-  - Do it lazily, with a fallback list (`web/src/TimezoneSection.tsx:10`, `core/src/families.ts:17`), so old Safari can't crash the app.
+- [x] **Guard `Intl.supportedValuesOf`** (S) [2.10] — closed without a code change (2026-12-16).
+  - Not needed: the web build uses Vite's default target (Safari 16.4+, Chrome 111+, Firefox 114+), and Safari has had `Intl.supportedValuesOf` since 15.4, so every browser the bundle supports has it. The `core` call runs on the Node 24 Lambda.
+  - Revisit only if `build.target` is lowered for older browsers.
 - [ ] **Limit GraphQL query cost** (M) [2.8]
   - Depth, alias and complexity limits (e.g. a validation rule) in `graphql/src/app.ts`.
   - Cap aliased `searchBooks` per request.
