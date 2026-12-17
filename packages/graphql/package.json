@@ -17,6 +17,7 @@
     "@aws-sdk/client-secrets-manager": "^3.1164.0",
     "@gnl-books/core": "0.1.0",
     "@pothos/core": "^4.16.0",
+    "@pothos/plugin-complexity": "^4.2.3",
     "@pothos/plugin-scope-auth": "^4.2.2",
     "aws-jwt-verify": "^5.2.1",
     "graphql": "^16.11.0",
