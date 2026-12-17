@@ -1129,6 +1129,11 @@
   resolved "https://registry.npmjs.org/@pothos/core/-/core-4.16.0.tgz#466fd804a59ba6a9fac9c7066c9bb67b44276c87"
   integrity sha512-csiYUWWgxdpw7drDAIPcsuFu4/FFCZpooa3OWsItwlbcYCfMzTr3//tRev6H7FivKanhX6c9TGwGEpDfppQb8g==
 
+"@pothos/plugin-complexity@^4.2.3":
+  version "4.2.3"
+  resolved "https://registry.npmjs.org/@pothos/plugin-complexity/-/plugin-complexity-4.2.3.tgz#b51beb75a7a2e0ef439226a1c067ea38f11ef94d"
+  integrity sha512-pZToOeAuCuJR6Zt3mpXM9+VxOmYQsQI/XXY/Za65ALmEIBFmyOcwMoP5/nTWFNL8rPnulltP89Tw1xF4lunqVA==
+
 "@pothos/plugin-scope-auth@^4.2.2":
   version "4.2.2"
   resolved "https://registry.npmjs.org/@pothos/plugin-scope-auth/-/plugin-scope-auth-4.2.2.tgz#1fae0a59dba658497fac7d32feb2fe60c1fa9be7"

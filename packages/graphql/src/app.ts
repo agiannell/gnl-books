@@ -3,6 +3,7 @@ import { ApolloServerErrorCode } from '@apollo/server/errors';
 import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { createDb, createHardcoverSource, type BookSource } from '@gnl-books/core';
+import { NoSchemaIntrospectionCustomRule } from 'graphql';
 import { createCognitoVerifier } from './auth';
 import { buildContext, type Context } from './context';
 import { createCognitoEmailLookup } from './identity';
@@ -20,6 +21,8 @@ export function createServer(): ApolloServer<Context> {
   // exposes no data, but there is no reason for a public URL to show it.
   return new ApolloServer<Context>({
     schema,
+    // The web app is the only client and needs no introspection, so the schema is not served to strangers.
+    validationRules: [NoSchemaIntrospectionCustomRule],
     plugins: [ApolloServerPluginLandingPageDisabled()],
     // Apollo includes stack traces unless NODE_ENV is "production", which a
     // Lambda doesn't set. They carry server file paths, so turn them off here

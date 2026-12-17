@@ -18,18 +18,19 @@ In the Lambda the environment comes from the stack: `DSQL_ENDPOINT`, `DSQL_USER`
 
 ## Architecture
 
-- **All logic is in `src/schema.ts`** (types, validators, resolvers). `lambda.ts` and `dev.ts` only wire `createApp()` (`app.ts`) to a transport, and must stay that way so local and deployed behavior cannot drift. `app.ts` is the one place the server is assembled; it also turns off the landing page and strips stack traces (a Lambda has no `NODE_ENV`).
+- **All logic is in `src/schema.ts`** (types, validators, resolvers). `lambda.ts` and `dev.ts` only wire `createApp()` (`app.ts`) to a transport, and must stay that way so local and deployed behavior cannot drift. `app.ts` is the one place the server is assembled; it also turns off the landing page and introspection, and strips stack traces (a Lambda has no `NODE_ENV`).
+- **Every request has a cost budget** (`QUERY_LIMITS` in `schema.ts`, `@pothos/plugin-complexity`): total cost, depth and breadth. A field costs 1, a list multiplies what is under it by 10, and fields that call Hardcover or check the PIN cost `EXPENSIVE` (200), so at most two fit in a request. The check runs as each root field starts, so a refused request reaches no resolver.
 - **Every request builds a `Context` (`context.ts`)** in this order: verify the Cognito **access** token (`auth.ts`) → `sub`; look up the family for that `sub`; verify the optional `X-Parent-Token` header (a short-lived HS256 token proving a PIN unlock, `parentToken.ts`) → `isParent`. Identity comes only from the verified token and the database, never from anything else the client sent.
 - **The access token has no email.** `ctx.verifiedEmail()` asks Cognito (`AdminGetUser` by `sub`, `identity.ts`), only counts an email Cognito marks verified, and is lazy and cached per request. A user who has a family but no stored email gets it filled in by `backfillAccountEmail` the first time a container sees them (`checkedEmails`, kept by `createApp`). Never take an email from the client.
 - **Authorization is Pothos scopes**: `inFamily`, `noFamily`, `isParent` (the last means a valid PIN unlock). A refused field returns `FORBIDDEN` (not an internal error). Resolvers behind `inFamily` use `ctx.familyId!`; the scope is what makes that safe.
-- **Error codes are part of the contract the web relies on:** `UNAUTHENTICATED` (HTTP 401, before any field runs), `FORBIDDEN`, `BAD_USER_INPUT`, `NOT_FOUND`, `CONFLICT`, `LIMIT_REACHED`. A plain `Error` becomes a masked `INTERNAL_SERVER_ERROR`, so give expected failures a code.
+- **Error codes are part of the contract the web relies on:** `UNAUTHENTICATED` (HTTP 401, before any field runs), `FORBIDDEN`, `BAD_USER_INPUT`, `NOT_FOUND`, `CONFLICT`, `LIMIT_REACHED`, `QUERY_TOO_COMPLEX` (over the cost budget). A plain `Error` becomes a masked `INTERNAL_SERVER_ERROR`, so give expected failures a code.
 - **Validation lives here, not in core.** Lengths, ranges, patterns (name 60, review 5000, search 200, email 254, goal limits) are checked in `schema.ts` helpers (`badInput`, `requireName`, `requireEmail`, …). The web copies several of these constants by hand.
 - **Join requests:** `requestToJoin` answers `true` whether or not anything was recorded, by design. `joinRequestDenied` is its own root field (not on `me`, which has no id for the web cache to merge into) and is `false` for anyone with a family without querying.
 
 ## Adding or changing a field
 
 1. Put the logic in `packages/core` and export it from its `index.ts`.
-2. Add the field in `schema.ts` with the right scope, validation, and error codes.
+2. Add the field in `schema.ts` with the right scope, validation, and error codes. If it calls Hardcover or does slow work, give it `complexity: EXPENSIVE`; `test/limits.test.ts` fails if a web query no longer fits under half the limits.
 3. **Update the three test files that mock `@gnl-books/core` by name:** `test/schema.test.ts` (the `vi.hoisted` list, the `vi.mock` return, and the `beforeEach` resets), `test/access.test.ts` (its mock list), and `test/context.test.ts` (its factory returns only what `context.ts` imports). A new core import that is not in the mock is `undefined` at runtime and fails confusingly.
 4. Add the unauthenticated case to the table in `test/access.test.ts` (a new field must answer 401 with no data), and a `schema.test.ts` block covering the scope (`FORBIDDEN` when it should be), validation, and the happy path.
 5. Add the query or mutation to `packages/web/src/queries.ts` and its fixtures (see `packages/web/CLAUDE.md`).

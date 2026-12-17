@@ -25,13 +25,13 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 - [x] **Guard `Intl.supportedValuesOf`** (S) [2.10] — closed without a code change (2026-12-16).
   - Not needed: the web build uses Vite's default target (Safari 16.4+, Chrome 111+, Firefox 114+), and Safari has had `Intl.supportedValuesOf` since 15.4, so every browser the bundle supports has it. The `core` call runs on the Node 24 Lambda.
   - Revisit only if `build.target` is lowered for older browsers.
-- [ ] **Limit GraphQL query cost** (M) [2.8]
-  - Depth, alias and complexity limits (e.g. a validation rule) in `graphql/src/app.ts`.
-  - Cap aliased `searchBooks` per request.
+- [x] **Limit GraphQL query cost** (M) [2.8]
+  - `@pothos/plugin-complexity` with `QUERY_LIMITS` (complexity 500, depth 10, breadth 100) in `graphql/src/schema.ts`. `searchBooks`, `importBook` and `unlockParent` cost 200 each, so at most two fit in one request; past a limit the request gets `QUERY_TOO_COMPLEX` before any resolver runs.
+  - `graphql/test/limits.test.ts` checks every web query stays under half of each limit. Design: `docs/superpowers/specs/2026-12-16-query-cost-limits-design.md`.
 - [ ] **Search abuse** (M) [2.8]
   - Per-family rate limit, or a short-lived cache, for `searchBooks` (`graphql/src/schema.ts:266-278`).
-- [ ] **Disable introspection** (S) [6]
-  - Explicitly, in production (`graphql/src/app.ts`).
+- [x] **Disable introspection** (S) [6]
+  - `NoSchemaIntrospectionCustomRule` in the server's `validationRules` (`graphql/src/app.ts`), everywhere, since the web app is the only client. `__typename` still works.
 - [ ] **CSV formula injection** (S) [6]
   - Neutralise cells starting with `=`, `+`, `-` or `@` in the CSV export (`core/src/csv.ts:34-37`).
 - [ ] **Retry the single-statement writes** (S) [6]

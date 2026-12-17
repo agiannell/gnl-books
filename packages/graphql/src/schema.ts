@@ -52,11 +52,18 @@ import {
   type StoredBook,
 } from '@gnl-books/core';
 import SchemaBuilder from '@pothos/core';
+import ComplexityPlugin from '@pothos/plugin-complexity';
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth';
 import { GraphQLError } from 'graphql';
 import type { Context } from './context';
 
 // All API logic lives here. `lambda.ts` and `dev.ts` only wire it up.
+
+// What one request may ask for. Sign-up is open, so these keep a single request from fanning out into
+// many Hardcover calls or PIN checks. The web app's own requests stay under half of each
+// (test/limits.test.ts), and EXPENSIVE fields cost enough that only two fit.
+export const QUERY_LIMITS = { complexity: 500, depth: 10, breadth: 100 };
+const EXPENSIVE = 200;
 
 const builder = new SchemaBuilder<{
   Context: Context;
@@ -65,7 +72,12 @@ const builder = new SchemaBuilder<{
   DefaultFieldNullability: false;
   DefaultInputFieldRequiredness: true;
 }>({
-  plugins: [ScopeAuthPlugin],
+  plugins: [ComplexityPlugin, ScopeAuthPlugin],
+  complexity: {
+    limit: QUERY_LIMITS,
+    complexityError: () =>
+      new GraphQLError('This request asks for too much at once', { extensions: { code: 'QUERY_TOO_COMPLEX' } }),
+  },
   // Pothos fields are nullable by default; PLAN.md's schema is non-null, so
   // nullability is something a field opts into (`nullable: true`).
   defaultFieldNullability: false,
@@ -266,6 +278,7 @@ builder.queryType({
     searchBooks: t.field({
       type: [BookRef],
       authScopes: { inFamily: true },
+      complexity: { field: EXPENSIVE, multiplier: 1 },
       args: { query: t.arg.string() },
       resolve: async (_root, args, ctx) => {
         const query = args.query.trim();
@@ -450,6 +463,7 @@ builder.mutationType({
     unlockParent: t.field({
       type: ParentUnlockRef,
       authScopes: { inFamily: true },
+      complexity: EXPENSIVE,
       args: { pin: t.arg.string() },
       resolve: async (_root, args, ctx) => {
         // A malformed PIN cannot be right, so it is not counted as a guess.
@@ -738,6 +752,7 @@ builder.mutationType({
     importBook: t.field({
       type: BookRef,
       authScopes: { inFamily: true },
+      complexity: EXPENSIVE,
       args: { sourceId: t.arg.string() },
       resolve: async (_root, args, ctx) => {
         const book = await viaCatalog(() => ctx.books.getById(args.sourceId.trim()));
