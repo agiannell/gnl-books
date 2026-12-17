@@ -16,6 +16,8 @@ yarn test --project web                  # from the repo root (happy-dom + Testi
 
 `dev` proxies `/graphql` to the **deployed** site, so local development reads and writes production data through your real sign-in. Sign-in needs the real Cognito hosted UI. In production the same path is served by CloudFront on the site's own origin, so there is no CORS and the client uses a relative `/graphql`.
 
+**Supported browsers:** `vite.config.ts` sets no `build.target`, so the build uses Vite's default (Safari 16.4+, Chrome 111+, Firefox 114+). A browser API older than that, such as `Intl.supportedValuesOf` (Safari 15.4), needs no guard; a newer one does. Supporting older browsers means setting `build.target` first.
+
 ## UI constraints from the content security policy
 
 The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` elements and no inline scripts, and a static site cannot use nonces. So:
@@ -47,4 +49,4 @@ The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` eleme
 
 ## Known rough edges
 
-The review in `REVIEW_SUMMARY.md` lists them. The ones that bite while working here: `TimezoneSection.tsx` calls `Intl.supportedValuesOf` at import time; limits such as the PIN pattern and name lengths are duplicated from the server; shelf labels are repeated in four files.
+The review in `REVIEW_SUMMARY.md` lists them. The ones that bite while working here: limits such as the PIN pattern and name lengths are duplicated from the server; shelf labels are repeated in four files.
