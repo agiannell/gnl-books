@@ -73,6 +73,7 @@ const variablesOf = (api: ReturnType<typeof fakeApi>, n: number) => {
     if (elsewhere.has(api.calls[i]!.operationName)) continue;
     if (++seen === n) return api.variables[i];
   }
+  throw new Error(`no request at position ${n}; saw ${seen + 1}`);
 };
 
 const PAT = reader('p-1', 'Pat', { isParent: true });
