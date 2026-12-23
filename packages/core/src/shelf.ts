@@ -161,7 +161,9 @@ export async function addToShelf(
   shelf: Shelf,
 ): Promise<ShelfEntry | undefined> {
   if (!isUuid(profileId) || !isUuid(bookId)) return undefined;
-  return withTransaction(db, async (trx) => {
+  let triedInsert = false;
+  const attempt = () => withTransaction(db, async (trx): Promise<ShelfEntry | undefined> => {
+    triedInsert = false;
     const profile = await trx
       .selectFrom('profiles as p')
       .innerJoin('families as f', 'f.id', 'p.family_id')
@@ -183,6 +185,7 @@ export async function addToShelf(
     let id = existing?.id;
     if (!existing) {
       id = randomUUID();
+      triedInsert = true;
       await trx
         .insertInto('shelf_entries')
         .values({
@@ -210,6 +213,16 @@ export async function addToShelf(
 
     return toEntry(await entries(trx).where('e.id', '=', id!).executeTakeFirstOrThrow());
   });
+
+  try {
+    return await attempt();
+  } catch (err) {
+    // 23505: another request added this book between our read and our insert, so
+    // running again finds its entry. Not part of the shared retry policy, because
+    // elsewhere a duplicate key is a real error. Once only.
+    if (!triedInsert || (err as { code?: unknown }).code !== '23505') throw err;
+    return attempt();
+  }
 }
 
 export class DateInFutureError extends Error {
