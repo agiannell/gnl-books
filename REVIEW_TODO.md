@@ -28,8 +28,9 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
 - [x] **Limit GraphQL query cost** (M) [2.8]
   - `@pothos/plugin-complexity` with `QUERY_LIMITS` (complexity 500, depth 10, breadth 100) in `graphql/src/schema.ts`. `searchBooks`, `importBook` and `unlockParent` cost 200 each, so at most two fit in one request; past a limit the request gets `QUERY_TOO_COMPLEX` before any resolver runs.
   - `graphql/test/limits.test.ts` checks every web query stays under half of each limit. Design: `docs/superpowers/specs/2026-12-16-query-cost-limits-design.md`.
-- [ ] **Search abuse** (M) [2.8]
-  - Per-family rate limit, or a short-lived cache, for `searchBooks` (`graphql/src/schema.ts:266-278`).
+- [x] **Search abuse** (M) [2.8]
+  - A repeated search (ignoring case and extra spaces) is answered from memory for 5 minutes, at most 200 searches held (`core/src/books/searchCache.ts`, wired in `lazyBookSource`).
+  - Not covered: many different queries are not limited (that needs a per-family limit in shared storage), and each Lambda container has its own cache, so a repeat on another container calls Hardcover again.
 - [x] **Disable introspection** (S) [6]
   - `NoSchemaIntrospectionCustomRule` in the server's `validationRules` (`graphql/src/app.ts`), everywhere, since the web app is the only client. `__typename` still works.
 - [x] **CSV formula injection** (S) [6]

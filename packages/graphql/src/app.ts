@@ -2,7 +2,7 @@ import { ApolloServer } from '@apollo/server';
 import { ApolloServerErrorCode } from '@apollo/server/errors';
 import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { createDb, createHardcoverSource, type BookSource } from '@gnl-books/core';
+import { cacheSearches, createDb, createHardcoverSource, type BookSource } from '@gnl-books/core';
 import { NoSchemaIntrospectionCustomRule } from 'graphql';
 import { createCognitoVerifier } from './auth';
 import { buildContext, type Context } from './context';
@@ -95,10 +95,12 @@ function parentTokenSecret(env: NodeJS.ProcessEnv): () => Promise<string> {
 /**
  * The Hardcover source, built on the first search or import, so requests that
  * never touch the catalog never read the secret (and a missing or bad token
- * fails only the calls that need it).
+ * fails only the calls that need it). Recent searches are answered from memory.
  */
 export function lazyBookSource(loadToken: () => Promise<string>): BookSource {
-  const source = once(async () => createHardcoverSource({ token: await loadToken(), userAgent: 'gnl-books' }));
+  const source = once(async () =>
+    cacheSearches(createHardcoverSource({ token: await loadToken(), userAgent: 'gnl-books' })),
+  );
   return {
     name: 'hardcover',
     search: async (query, options) => (await source()).search(query, options),
