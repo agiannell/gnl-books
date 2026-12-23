@@ -76,7 +76,9 @@ describe('lifetime', () => {
   it('refuses to renew an unlock that has hit the cap', async () => {
     const { tokens, set } = clocked();
     set(MAX_LIFETIME_SECONDS + 5);
-    await expect(tokens.issue({ ...who, startedAt: T0 })).rejects.toThrow(/maximum lifetime/);
+    await expect(tokens.issue({ ...who, startedAt: T0 })).rejects.toMatchObject({
+      extensions: { code: 'UNLOCK_EXPIRED' },
+    });
   });
 
   it('shortens the last renewal to fit the cap', async () => {
