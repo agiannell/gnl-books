@@ -11,7 +11,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - the API connecting as a **limited database role**, not `admin`;
 - **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
 
-Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the P0 list (search "add" moving already-shelved books was fixed in PR #45; expired sessions show raw errors; kids can lock the parent PIN from a book page; web TypeScript not strict; old-Safari crash risk), hardcoded config, alarms/backups, UX gaps, housekeeping (dependency versions).
+Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the five P0 items still open (search abuse, CSV formula injection, retrying the single-statement writes, the renew-at-cap error, the duplicate `addToShelf` race), hardcoded config, alarms/backups, UX gaps, housekeeping (dependency versions).
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 
@@ -30,7 +30,9 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 ## How the owner likes to work with Claude
 
-- **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", the owner merges (**merging deploys**, since the automatic-deploy PR), then Claude verifies live from logs.
+- **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", then Claude verifies live from logs.
+- **Exception: issues labelled `agent-ready`.** For an issue the owner labelled `agent-ready`, agents may push a branch and open a PR without asking. All other work keeps the rule above: ask first. The label does not cover creating AWS resources, deploying outside CI, sending email or deleting data: ask before those, always.
+- **Who merges:** `main` is protected, so every change needs a PR with the `check` job green, the owner's included. The principal agent merges low and medium risk PRs after an independent review and green CI. The owner merges high risk ones. High risk means `infra/`, `db/`, `.github/`, sign-in, the parent PIN and join requests. **Merging deploys to production** (the automatic-deploy PR), so Claude then verifies live from logs.
 - **Brief what/why above every file edit.** Use the Write/Edit tools for file contents, never shell heredocs or redirects (shell is for commands, git and scaffolders). One file per call.
 - **Install with `yarn add`** (never hand-typed versions), and use official scaffolders. For a workspace add use `--registry https://registry.npmjs.org` (see the registry trap below).
 - **Keep the repo free of AWS account ids, hosted-zone ids and personal details** (it is public). Use placeholders; tests use the fake account `111111111111`.
