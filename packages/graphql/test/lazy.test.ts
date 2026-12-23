@@ -36,6 +36,15 @@ describe('lazyBookSource', () => {
     expect(loadToken).toHaveBeenCalledTimes(2);
   });
 
+  it('asks the catalog once for two identical searches', async () => {
+    const inner = source();
+    createHardcoverSource.mockReturnValue(inner);
+    const books = lazyBookSource(async () => 'tok');
+    await Promise.all([books.search('dog man'), books.search('Dog Man')]);
+    await books.search('dog man');
+    expect(inner.search).toHaveBeenCalledTimes(1);
+  });
+
   it('passes the query and options straight through', async () => {
     const inner = source();
     createHardcoverSource.mockReturnValue(inner);
