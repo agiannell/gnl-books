@@ -151,6 +151,74 @@ describe('toGoodreadsCsv', () => {
     expect(r).toMatchObject({ Title: title, 'My Review': review, 'Exclusive Shelf': 'read' });
   });
 
+  describe('formula guard', () => {
+    const starts = ['=', '+', '-', '@', '\t', '\r'];
+
+    it.each(starts)('puts a quote in front of text starting with %j', (c) => {
+      const [r] = asObjects(toGoodreadsCsv([entry({}, { title: `${c}SUM(A1)` })]));
+      expect(r!.Title).toBe(`'${c}SUM(A1)`);
+    });
+
+    it('guards every text column', () => {
+      const evil = (name: string) => `=${name}`;
+      const [r] = asObjects(
+        toGoodreadsCsv([
+          entry(
+            // The shelf leads Bookshelves, so a bad shelf name is the only way to get a bad first character there.
+            { shelf: evil('shelf') as ShelfEntry['shelf'], review: evil('review') },
+            {
+              title: evil('title'),
+              authors: [evil('author'), evil('other')],
+              isbn10: evil('isbn10'),
+              isbn13: evil('isbn13'),
+              publisher: evil('publisher'),
+              binding: evil('binding'),
+            },
+          ),
+        ]),
+      );
+      expect(r).toMatchObject({
+        Title: "'=title",
+        Author: "'=author",
+        'Author l-f': "'=author",
+        'Additional Authors': "'=other",
+        ISBN: "'=isbn10",
+        ISBN13: "'=isbn13",
+        Publisher: "'=publisher",
+        Binding: "'=binding",
+        Bookshelves: "'=shelf",
+        'My Review': "'=review",
+      });
+    });
+
+    it('guards a cell and then quotes it, with the quote inside the quotes', () => {
+      const csv = toGoodreadsCsv([entry({ review: '=A1,"x"' }, { title: '@a\nb' })]);
+      expect(csv).toContain(`"'=A1,""x"""`);
+      expect(csv).toContain(`"'@a\nb"`);
+      expect(csv).not.toContain(`'"`);
+    });
+
+    it('leaves the same characters in the middle of a cell alone', () => {
+      const review = 'a=b +c -d @e\tf';
+      const [r] = asObjects(toGoodreadsCsv([entry({ review }, { title: 'Dog-Man = fun' })]));
+      expect(r).toMatchObject({ Title: 'Dog-Man = fun', 'My Review': review });
+    });
+
+    it('leaves numbers, dates, the shelf and empty cells unchanged', () => {
+      const csv = toGoodreadsCsv([entry({ rating: -1, readCount: -2 })]);
+      expect(csv.split('\n')[1]).toBe(
+        ',Dog Man,Dav Pilkey,"Pilkey, Dav",,0545581605,9780545581608,-1,,Graphix,Paperback,240,2016,,2026/03/09,2026/03/02,read,,read,,,,-2,0',
+      );
+    });
+
+    it('writes an ordinary row as an exact string', () => {
+      const csv = toGoodreadsCsv([entry({ review: 'Funny', owned: true, tags: ['favorites'] })]);
+      expect(csv.split('\n')[1]).toBe(
+        ',Dog Man,Dav Pilkey,"Pilkey, Dav",,0545581605,9780545581608,4,,Graphix,Paperback,240,2016,,2026/03/09,2026/03/02,"read, favorites",,read,Funny,,,1,1',
+      );
+    });
+  });
+
   it('writes one row per entry, oldest added first, ending in a newline', () => {
     const csv = toGoodreadsCsv([
       entry({ id: 'b', dateAdded: '2026-05-01' }, { title: 'Second' }),

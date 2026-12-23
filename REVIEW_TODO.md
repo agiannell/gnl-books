@@ -32,8 +32,9 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - Per-family rate limit, or a short-lived cache, for `searchBooks` (`graphql/src/schema.ts:266-278`).
 - [x] **Disable introspection** (S) [6]
   - `NoSchemaIntrospectionCustomRule` in the server's `validationRules` (`graphql/src/app.ts`), everywhere, since the web app is the only client. `__typename` still works.
-- [ ] **CSV formula injection** (S) [6]
-  - Neutralise cells starting with `=`, `+`, `-` or `@` in the CSV export (`core/src/csv.ts:34-37`).
+- [x] **CSV formula injection** (S) [6]
+  - `field()` in `core/src/csv.ts` puts a `'` in front of any text cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return, before quoting. Numbers are not touched.
+  - Accepted: a review starting with "- " shows the `'` after a Goodreads import.
 - [ ] **Retry the single-statement writes** (S) [6]
   - Wrap `setFamilyTimezone` (`core/src/families.ts`) and `denyJoinRequest` (`core/src/joinRequests.ts`) in `withTransaction`.
 - [ ] **Renew-at-cap error** (S) [6]

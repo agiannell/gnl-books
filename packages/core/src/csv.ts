@@ -30,9 +30,18 @@ export const GOODREADS_HEADER = [
   'Owned Copies',
 ] as const;
 
-/** Quotes a field that contains a comma, quote or line break, doubling inner quotes. */
+/**
+ * Text a spreadsheet would run as a formula starts with one of these. A leading `'` makes it show as plain text.
+ * Only strings are guarded: numbers (a negative rating, say) are written as they are.
+ * Known and accepted: a review starting with "- " shows the `'` when Goodreads imports it.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+/** Guards formula text, then quotes a field that contains a comma, quote or line break, doubling inner quotes. */
 const field = (value: string | number | null | undefined) => {
-  const text = value === null || value === undefined ? '' : String(value);
+  let text = value === null || value === undefined ? '' : String(value);
+  // The guard comes first, so the `'` ends up inside the quotes.
+  if (typeof value === 'string' && FORMULA_START.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
