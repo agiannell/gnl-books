@@ -1,0 +1,205 @@
+import { ApolloProvider } from '@apollo/client/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { createApolloClient } from '../src/apollo.ts';
+import { UNREACHABLE } from '../src/errors.ts';
+import ProfilePage from '../src/ProfilePage.tsx';
+import { fakeApi } from './fakeApi.ts';
+
+const reader = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null });
+const READERS = [reader('p-1', 'Pat'), reader('p-2', 'Sam'), reader('p-3', 'Jo')];
+
+const read = (profileId: string, bookId: string, title = `Title ${bookId}`, authors = ['Ann Lee']) => ({
+  __typename: 'CurrentRead',
+  profileId,
+  book: { __typename: 'Book', id: bookId, title, authors, coverUrl: null },
+});
+
+const currentReads = (...reads: ReturnType<typeof read>[]) => ({
+  data: { family: { __typename: 'Family', id: 'f-1', profiles: READERS, currentReads: reads } },
+});
+
+const shelved = (bookId: string, shelf: string) => ({
+  __typename: 'ShelfEntry',
+  id: `entry-${bookId}`,
+  shelf,
+  rating: null,
+  dateRead: null,
+  currentPage: null,
+  book: {
+    __typename: 'Book',
+    id: bookId,
+    title: `Title ${bookId}`,
+    authors: ['Ann Lee'],
+    pages: null,
+    coverUrl: null,
+    seriesName: null,
+    seriesPosition: null,
+  },
+});
+
+const page = (...shelf: ReturnType<typeof shelved>[]) => ({
+  data: {
+    family: { __typename: 'Family', id: 'f-1', today: '2026-12-15' },
+    profile: { ...reader('p-2', 'Sam'), goal: null, shelf },
+  },
+});
+
+const added = {
+  data: {
+    addToShelf: { __typename: 'ShelfEntry', id: 'entry-b-1', shelf: 'TO_READ', rating: null, dateRead: null, currentPage: null },
+  },
+};
+
+const offline = () => {
+  throw new TypeError('Failed to fetch');
+};
+
+const renderPage = (handlers: Parameters<typeof fakeApi>[0]) => {
+  const api = fakeApi({ ProfilePage: page(), CurrentReads: currentReads(read('p-1', 'b-1')), ...handlers });
+  const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
+  render(
+    <MemoryRouter initialEntries={['/p/p-2']}>
+      <ApolloProvider client={client}>
+        <Routes>
+          <Route path="/p/:profileId" element={<ProfilePage />} />
+        </Routes>
+      </ApolloProvider>
+    </MemoryRouter>,
+  );
+  return api;
+};
+
+const section = async () => within(await screen.findByRole('region', { name: 'Your family is reading' }));
+const rows = async () => (await section()).getAllByRole('listitem');
+const press = async () => userEvent.click((await section()).getByRole('button', { name: 'Want to read' }));
+const operations = (api: ReturnType<typeof fakeApi>) => api.calls.map((call) => call.operationName);
+
+describe('what the family is reading, on a reader’s page', () => {
+  it('lists each book once, naming the others reading it in the family’s order', async () => {
+    renderPage({ CurrentReads: currentReads(read('p-3', 'b-1'), read('p-1', 'b-1'), read('p-1', 'b-2')) });
+
+    const [both, one] = await rows();
+    expect(both!.textContent).toContain('Title b-1');
+    expect(both!.textContent).toContain('by Ann Lee');
+    expect(both!.textContent).toContain('Pat and Jo are reading this');
+    expect(one!.textContent).toContain('Pat is reading this');
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it('leaves out the author line for a book with no authors', async () => {
+    renderPage({ CurrentReads: currentReads(read('p-1', 'b-1', 'Holes', [])) });
+
+    const [row] = await rows();
+    expect(row!.textContent).not.toContain('by ');
+  });
+
+  it('leaves out a book only this reader has going', async () => {
+    renderPage({ CurrentReads: currentReads(read('p-2', 'b-2'), read('p-1', 'b-1')) });
+
+    expect(await rows()).toHaveLength(1);
+    expect((await section()).queryByText('Title b-2')).toBeNull();
+  });
+
+  it.each([
+    ['nobody else is reading', currentReads(read('p-2', 'b-2'))],
+    ['the books could not be loaded', offline],
+  ])('is absent when %s', async (_case, reply) => {
+    const api = renderPage({ CurrentReads: reply });
+
+    await screen.findByRole('heading', { name: 'Sam', level: 1 });
+    await vi.waitFor(() => expect(operations(api)).toContain('CurrentReads'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole('region', { name: 'Your family is reading' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['TO_READ', 'On your Want to read shelf'],
+    ['CURRENTLY_READING', 'On your Reading now shelf'],
+    ['READ', 'On your Read shelf'],
+  ])('says a book on the %s shelf is there, with no button', async (shelf, words) => {
+    renderPage({ ProfilePage: page(shelved('b-1', shelf)) });
+
+    expect((await section()).getByText(words)).toBeTruthy();
+    expect((await section()).queryByRole('button')).toBeNull();
+  });
+
+  it('puts the book on Want to read, shows it on the shelf above and keeps the focus on the row', async () => {
+    const api = renderPage({ ProfilePage: [page(), page(), page(shelved('b-1', 'TO_READ'))], AddToShelf: added });
+
+    await press();
+
+    expect(await (await section()).findByText('On your Want to read shelf')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Want to read (1)' })).toBeTruthy();
+    const [row] = await rows();
+    expect(row!.contains(document.activeElement)).toBe(true);
+    expect(api.variables[operations(api).indexOf('AddToShelf')]).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'TO_READ' });
+  });
+
+  it('does not move a book shelved since the page loaded', async () => {
+    const api = renderPage({ ProfilePage: [page(), page(shelved('b-1', 'CURRENTLY_READING'))] });
+
+    await press();
+
+    expect(await (await section()).findByText('On your Reading now shelf')).toBeTruthy();
+    expect(operations(api)).not.toContain('AddToShelf');
+  });
+
+  it('keeps the focus on the button while adding, and adds once however often it is pressed', async () => {
+    const api = renderPage({ AddToShelf: () => new Promise(() => {}) });
+
+    await press();
+    const button = await (await section()).findByRole('button', { name: 'Adding…' });
+    await userEvent.click(button);
+
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    expect(operations(api).filter((name) => name === 'AddToShelf')).toHaveLength(1);
+  });
+
+  it('says why in the pressed row when the book is refused, and offers it again', async () => {
+    renderPage({
+      CurrentReads: currentReads(read('p-1', 'b-1'), read('p-1', 'b-2')),
+      AddToShelf: { errors: [{ message: 'Profile or book not found', extensions: { code: 'NOT_FOUND' } }] },
+    });
+
+    const [first, second] = await rows();
+    await userEvent.click(within(first!).getByRole('button'));
+
+    expect((await within(first!).findByRole('alert')).textContent).toContain('Profile or book not found');
+    expect(within(second!).queryByRole('alert')).toBeNull();
+    expect(within(first!).getByRole('button', { name: 'Want to read' })).toBeTruthy();
+  });
+
+  it('keeps the page up and says so when the shelf cannot be checked', async () => {
+    const api = renderPage({ ProfilePage: [page(), offline] });
+
+    await press();
+
+    expect((await (await section()).findByRole('alert')).textContent).toContain(UNREACHABLE);
+    expect(screen.getByRole('heading', { name: 'Sam', level: 1 })).toBeTruthy();
+    expect(operations(api)).not.toContain('AddToShelf');
+  });
+
+  it('scrolls back by however far the row was pushed down', async () => {
+    let rowTop = 500;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: rowTop }) as DOMRect);
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    renderPage({
+      ProfilePage: [page(), page(), page(shelved('b-1', 'TO_READ'))],
+      AddToShelf: () => {
+        rowTop = 640;
+        return added;
+      },
+    });
+
+    await press();
+    await (await section()).findByText('On your Want to read shelf');
+
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 140);
+    vi.restoreAllMocks();
+  });
+});

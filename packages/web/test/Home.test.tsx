@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
@@ -7,7 +7,10 @@ import Home from '../src/Home.tsx';
 import { fakeApi } from './fakeApi.ts';
 
 const renderHome = (handlers: Parameters<typeof fakeApi>[0]) => {
-  const api = fakeApi(handlers);
+  const api = fakeApi({
+    CurrentReads: { data: { family: { __typename: 'Family', id: 'f-1', profiles: [], currentReads: [] } } },
+    ...handlers,
+  });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   render(
     <MemoryRouter>
@@ -52,6 +55,54 @@ describe('Home', () => {
     expect(await screen.findByRole('link', { name: 'Sam' })).toBeTruthy();
   });
 
+  const oneReader = (reads: string[]) => ({
+    Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
+    Family: family([{ id: 'p-2', name: 'Sam', emoji: '🦊', color: null }]),
+    CurrentReads: {
+      data: {
+        family: {
+          __typename: 'Family',
+          id: 'f-1',
+          profiles: [{ __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: '🦊', color: null }],
+          currentReads: reads.map((title) => ({
+            __typename: 'CurrentRead',
+            profileId: 'p-2',
+            book: { __typename: 'Book', id: title, title, authors: ['Ann Lee'], coverUrl: null },
+          })),
+        },
+      },
+    },
+  });
+
+  it('shows the first book a reader has going, named after them in the link', async () => {
+    renderHome(oneReader(['Holes']));
+    expect(await screen.findByRole('link', { name: /^Sam\s*, reading\s*Holes$/ })).toBeTruthy();
+  });
+
+  it('counts the other books a reader has going', async () => {
+    renderHome(oneReader(['Holes', 'Matilda', 'Wonder']));
+    const link = await screen.findByRole('link', { name: /Holes\s*and 2 more$/ });
+    expect(link.textContent).not.toContain('Matilda');
+  });
+
+  it('says nothing about reading for a reader with no current book', async () => {
+    renderHome(oneReader([]));
+    const link = await screen.findByRole('link', { name: 'Sam' });
+    expect(link.textContent).toBe('🦊Sam');
+  });
+
+  it('still offers every reader when the current books cannot be loaded', async () => {
+    const api = renderHome({
+      ...oneReader([]),
+      CurrentReads: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    expect(await screen.findByRole('link', { name: 'Sam' })).toBeTruthy();
+    await waitFor(() => expect(api.calls.map((c) => c.operationName)).toContain('CurrentReads'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('colours a profile’s border with their colour, and leaves it alone without one', async () => {
     renderHome({
       Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
@@ -82,7 +133,7 @@ describe('Home', () => {
     expect(alert.textContent).toContain('Not authorized');
   });
 
-  it('sends the bearer token with both queries', async () => {
+  it('sends the bearer token with every query', async () => {
     const api = renderHome({
       Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
       Family: family([]),
@@ -91,6 +142,7 @@ describe('Home', () => {
     expect(api.calls).toEqual([
       { operationName: 'Me', authorization: 'Bearer tok' },
       { operationName: 'Family', authorization: 'Bearer tok' },
+      { operationName: 'CurrentReads', authorization: 'Bearer tok' },
     ]);
   });
 });

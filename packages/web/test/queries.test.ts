@@ -3,6 +3,7 @@ import { type DocumentNode, Kind, type SelectionSetNode, visit } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import {
   BOOK_PAGE,
+  CURRENT_READS,
   FAMILY,
   FINISH_DAY,
   PROFILE,
@@ -39,6 +40,7 @@ describe('the queries that show books', () => {
     ['ProfilePage', PROFILE],
     ['BookPage', BOOK_PAGE],
     ['SearchBooks', SEARCH_BOOKS],
+    ['CurrentReads', CURRENT_READS],
   ])('%s asks for the cover', (_name, doc) => {
     expect(fieldNames(doc).has('coverUrl')).toBe(true);
   });
@@ -59,6 +61,7 @@ describe('the queries that read the family', () => {
     ['SettingsTimezone', SETTINGS_TIMEZONE],
     ['SettingsJoinRequests', SETTINGS_JOIN_REQUESTS],
     ['FinishDay', FINISH_DAY],
+    ['CurrentReads', CURRENT_READS],
   ])('%s asks for the family’s id', (_name, doc) => {
     expect(familyFields(doc)).toContain('id');
   });

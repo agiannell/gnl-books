@@ -1,11 +1,57 @@
+import { useQuery } from '@apollo/client/react';
 import { GearIcon, PersonIcon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
+import { Button, Card, Flex, Heading, Text, VisuallyHidden } from '@radix-ui/themes';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
-import type { ProfileSummary } from './queries.ts';
+import Cover from './Cover.tsx';
+import { type LatestRead, latestReads } from './currentReads.ts';
+import { CURRENT_READS, type CurrentReadsData, type ProfileSummary } from './queries.ts';
+
+function ReaderCard({ profile, reading }: { profile: ProfileSummary; reading: LatestRead | undefined }) {
+  return (
+    <Card asChild size="3">
+      <Link
+        to={`/p/${profile.id}`}
+        className="reader-card"
+        // The API only accepts `#rrggbb` for a colour, so it is safe to put in a style.
+        style={profile.color ? ({ '--reader-color': profile.color } as CSSProperties) : undefined}
+      >
+        <Flex align="center" gap="4" height="100%">
+          <span className="reader-avatar" aria-hidden="true">
+            {profile.emoji ?? <PersonIcon width={28} height={28} />}
+          </span>
+          <div className="reader-words">
+            <Text size="6" weight="bold" className="reader-name">
+              {profile.name}
+            </Text>
+            {reading && (
+              <div className="reader-reading">
+                <VisuallyHidden>, reading </VisuallyHidden>
+                <Cover url={reading.book.coverUrl} size="xs" />
+                <div className="reader-books">
+                  <Text as="div" size="2" className="reader-title">
+                    {reading.book.title}
+                  </Text>
+                  {reading.others > 0 && (
+                    <Text as="div" size="1" color="gray" className="reader-others">
+                      and {reading.others} more
+                    </Text>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </Flex>
+      </Link>
+    </Card>
+  );
+}
 
 /** "Who's reading?": one big tap target per profile. The choice is only a convenience, not a security boundary. */
 export default function ProfilePicker({ familyName, profiles }: { familyName: string; profiles: ProfileSummary[] }) {
+  // Asked apart from the family, so choosing a reader never waits for it or depends on it.
+  const { data } = useQuery<CurrentReadsData>(CURRENT_READS, { fetchPolicy: 'cache-and-network' });
+  const reads = latestReads(data?.family.currentReads ?? []);
   return (
     <Flex direction="column" gap="5">
       <Flex direction="column" gap="1">
@@ -19,23 +65,7 @@ export default function ProfilePicker({ familyName, profiles }: { familyName: st
       <ul className="card-grid">
         {profiles.map((profile) => (
           <li key={profile.id}>
-            <Card asChild size="3">
-              <Link
-                to={`/p/${profile.id}`}
-                className="reader-card"
-                // The API only accepts `#rrggbb` for a colour, so it is safe to put in a style.
-                style={profile.color ? ({ '--reader-color': profile.color } as CSSProperties) : undefined}
-              >
-                <Flex align="center" gap="4" height="100%">
-                  <span className="reader-avatar" aria-hidden="true">
-                    {profile.emoji ?? <PersonIcon width={28} height={28} />}
-                  </span>
-                  <Text size="6" weight="bold">
-                    {profile.name}
-                  </Text>
-                </Flex>
-              </Link>
-            </Card>
+            <ReaderCard profile={profile} reading={reads.get(profile.id)} />
           </li>
         ))}
       </ul>

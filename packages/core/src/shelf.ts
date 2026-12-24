@@ -488,6 +488,26 @@ export async function getBook(db: Db, bookId: string): Promise<StoredBook | unde
   return row && toBook(row);
 }
 
+export interface CurrentRead {
+  profileId: string;
+  book: StoredBook;
+}
+
+export async function listCurrentReads(db: Db, familyId: string): Promise<CurrentRead[]> {
+  const rows = await db
+    .selectFrom('shelf_entries as e')
+    .innerJoin('books as b', 'b.id', 'e.book_id')
+    .innerJoin('profiles as p', 'p.id', 'e.profile_id')
+    .select('e.profile_id')
+    .selectAll('b')
+    .where('p.family_id', '=', familyId)
+    .where('e.shelf', '=', 'currently-reading')
+    .orderBy('e.updated_at', 'desc')
+    .orderBy('e.id')
+    .execute();
+  return rows.map((row) => ({ profileId: row.profile_id, book: toBook(row) }));
+}
+
 /** A profile's entries, newest first, optionally one shelf. Empty for a profile outside this family. */
 export async function listShelf(db: Db, familyId: string, profileId: string, shelf?: Shelf): Promise<ShelfEntry[]> {
   if (!isUuid(profileId)) return [];

@@ -74,6 +74,7 @@ describe('unauthenticated access', () => {
     ['a book search', { query: '{ searchBooks(query: "dog man") { title } }' }],
     ['a book import', { query: 'mutation { importBook(sourceId: "1") { id } }' }],
     ['the family’s date', { query: '{ family { today } }' }],
+    ['what the family is reading', { query: '{ family { currentReads { book { title } } } }' }],
     ['a profile lookup', { query: '{ profile(id: "p-1") { name } }' }],
     ['a profile creation', { query: 'mutation { createProfile(input: { name: "A" }) { id } }' }],
     ['rating a book', { query: 'mutation { rateBook(shelfEntryId: "e", rating: 5) { id } }' }],
