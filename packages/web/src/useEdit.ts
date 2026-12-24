@@ -10,7 +10,11 @@ export function useEdit() {
   const client = useApolloClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function edit(mutation: Parameters<typeof client.mutate>[0]): Promise<boolean> {
+  async function edit(
+    mutation: Parameters<typeof client.mutate>[0],
+    // For a form that shows its own failure; `error` then stays empty.
+    reportFailure: (message: string) => void = setError,
+  ): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
     setError(null);
@@ -18,7 +22,7 @@ export function useEdit() {
       await client.mutate(mutation);
       return true;
     } catch (e) {
-      setError(describeError(e));
+      reportFailure(describeError(e));
       return false;
     } finally {
       setBusy(false);

@@ -554,7 +554,6 @@ builder.mutationType({
         profileId: t.arg.id(),
         bookId: t.arg.id(),
         shelf: t.arg({ type: ShelfEnum }),
-        // For READ only, and at most one: without either, it was finished today.
         dateRead: t.arg.string({ required: false }),
         dateUnknown: t.arg.boolean({ required: false }),
       },
@@ -573,7 +572,6 @@ builder.mutationType({
       },
     }),
 
-    // Null or blank clears the date, for one nobody remembers.
     setDateRead: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },

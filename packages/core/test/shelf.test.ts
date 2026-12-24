@@ -24,7 +24,6 @@ const dbError = (code: string) => Object.assign(new Error(`database error ${code
 interface Attempt {
   /** The shelf the book is already on, if it has an entry. */
   existing?: Shelf;
-  /** What the database answers when asked whether a given date is after today. */
   dateIsLater?: boolean;
   insertError?: Error;
   updateError?: Error;
@@ -103,7 +102,7 @@ function fakeDb(...script: Attempt[]) {
 
 const add = (db: Db, shelf: Shelf = 'to-read') => addToShelf(db, familyId, profileId, bookId, shelf);
 
-/** The value an insert gives one column; "today" is a SQL expression, so it shows as its time zone parameter. */
+// "today" is a SQL expression, so it has no parameter of its own to read.
 function insertedValue({ sql, parameters }: CompiledQuery, column: string): unknown {
   const [, columnList, valueList] = /\((.*?)\) values \((.*)\)$/.exec(sql)!;
   const value = valueList!.split(', ')[columnList!.split(', ').indexOf(`"${column}"`)]!;

@@ -167,9 +167,8 @@ async function refuseFutureDate(trx: Db, date: string, today: RawBuilder<string>
 /**
  * Puts a book on a profile's shelf, or moves it if it is already on one (a
  * profile has one entry per book). Moving to "currently-reading" or "read"
- * stamps the start or finish date the first time. `finish` applies only to
- * "read": "today" and "unknown" never replace a date already set, a given date
- * does, and an entry already on "read" does not change.
+ * stamps the start or finish date the first time. A saved finish date is
+ * replaced only by a given date.
  *
  * Returns undefined when the profile is not in this family or the book does not
  * exist, so another family's profile is indistinguishable from a missing one.

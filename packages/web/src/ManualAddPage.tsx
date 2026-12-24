@@ -41,7 +41,6 @@ export default function ManualAddPage() {
   // details must reuse that book: manual books are not matched up, so a second save would be a duplicate.
   const saved = useRef<{ key: string; bookId: string } | null>(null);
 
-  /** The book as typed, or what is wrong with it. */
   function typedBook() {
     const authorList = authors
       .split(',')

@@ -176,22 +176,27 @@ function FinishDate({ entry, profileId, edit, busy }: { entry: BookPageEntry; pr
   // Null until the reader types, so that a date changed elsewhere still shows.
   const [typed, setTyped] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const date = typed ?? saved;
 
   async function save(dateRead: string | null) {
     setAnnouncement('');
-    const worked = await edit({
-      mutation: SET_DATE_READ,
-      variables: { shelfEntryId: entry.id, dateRead },
-      // Every year's goal is dropped from the cache, as the date can leave one year for another.
-      update: (cache) => void cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' }),
-    });
+    setProblem(null);
+    const worked = await edit(
+      {
+        mutation: SET_DATE_READ,
+        variables: { shelfEntryId: entry.id, dateRead },
+        // Every year's goal is dropped from the cache, as the date can leave one year for another.
+        update: (cache) => void cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' }),
+      },
+      setProblem,
+    );
+    // The button that was pressed lost focus when it was disabled, or is gone.
+    input.current?.focus();
     if (!worked) return;
     setTyped(null);
     setAnnouncement(dateRead ? 'Finish date saved' : 'Finish date cleared');
-    // The button that was pressed is now disabled or gone.
-    input.current?.focus();
   }
 
   return (
@@ -219,20 +224,21 @@ function FinishDate({ entry, profileId, edit, busy }: { entry: BookPageEntry; pr
           )}
         </Flex>
       </form>
+      {problem && <Alert>{problem}</Alert>}
       <VisuallyHidden role="status">{announcement}</VisuallyHidden>
     </Panel>
   );
 }
 
-function Move({ entry, move, busy, onAnswered }: {
+function Move({ entry, move, busy }: {
   entry: BookPageEntry;
   move: (shelf: ShelfName, finishedOn?: ReturnType<typeof finishVariables>) => void;
   busy: boolean;
-  onAnswered: () => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
   const readButton = useRef<HTMLButtonElement>(null);
+  const shelfButtons = useRef<HTMLDivElement>(null);
 
   function choose(shelf: ShelfName) {
     if (shelf === 'READ' && entry.shelf !== 'CURRENTLY_READING' && !entry.dateRead) return setAsking(true);
@@ -243,7 +249,8 @@ function Move({ entry, move, busy, onAnswered }: {
   function finish(answer: FinishAnswer) {
     setFirstChoice(answer.choice);
     setAsking(false);
-    onAnswered();
+    // The question is about to go; keep focus here without scrolling the page.
+    shelfButtons.current?.focus({ preventScroll: true });
     move('READ', finishVariables(answer));
   }
 
@@ -254,7 +261,7 @@ function Move({ entry, move, busy, onAnswered }: {
 
   return (
     <Panel id="move-heading" title="Move to">
-      <Flex gap="2" wrap="wrap">
+      <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1}>
         {(Object.keys(SHELF_LABELS) as ShelfName[])
           .filter((shelf) => shelf !== entry.shelf)
           .map((shelf) => (
@@ -287,7 +294,6 @@ export default function BookPage() {
   });
   const { edit, busy, error: editError } = useEdit();
   const navigate = useNavigate();
-  const shelfLine = useRef<HTMLParagraphElement>(null);
 
   if (error) return <ErrorAlert error={error} onRetry={refetch} />;
   if (loading || !data) return <Loading />;
@@ -337,7 +343,7 @@ export default function BookPage() {
                 {[book.releaseYear, book.pages && `${book.pages} pages`].filter(Boolean).join(' · ')}
               </Text>
             )}
-            <Text as="p" size="3" ref={shelfLine} tabIndex={-1}>
+            <Text as="p" size="3">
               On {data.profile.name}’s shelf: <Strong>{SHELF_LABELS[entry.shelf]}</Strong>
               {entry.shelf === 'READ' && entry.dateRead && <> · Finished {formatDate(entry.dateRead)}</>}
             </Text>
@@ -356,10 +362,11 @@ export default function BookPage() {
         {entry.shelf !== 'READ' && <Finish key={`finish-${entry.id}`} entry={entry} edit={edit} busy={busy} />}
         <Rating entry={entry} edit={edit} busy={busy} />
         <Review key={`review-${entry.id}-${entry.review ?? ''}`} entry={entry} edit={edit} busy={busy} />
+        <Move key={`move-${entry.id}`} entry={entry} move={move} busy={busy} />
+        {/* After "Move to", so that moving a book to Read does not push that panel down. */}
         {entry.shelf === 'READ' && (
           <FinishDate key={`date-${entry.id}`} entry={entry} profileId={profileId} edit={edit} busy={busy} />
         )}
-        <Move key={`move-${entry.id}`} entry={entry} move={move} busy={busy} onAnswered={() => shelfLine.current?.focus()} />
       </Grid>
 
       <RemoveFromShelf

@@ -427,13 +427,25 @@ describe('BookPage', () => {
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await waitFor(() => expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Read'));
       expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'READ', dateUnknown: true });
-      expect(document.activeElement).toBe(screen.getByText(/On Sam’s shelf:/));
+      expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
+    });
+
+    it('keeps focus in the “Move to” panel when the move is refused', async () => {
+      const api = renderAt(PATH, { BookPage: bookPage(), AddToShelf: failure('Not that day') });
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'Dog Man' });
+      const move = screen.getByRole('region', { name: 'Move to' });
+      await user.click(within(move).getByRole('button', { name: 'Read' }));
+      await user.click(screen.getByRole('button', { name: 'Just now' }));
+      await screen.findByRole('alert');
+      expect(move.contains(document.activeElement)).toBe(true);
+      expect(names(api)).toContain('AddToShelf');
     });
 
     it('changes nothing on cancel, with focus back on the button', async () => {
       const { api, user, move } = await open();
       await user.click(move.getByRole('button', { name: 'Cancel' }));
-      expect(move.queryByRole('group')).toBeNull();
+      expect(move.queryByRole('group', { name: 'When did you finish it?' })).toBeNull();
       expect(document.activeElement).toBe(move.getByRole('button', { name: 'Read' }));
       expect(names(api)).not.toContain('AddToShelf');
     });
@@ -488,12 +500,39 @@ describe('BookPage', () => {
       expect(screen.getByRole('status').textContent).toBe('Finish date cleared');
     });
 
-    it('keeps what was typed when the API refuses it, and says why', async () => {
-      const { user, input, save } = await open(null, failure('A book cannot be finished on a day that has not happened yet'));
-      await user.type(input, '2999-01-01');
-      await user.click(save);
-      expect((await screen.findByRole('alert')).textContent).toContain('has not happened yet');
+    const refusal = failure('A book cannot be finished on a day that has not happened yet');
+    const refuseFutureDate = async (saved: unknown = refusal) => {
+      const page = await open(null, saved);
+      await page.user.type(page.input, '2999-01-01');
+      await page.user.click(page.save);
+      await screen.findByRole('alert');
+      return page;
+    };
+
+    it('keeps what was typed when the API refuses it', async () => {
+      const { input } = await refuseFutureDate();
       expect(input.value).toBe('2999-01-01');
+    });
+
+    it('says why it was refused inside its own panel, and nowhere else', async () => {
+      await refuseFutureDate();
+      const panel = within(screen.getByRole('region', { name: 'Finish date' }));
+      expect(panel.getByRole('alert').textContent).toContain('has not happened yet');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+    });
+
+    it('returns focus to the date box when refused', async () => {
+      const { input } = await refuseFutureDate();
+      await waitFor(() => expect(document.activeElement).toBe(input));
+    });
+
+    it('drops the refusal on the next try', async () => {
+      const { user, input, save } = await refuseFutureDate([refusal, savedAs('2004-06-01')]);
+      await user.clear(input);
+      await user.type(input, '2004-06-01');
+      await user.click(save);
+      await screen.findByText(/Finished Jun 1, 2004/);
+      expect(screen.queryByRole('alert')).toBeNull();
     });
   });
 
