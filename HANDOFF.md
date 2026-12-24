@@ -85,6 +85,10 @@ dsql_psql() {
 live_endpoint() {
   local fn=$(aws cloudformation describe-stack-resources --stack-name GnlBooksStack --output text \
     --query "StackResources[?ResourceType=='AWS::Lambda::Function' && starts_with(LogicalResourceId,'GraphqlFunction')].PhysicalResourceId")
+  if [ -z "$fn" ] || [ "$fn" = None ]; then
+    echo 'ERROR: live_endpoint found no API function' >&2
+    return 1
+  fi
   aws lambda get-function-configuration --function-name "$fn" \
     --query Environment.Variables.DSQL_ENDPOINT --output text
 }
@@ -189,7 +193,7 @@ In the same PR, update the six tests in `infra/test/gnl-books.test.ts` that expe
 
 ### 5. Delete afterwards
 
-Delete only a cluster the app no longer uses: the restored one after step 3, or the old one after step 4, **once the deploy that moved the app has succeeded** and nothing more is needed from it. First see which is live, and **stop if the id you are about to delete is in this output**:
+Delete only a cluster the app no longer uses: the restored one after step 3, or the old one after step 4, **once the deploy that moved the app has succeeded** and nothing more is needed from it. First see which is live. This must print exactly one endpoint: **stop if it prints nothing, an error or `None`, or if the id you are about to delete is in it**.
 
 ```bash
 live_endpoint
