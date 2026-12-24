@@ -12,6 +12,7 @@ import {
   getBook,
   getFamily,
   getFamilyTimezone,
+  getFamilyToday,
   InvalidTimezoneError,
   listJoinRequests,
   requestToJoin,
@@ -190,6 +191,10 @@ FamilyRef.implement({
     timezone: t.string({
       authScopes: { inFamily: true },
       resolve: (_family, _args, ctx) => getFamilyTimezone(ctx.db, ctx.familyId!),
+    }),
+    today: t.string({
+      authScopes: { inFamily: true },
+      resolve: (_family, _args, ctx) => getFamilyToday(ctx.db, ctx.familyId!),
     }),
     // The caller's own family, from the context, whatever family object this hangs off.
     profiles: t.field({

@@ -59,7 +59,7 @@ const deleted = { data: { deleteProfile: true } };
 // The goals section sits on the same page and loads on its own; its tests are in GoalsSection.test.tsx.
 const goalsFor = (profiles: { id: string; name: string }[]) => ({
   data: {
-    family: { __typename: 'Family', id: 'f-1', profiles: profiles.map((p) => ({ __typename: 'Profile', id: p.id, name: p.name, goal: null })) },
+    family: { __typename: 'Family', id: 'f-1', today: '2026-06-15', profiles: profiles.map((p) => ({ __typename: 'Profile', id: p.id, name: p.name, goal: null })) },
   },
 });
 const zoneReply = { data: { family: { __typename: 'Family', id: 'f-1', timezone: 'America/Chicago' } } };

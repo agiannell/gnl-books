@@ -203,7 +203,10 @@ describe('BookPage', () => {
 
   it('asks the API again each time the page is opened, so changes made elsewhere show', async () => {
     const profile = (shelf: unknown[]) => ({
-      data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf } },
+      data: {
+        family: { __typename: 'Family', id: 'f-1', today: '2026-12-15' },
+        profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf },
+      },
     });
     const api = renderAt('/p/p-2', {
       ProfilePage: profile([
@@ -416,7 +419,10 @@ describe('BookPage', () => {
       ...over,
     });
     const profile = (shelf: unknown[]) => ({
-      data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf } },
+      data: {
+        family: { __typename: 'Family', id: 'f-1', today: '2026-12-15' },
+        profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf },
+      },
     });
     renderAt('/p/p-2', {
       ProfilePage: [profile([shelfEntry({})]), profile([shelfEntry({ shelf: 'READ', dateRead: '2026-11-10', rating: 5 })])],

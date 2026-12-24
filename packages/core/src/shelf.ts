@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type RawBuilder } from 'kysely';
 import { withTransaction, type Db } from './db';
-import { DEFAULT_TIMEZONE } from './families';
+import { DEFAULT_TIMEZONE, getFamilyTimezone } from './families';
 import { isUuid } from './ids';
 
 export const SHELVES = ['to-read', 'currently-reading', 'read'] as const;
@@ -143,6 +143,12 @@ const toBook = (row: BookRow): StoredBook => ({
  */
 export const localToday = (timezone: string | null) =>
   sql<string>`(now() at time zone ${timezone ?? DEFAULT_TIMEZONE})::date`;
+
+export async function getFamilyToday(db: Db, familyId: string): Promise<string> {
+  const zone = await getFamilyTimezone(db, familyId);
+  const { rows } = await sql<{ today: string }>`select ${localToday(zone)} as today`.execute(db);
+  return rows[0]!.today;
+}
 
 /**
  * Puts a book on a profile's shelf, or moves it if it is already on one (a

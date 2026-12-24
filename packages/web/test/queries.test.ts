@@ -52,6 +52,7 @@ describe('the queries that read the family', () => {
   // query that skips `name` replaces the whole object, and the others ask the API again.
   it.each([
     ['Family', FAMILY],
+    ['ProfilePage', PROFILE],
     ['SettingsProfiles', SETTINGS_PROFILES],
     ['SettingsGoals', SETTINGS_GOALS],
     ['SettingsTimezone', SETTINGS_TIMEZONE],

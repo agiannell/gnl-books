@@ -20,7 +20,7 @@ const parentCalls = (api: ReturnType<typeof fakeApi>) =>
 const renderSettings = (handlers: Parameters<typeof fakeApi>[0], session = createParentSession()) => {
   const api = fakeApi({
     SettingsProfiles: readers,
-    SettingsGoals: { data: { family: { __typename: 'Family', id: 'f-1', profiles: [] } } },
+    SettingsGoals: { data: { family: { __typename: 'Family', id: 'f-1', today: '2026-06-15', profiles: [] } } },
     SettingsTimezone: { data: { family: { __typename: 'Family', id: 'f-1', timezone: 'America/Chicago' } } },
     SettingsJoinRequests: { data: { family: { __typename: 'Family', id: 'f-1', joinRequests: [] } } },
     ...handlers,

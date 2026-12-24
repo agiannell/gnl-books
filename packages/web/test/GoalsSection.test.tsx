@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
@@ -19,11 +19,12 @@ const SAM = reader('p-2', 'Sam');
 const readers = { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [PAT, SAM] } } };
 
 const goal = (year: number, target: number, booksRead = 0) => ({ __typename: 'ReadingGoal', year, target, booksRead });
-const goals = (pat: unknown, sam: unknown = null) => ({
+const goals = (pat: unknown, sam: unknown = null, today = `${thisYear}-06-15`) => ({
   data: {
     family: {
       __typename: 'Family',
       id: 'f-1',
+      today,
       profiles: [
         { __typename: 'Profile', id: 'p-1', name: 'Pat', goal: pat },
         { __typename: 'Profile', id: 'p-2', name: 'Sam', goal: sam },
@@ -62,11 +63,7 @@ const row = (text: RegExp) => (_content: string, element: Element | null) =>
 // The requests this section makes, in order, with their variables.
 const goalCalls = (api: ReturnType<typeof fakeApi>) =>
   api.calls.flatMap((c, i) => (/Goal/.test(c.operationName) ? [{ name: c.operationName, variables: api.variables[i] }] : []));
-const thisYear = new Date().getFullYear();
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+const thisYear = 2027;
 
 describe('the goals section of the settings', () => {
   it('shows each reader’s goal for this year, and "no goal" for a reader without one', async () => {
@@ -76,7 +73,7 @@ describe('the goals section of the settings', () => {
     const items = s.getAllByRole('listitem');
     expect(items[0]!.textContent).toContain(`Pat: 3 of 12 books read`);
     expect(items[1]!.textContent).toContain('Sam: no goal');
-    expect(goalCalls(api)).toEqual([{ name: 'SettingsGoals', variables: { year: thisYear } }]);
+    expect(goalCalls(api)).toEqual([{ name: 'SettingsGoals', variables: { year: null } }]);
   });
 
   it('says "book" for a target of one', async () => {
@@ -108,24 +105,37 @@ describe('the goals section of the settings', () => {
       await user.click(s.getByRole('button', { name: 'Later year' }));
       await waitFor(() => expect(s.getByText(String(thisYear), { selector: 'strong' })).toBeTruthy());
       // Back on this year it asks again, rather than trusting what it saw earlier.
-      await waitFor(() => expect(goalCalls(api).map((c) => c.variables)).toEqual([{ year: thisYear }, { year: thisYear - 1 }, { year: thisYear }]));
+      await waitFor(() => expect(goalCalls(api).map((c) => c.variables)).toEqual([{ year: null }, { year: thisYear - 1 }, { year: thisYear }]));
       expect(await s.findByText(row(/Pat: no goal/))).toBeTruthy();
     });
 
-    it('stops at the first and last year the API accepts', async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date('2000-06-01T12:00:00Z'));
-      renderSettings({ SettingsGoals: goals(null) });
+    it('starts on the family’s year, whatever the browser’s clock says', async () => {
+      renderSettings({ SettingsGoals: goals(null, null, '2031-01-01') });
       const s = await section();
+      expect(await s.findByText('2031', { selector: 'strong' })).toBeTruthy();
+      expect(s.getByLabelText('Books to read in 2031 for Pat')).toBeTruthy();
+    });
+
+    it('shows no year and keeps the arrows off until the family’s year is known', async () => {
+      renderSettings({ SettingsGoals: () => new Promise(() => {}) });
+      const s = await section();
+      expect(s.queryByText(/^\d{4}$/)).toBeNull();
+      expect((s.getByRole('button', { name: 'Earlier year' }) as HTMLButtonElement).disabled).toBe(true);
+      expect((s.getByRole('button', { name: 'Later year' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('stops at the first and last year the API accepts', async () => {
+      renderSettings({ SettingsGoals: goals(null, null, '2000-06-01') });
+      const s = await section();
+      await s.findByText('2000', { selector: 'strong' });
       expect((s.getByRole('button', { name: 'Earlier year' }) as HTMLButtonElement).disabled).toBe(true);
       expect((s.getByRole('button', { name: 'Later year' }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('stops at the last year', async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date('2100-06-01T12:00:00Z'));
-      renderSettings({ SettingsGoals: goals(null) });
+      renderSettings({ SettingsGoals: goals(null, null, '2100-06-01') });
       const s = await section();
+      await s.findByText('2100', { selector: 'strong' });
       expect((s.getByRole('button', { name: 'Later year' }) as HTMLButtonElement).disabled).toBe(true);
       expect((s.getByRole('button', { name: 'Earlier year' }) as HTMLButtonElement).disabled).toBe(false);
     });

@@ -5,6 +5,7 @@ import type { Db } from '@gnl-books/core';
 const {
   getFamily,
   getFamilyTimezone,
+  getFamilyToday,
   setFamilyTimezone,
   bootstrapFamily,
   attemptParentUnlock,
@@ -34,6 +35,7 @@ const {
 } = vi.hoisted(() => ({
   getFamily: vi.fn(),
   getFamilyTimezone: vi.fn(),
+  getFamilyToday: vi.fn(),
   setFamilyTimezone: vi.fn(),
   bootstrapFamily: vi.fn(),
   attemptParentUnlock: vi.fn(),
@@ -69,6 +71,7 @@ vi.mock('@gnl-books/core', async () => {
     ...actual,
     getFamily,
     getFamilyTimezone,
+    getFamilyToday,
     setFamilyTimezone,
     bootstrapFamily,
     attemptParentUnlock,
@@ -135,6 +138,7 @@ const run =(source: string, context: Partial<Context> = {}) =>
 beforeEach(() => {
   getFamily.mockReset();
   getFamilyTimezone.mockReset();
+  getFamilyToday.mockReset();
   setFamilyTimezone.mockReset();
   bootstrapFamily.mockReset();
   attemptParentUnlock.mockReset();
@@ -1119,6 +1123,21 @@ describe('family timezone', () => {
   it('is not readable before there is a family, and the database is not asked', async () => {
     expect(codeOf(await run('{ family { timezone } }'))).toBe('FORBIDDEN');
     expect(getFamilyTimezone).not.toHaveBeenCalled();
+  });
+});
+
+describe('family today', () => {
+  it('is today in the zone of the family from the context', async () => {
+    getFamily.mockResolvedValue({ id: 'family-1', name: 'Giannell' });
+    getFamilyToday.mockResolvedValue('2027-01-01');
+    const result = await run('{ family { today } }', { familyId: 'family-1' });
+    expect(result).toEqual({ data: { family: { today: '2027-01-01' } } });
+    expect(getFamilyToday).toHaveBeenCalledWith(db, 'family-1');
+  });
+
+  it('is forbidden without a family', async () => {
+    expect(codeOf(await run('{ family { today } }'))).toBe('FORBIDDEN');
+    expect(getFamilyToday).not.toHaveBeenCalled();
   });
 });
 

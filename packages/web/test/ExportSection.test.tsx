@@ -18,6 +18,7 @@ const noGoals = (...profiles: { id: string; name: string }[]) => ({
     family: {
       __typename: 'Family',
       id: 'f-1',
+      today: '2026-06-15',
       profiles: profiles.map((p) => ({ __typename: 'Profile', id: p.id, name: p.name, goal: null })),
     },
   },

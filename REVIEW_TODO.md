@@ -138,7 +138,7 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - Edit a manually added book; add subtitle, publisher and description to manual add; show tags.
 - [ ] **Progress display** (S/M) [5]
   - A percentage on shelf cards, plus a short progress history on the book page.
-- [ ] **Goal prompt** (S) [5]
+- [x] **Goal prompt** (S) [5]
   - From a reader's page when they have no goal.
 - [ ] **Remove an adult** (M) [5]
   - Parent-only, behind the PIN.
@@ -186,7 +186,7 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - Request id, operation name and JSON format; metrics for search failures and retries.
 - [ ] **Token refresh race** (S) [7]
   - Share one in-flight silent renew in `getAccessToken` (`web/src/auth.ts`).
-- [ ] **Goal year** (S) [7]
+- [x] **Goal year** (S) [7]
   - Take it from the family's zone in Settings, as on the profile page.
 - [ ] **Small web fixes** (S) [7]
   - Remove dead `cover-sm`; the redundant check in `ProfilesSection.tsx`; `Separator` inside `ul`; the non-null assertion in `Shelves.tsx:43`.
