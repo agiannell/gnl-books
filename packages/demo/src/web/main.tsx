@@ -1,4 +1,3 @@
-// The web app's main.tsx with a stand-in for sign-in; everything it renders is the real thing.
 import '@fontsource-variable/nunito';
 import '@radix-ui/themes/styles.css';
 import { ApolloProvider } from '@apollo/client/react';

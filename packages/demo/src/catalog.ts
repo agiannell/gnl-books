@@ -57,7 +57,6 @@ function matches(book: CatalogBook, query: string): boolean {
   return [book.title, ...book.authors].some((field) => field.toLowerCase().includes(query));
 }
 
-/** Stands in for Hardcover: the same few books every time, and nothing leaves the machine. */
 export const demoCatalog: BookSource = {
   name: 'hardcover',
   async search(query, { limit = 20 } = {}) {

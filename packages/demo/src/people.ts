@@ -1,6 +1,5 @@
 // Shared by the browser and the server, so nothing here may import from Node.
 
-/** Who the demo can be signed in as. The tokens mean something to the demo API only. */
 export const DEMO_PEOPLE = {
   parent: { token: 'demo-token-parent', sub: 'demo-parent', email: 'robin@demo.example' },
   newcomer: { token: 'demo-token-newcomer', sub: 'demo-newcomer', email: 'casey@demo.example' },

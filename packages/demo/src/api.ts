@@ -24,7 +24,6 @@ const demoEmails: EmailLookup = {
   },
 };
 
-/** The app's real GraphQL server, with stand-ins for Cognito and Hardcover. */
 export function createDemoApi(db: Db) {
   const parentTokens = createParentTokens(PARENT_TOKEN_KEY);
   return {

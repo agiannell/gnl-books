@@ -5,7 +5,6 @@ const SIGNED_IN_AS = 'gnl-books-demo.signed-in-as';
 
 const isDemoPerson = (name: string): name is DemoPersonName => Object.hasOwn(DEMO_PEOPLE, name);
 
-/** Whoever `?as=` last named in this tab (the parent at first), dropping it from the address. */
 export function signedInAs(): DemoPersonName {
   const url = new URL(window.location.href);
   const asked = url.searchParams.get('as');

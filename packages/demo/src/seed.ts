@@ -1,6 +1,6 @@
 import { DEFAULT_TIMEZONE, hashPin, localToday, setGoal, type Db } from '@gnl-books/core';
 import { sql } from 'kysely';
-import { BOOKS, demoGoals, demoShelves, FAMILY_ID, FAMILY_NAME, JOIN_REQUEST, READERS } from './family';
+import { BOOKS, demoGoals, demoShelves, FAMILY_ID, FAMILY_NAME, fixedId, JOIN_REQUEST, lastUpdated, READERS } from './family';
 import { DEMO_PEOPLE, DEMO_PIN } from './people';
 
 // Rows are inserted directly: core's own functions make random ids and stamp today's date.
@@ -50,10 +50,12 @@ export async function seedDemoFamily(db: Db): Promise<void> {
     )
     .execute();
 
+  const now = new Date();
+  const shelves = demoShelves(today);
   await db
     .insertInto('shelf_entries')
     .values(
-      demoShelves(today).map((entry) => ({
+      shelves.map((entry) => ({
         id: entry.id,
         profile_id: entry.profileId,
         book_id: entry.bookId,
@@ -64,8 +66,23 @@ export async function seedDemoFamily(db: Db): Promise<void> {
         current_page: entry.currentPage ?? null,
         rating: entry.rating ?? null,
         review: entry.review ?? null,
-        updated_at: new Date(`${entry.dateRead ?? entry.dateAdded}T12:00:00Z`),
+        updated_at: lastUpdated(entry, now),
       })),
+    )
+    .execute();
+  await db
+    .insertInto('progress_events')
+    .values(
+      shelves
+        .filter((entry) => entry.currentPage !== undefined)
+        .map((entry, index) => ({
+          id: fixedId(6, index + 1),
+          shelf_entry_id: entry.id,
+          page: entry.currentPage!,
+          pages_read: entry.currentPage!,
+          source: 'web' as const,
+          at: lastUpdated(entry, now),
+        })),
     )
     .execute();
 

@@ -1,9 +1,8 @@
-// The made-up family the demo starts with. Pure: the same day in gives the same rows out.
 import type { Shelf } from '@gnl-books/core';
 import { CATALOG } from './catalog';
 
 /** Fixed ids, so an address copied from one run of the demo still works in the next. */
-const fixedId = (table: number, n: number) => `00000000-0000-4000-8${table}00-${String(n).padStart(12, '0')}`;
+export const fixedId = (table: number, n: number) => `00000000-0000-4000-8${table}00-${String(n).padStart(12, '0')}`;
 
 export const FAMILY_ID = fixedId(1, 1);
 export const FAMILY_NAME = 'The Marlowes';
@@ -28,14 +27,12 @@ const catalogBookId = (sourceId: string) => fixedId(3, Number(sourceId));
 
 export const BOOKS = [...CATALOG.map((book) => ({ ...book, id: catalogBookId(book.sourceId) })), MANUAL_BOOK];
 
-/** A `YYYY-MM-DD` date some days before another. */
 function daysBefore(today: string, days: number): string {
   const date = new Date(`${today}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - days);
   return date.toISOString().slice(0, 10);
 }
 
-/** Some days ago, but never before 1 January, so "this year" has books even on New Year's Day. */
 function earlierThisYear(today: string, days: number): string {
   const date = daysBefore(today, days);
   const newYear = `${today.slice(0, 4)}-01-01`;
@@ -62,6 +59,12 @@ export interface Goal {
   profileId: string;
   year: number;
   target: number;
+}
+
+/** Noon UTC on the entry's latest date, or `now` if that has not come yet. */
+export function lastUpdated(entry: Pick<Entry, 'dateRead' | 'dateAdded'>, now: Date): Date {
+  const noon = new Date(`${entry.dateRead ?? entry.dateAdded}T12:00:00Z`);
+  return noon < now ? noon : now;
 }
 
 export function demoShelves(today: string): Entry[] {
@@ -99,7 +102,6 @@ export function demoShelves(today: string): Entry[] {
   }));
 }
 
-/** Juniper has only last year's goal and Sam has none. */
 export function demoGoals(today: string): Goal[] {
   const year = Number(today.slice(0, 4));
   return [

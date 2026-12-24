@@ -16,7 +16,6 @@ beforeAll(async () => {
 });
 afterAll(() => db.destroy());
 
-/** Runs a request as the HTTP server would, and returns its data. */
 async function ask(query: string, options: { as?: DemoPersonName; parentToken?: string } = {}): Promise<any> {
   const { token } = DEMO_PEOPLE[options.as ?? 'parent'];
   const response = await api.server.executeOperation(
@@ -50,6 +49,16 @@ describe('the seeded family', () => {
     expect(new Set(profile.shelf.map((e: any) => e.shelf))).toEqual(new Set(['TO_READ', 'CURRENTLY_READING', 'READ']));
     expect(profile.shelf).toContainEqual({ shelf: 'CURRENTLY_READING', currentPage: 87, dateRead: null });
     expect(profile.shelf).toContainEqual({ shelf: 'READ', currentPage: null, dateRead: null });
+  });
+
+  it('logs the progress behind the book in progress', async () => {
+    const logged = await db
+      .selectFrom('progress_events as p')
+      .innerJoin('shelf_entries as e', 'e.id', 'p.shelf_entry_id')
+      .select(['p.page', 'p.pages_read', 'p.source', 'e.current_page'])
+      .execute();
+
+    expect(logged).toEqual([{ page: 87, pages_read: 87, source: 'web', current_page: 87 }]);
   });
 
   it('has a reader with no books', async () => {

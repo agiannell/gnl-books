@@ -9,7 +9,6 @@ export default defineConfig({
   publicDir: here('..', 'web', 'public'),
   plugins: [react()],
   resolve: {
-    // The web app's own imports of its Cognito sign-in and settings get stand-ins instead.
     alias: [
       { find: /^\.\/auth\.ts$/, replacement: here('src', 'web', 'demoAuth.ts') },
       { find: /^\.\/config\.ts$/, replacement: here('src', 'web', 'demoConfig.ts') },

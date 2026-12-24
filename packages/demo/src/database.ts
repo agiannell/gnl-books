@@ -7,7 +7,6 @@ import { Kysely, PGliteDialect } from 'kysely';
 const DATE_TYPE_OID = 1082;
 const MIGRATIONS = path.join(__dirname, '..', '..', '..', 'db', 'migrations');
 
-/** An empty library in Postgres inside this process, built by the app's own migrations. Gone when the process ends. */
 export async function createDemoDatabase(): Promise<Db> {
   // Dates stay plain strings, as `typeParsers` in core does for the real database.
   const pglite = new PGlite({ parsers: { [DATE_TYPE_OID]: (value: string) => value } });

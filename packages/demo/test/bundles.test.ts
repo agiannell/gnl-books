@@ -1,4 +1,4 @@
-// What the deploy really bundles, followed from its entry points: none of it may be the demo's.
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build as esbuild } from 'esbuild';
 import { build as vite } from 'vite';
@@ -6,6 +6,31 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const DEMO_ONLY = /\/packages\/demo\/|\/@electric-sql\//;
+// A path or package name, not the bare word, so prose about a demo passes.
+const DEMO_REFERENCE = /(\.\.|packages)\/demo(?![\w-])|['"`]demo['"`]|@gnl-books\/demo|@electric-sql/;
+
+const PRODUCTION_SOURCES = [
+  'packages/web/src',
+  'packages/web/index.html',
+  'packages/web/vite.config.ts',
+  'packages/web/package.json',
+  'packages/graphql/src',
+  'packages/graphql/package.json',
+  'packages/core/src',
+  'packages/core/package.json',
+  'infra/lib',
+  'infra/lambda',
+  'infra/bin',
+  'infra/package.json',
+];
+
+function filesUnder(source: string): string[] {
+  const full = path.join(ROOT, source);
+  if (path.extname(full)) return [full];
+  return readdirSync(full, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+}
 
 async function lambdaFiles(entry: string): Promise<string[]> {
   const { metafile } = await esbuild({
@@ -56,6 +81,29 @@ describe('nothing from the demo ships', () => {
 
     expect(files).toContain(path.join(ROOT, entry));
     expect(files.filter((file) => DEMO_ONLY.test(file))).toEqual([]);
+  });
+});
+
+// A bundle's module list misses what `new URL()` and `new Worker()` pull in, so the sources are read too.
+describe('production sources', () => {
+  it.each(PRODUCTION_SOURCES)('%s never refers to the demo', (source) => {
+    const referring = filesUnder(source).filter((file) => DEMO_REFERENCE.test(readFileSync(file, 'utf8')));
+
+    expect(referring).toEqual([]);
+  });
+
+  it.each([
+    "new URL('../../demo/src/people.ts', import.meta.url)",
+    "new Worker(new URL('../../demo/src/people.ts', import.meta.url))",
+    "path.join(__dirname, '..', '..', 'packages', 'demo')",
+    '"@gnl-books/demo": "0.1.0"',
+    "import { PGlite } from '@electric-sql/pglite';",
+  ])('would be caught writing %s', (line) => {
+    expect(line).toMatch(DEMO_REFERENCE);
+  });
+
+  it('may use the word in prose', () => {
+    expect("// Nobody's demo of this: see the demo mode in the README.").not.toMatch(DEMO_REFERENCE);
   });
 });
 
