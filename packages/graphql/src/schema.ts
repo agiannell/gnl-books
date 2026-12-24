@@ -25,6 +25,8 @@ import {
   LastProfileError,
   listProfiles,
   removeGoal,
+  renameProfile,
+  updateProfileLook,
   addToShelf,
   DateInFutureError,
   finishEntry,
@@ -355,6 +357,27 @@ function requireName(value: string, label: string): string {
   return name;
 }
 
+function optionalEmoji(value: string | null | undefined): string | undefined {
+  const emoji = value?.trim();
+  if (!emoji) return undefined;
+  // Code points, not `length`: one emoji can be several UTF-16 units.
+  if (Array.from(emoji).length > MAX_EMOJI_CHARACTERS) {
+    throw badInput(`Emoji must be at most ${MAX_EMOJI_CHARACTERS} characters`);
+  }
+  return emoji;
+}
+
+function optionalColor(value: string | null | undefined): string | undefined {
+  const color = value?.trim();
+  if (!color) return undefined;
+  if (!COLOR.test(color)) throw badInput('Color must look like #3366cc');
+  return color;
+}
+
+function profileNotFound(): GraphQLError {
+  return new GraphQLError('Profile not found', { extensions: { code: 'NOT_FOUND' } });
+}
+
 // Not a full address check (a confirmation email is the real one): it catches a typo before a request is made.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_CHARACTERS = 254;
@@ -527,12 +550,8 @@ builder.mutationType({
       args: { input: t.arg({ type: CreateProfileInput }) },
       resolve: async (_root, { input }, ctx) => {
         const name = requireName(input.name, 'Name');
-        const emoji = input.emoji?.trim() || undefined;
-        if (emoji && Array.from(emoji).length > MAX_EMOJI_CHARACTERS) {
-          throw badInput(`Emoji must be at most ${MAX_EMOJI_CHARACTERS} characters`);
-        }
-        const color = input.color?.trim() || undefined;
-        if (color && !COLOR.test(color)) throw badInput('Color must look like #3366cc');
+        const emoji = optionalEmoji(input.emoji);
+        const color = optionalColor(input.color);
         try {
           return await createProfile(ctx.db, ctx.familyId!, { name, emoji, color, isParent: input.isParent ?? false });
         } catch (error) {
@@ -541,6 +560,35 @@ builder.mutationType({
           }
           throw error;
         }
+      },
+    }),
+
+    // No PIN, because it is only decoration. It sets both: one left out is removed.
+    updateProfileLook: t.field({
+      type: ProfileRef,
+      authScopes: { inFamily: true },
+      args: {
+        profileId: t.arg.id(),
+        emoji: t.arg.string({ required: false }),
+        color: t.arg.string({ required: false }),
+      },
+      resolve: async (_root, args, ctx) => {
+        const look = { emoji: optionalEmoji(args.emoji) ?? null, color: optionalColor(args.color) ?? null };
+        const profile = await updateProfileLook(ctx.db, ctx.familyId!, String(args.profileId), look);
+        if (!profile) throw profileNotFound();
+        return profile;
+      },
+    }),
+
+    renameProfile: t.field({
+      type: ProfileRef,
+      authScopes: { isParent: true },
+      args: { profileId: t.arg.id(), name: t.arg.string() },
+      resolve: async (_root, args, ctx) => {
+        const name = requireName(args.name, 'Name');
+        const profile = await renameProfile(ctx.db, ctx.familyId!, String(args.profileId), name);
+        if (!profile) throw profileNotFound();
+        return profile;
       },
     }),
 
@@ -768,7 +816,7 @@ builder.mutationType({
           if (error instanceof LastProfileError) throw badInput(error.message);
           throw error;
         }
-        throw new GraphQLError('Profile not found', { extensions: { code: 'NOT_FOUND' } });
+        throw profileNotFound();
       },
     }),
 

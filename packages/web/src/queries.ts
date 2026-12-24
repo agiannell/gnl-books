@@ -240,6 +240,25 @@ export const DELETE_PROFILE = gql`
   }
 `;
 
+export const UPDATE_PROFILE_LOOK = gql`
+  mutation UpdateProfileLook($profileId: ID!, $emoji: String, $color: String) {
+    updateProfileLook(profileId: $profileId, emoji: $emoji, color: $color) {
+      id
+      emoji
+      color
+    }
+  }
+`;
+
+export const RENAME_PROFILE = gql`
+  mutation RenameProfile($profileId: ID!, $name: String!) {
+    renameProfile(profileId: $profileId, name: $name) {
+      id
+      name
+    }
+  }
+`;
+
 // The token these return goes in the `X-Parent-Token` header; it is never stored (see parentSession.ts).
 export const UNLOCK_PARENT = gql`
   mutation UnlockParent($pin: String!) {

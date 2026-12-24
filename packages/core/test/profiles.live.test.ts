@@ -2,7 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
 import { createDb, type Db } from '../src/db';
-import { createProfile, getProfile, listProfiles, MAX_PROFILES, TooManyProfilesError } from '../src/profiles';
+import {
+  createProfile,
+  getProfile,
+  listProfiles,
+  MAX_PROFILES,
+  renameProfile,
+  TooManyProfilesError,
+  updateProfileLook,
+} from '../src/profiles';
 
 // Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. Every
 // family it makes is removed afterwards.
@@ -70,6 +78,35 @@ describe.skipIf(!endpoint)('profiles (live)', () => {
   it('is undefined for a well-formed id that does not exist', async () => {
     const familyId = await newFamily();
     expect(await getProfile(db, familyId, randomUUID())).toBeUndefined();
+  });
+
+  it('sets, changes and removes a look, leaving the name and parent flag alone', async () => {
+    const familyId = await newFamily('Pat');
+    const [pat] = await listProfiles(db, familyId);
+    await updateProfileLook(db, familyId, pat!.id, { emoji: '🦊', color: '#3366cc' });
+    expect(await getProfile(db, familyId, pat!.id)).toEqual({ ...pat, emoji: '🦊', color: '#3366cc' });
+
+    await updateProfileLook(db, familyId, pat!.id, { emoji: '👨‍👩‍👧‍👦', color: null });
+    expect(await getProfile(db, familyId, pat!.id)).toEqual({ ...pat, emoji: '👨‍👩‍👧‍👦', color: null });
+
+    await updateProfileLook(db, familyId, pat!.id, { emoji: null, color: null });
+    expect(await getProfile(db, familyId, pat!.id)).toEqual(pat);
+  });
+
+  it('renames a reader, keeping their look', async () => {
+    const familyId = await newFamily();
+    const sam = await createProfile(db, familyId, { name: 'Sma', emoji: '🦊' });
+    expect(await renameProfile(db, familyId, sam.id, 'Sam')).toEqual({ ...sam, name: 'Sam' });
+    expect(await getProfile(db, familyId, sam.id)).toEqual({ ...sam, name: 'Sam' });
+  });
+
+  it('never changes another family’s reader', async () => {
+    const a = await newFamily('Alice');
+    const b = await newFamily('Bob');
+    const [bob] = await listProfiles(db, b);
+    expect(await renameProfile(db, a, bob!.id, 'Mallory')).toBeUndefined();
+    expect(await updateProfileLook(db, a, bob!.id, { emoji: '🦊', color: null })).toBeUndefined();
+    expect(await getProfile(db, b, bob!.id)).toEqual(bob);
   });
 
   it(`stops at ${MAX_PROFILES} profiles`, async () => {

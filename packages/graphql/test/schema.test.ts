@@ -13,6 +13,8 @@ const {
   listProfiles,
   getProfile,
   createProfile,
+  updateProfileLook,
+  renameProfile,
   addToShelf,
   listShelf,
   rateEntry,
@@ -34,6 +36,8 @@ const {
   denyJoinRequest,
   wasJoinRequestDenied,
 } = vi.hoisted(() => ({
+  updateProfileLook: vi.fn(),
+  renameProfile: vi.fn(),
   getFamily: vi.fn(),
   getFamilyTimezone: vi.fn(),
   getFamilyToday: vi.fn(),
@@ -81,6 +85,8 @@ vi.mock('@gnl-books/core', async () => {
     listProfiles,
     getProfile,
     createProfile,
+    updateProfileLook,
+    renameProfile,
     addToShelf,
     listShelf,
     rateEntry,
@@ -151,6 +157,8 @@ beforeEach(() => {
   listProfiles.mockReset();
   getProfile.mockReset();
   createProfile.mockReset();
+  updateProfileLook.mockReset();
+  renameProfile.mockReset();
   addToShelf.mockReset();
   listShelf.mockReset();
   rateEntry.mockReset();
@@ -494,6 +502,86 @@ describe('createProfile', () => {
     createProfile.mockRejectedValue(new TooManyProfilesError());
     const result = await run(create('{ name: "Alex" }'), parent);
     expect(result.errors?.[0]?.extensions?.code).toBe('LIMIT_REACHED');
+  });
+});
+
+describe('updateProfileLook', () => {
+  const change = (args: string) => `mutation { updateProfileLook(profileId: "p-1"${args}) { id emoji color } }`;
+  const kid = { familyId: 'family-1', isParent: false };
+  const changed = { id: 'p-1', name: 'Sam', emoji: '🦊', color: '#3366cc', isParent: false };
+
+  it('lets a family member set the look without a parent unlock', async () => {
+    updateProfileLook.mockResolvedValue(changed);
+    const result = await run(change(', emoji: " 🦊 ", color: "#3366cc"'), kid);
+    expect(result.data).toEqual({ updateProfileLook: { id: 'p-1', emoji: '🦊', color: '#3366cc' } });
+    expect(updateProfileLook).toHaveBeenCalledWith(db, 'family-1', 'p-1', { emoji: '🦊', color: '#3366cc' });
+  });
+
+  it.each([
+    ['left out', ''],
+    ['null', ', emoji: null, color: null'],
+    ['blank', ', emoji: "  ", color: ""'],
+  ])('removes an emoji and color that are %s', async (_name, args) => {
+    updateProfileLook.mockResolvedValue(changed);
+    await run(change(args), kid);
+    expect(updateProfileLook).toHaveBeenCalledWith(db, 'family-1', 'p-1', { emoji: null, color: null });
+  });
+
+  it.each([
+    ['a long emoji', ', emoji: "123456789"'],
+    ['a color that is not hex', ', color: "#3366zz"'],
+  ])('rejects %s as bad input, writing nothing', async (_name, args) => {
+    const result = await run(change(args), kid);
+    expect(result.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+    expect(updateProfileLook).not.toHaveBeenCalled();
+  });
+
+  it.each(['name: "Mallory"', 'isParent: true'])('has no way to pass %s', async (arg) => {
+    const result = await run(change(`, ${arg}`), { familyId: 'family-1', isParent: true });
+    expect(result.errors?.[0]?.message).toContain('Unknown argument');
+    expect(updateProfileLook).not.toHaveBeenCalled();
+  });
+
+  it('is NOT_FOUND for a reader outside the family', async () => {
+    updateProfileLook.mockResolvedValue(undefined);
+    expect((await run(change(''), kid)).errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+  });
+
+  it('is FORBIDDEN before there is a family', async () => {
+    expect((await run(change(''))).errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(updateProfileLook).not.toHaveBeenCalled();
+  });
+});
+
+describe('renameProfile', () => {
+  const rename = (name: string) => `mutation { renameProfile(profileId: "p-1", name: "${name}") { id name } }`;
+  const parent = { familyId: 'family-1', isParent: true };
+
+  it('renames a reader of the caller’s family, trimmed', async () => {
+    renameProfile.mockResolvedValue({ id: 'p-1', name: 'Sam', emoji: null, color: null, isParent: false });
+    const result = await run(rename('  Sam  '), parent);
+    expect(result.data).toEqual({ renameProfile: { id: 'p-1', name: 'Sam' } });
+    expect(renameProfile).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'Sam');
+  });
+
+  it.each([
+    ['an empty name', '   '],
+    ['an over-long name', 'x'.repeat(61)],
+  ])('rejects %s as bad input, writing nothing', async (_name, name) => {
+    const result = await run(rename(name), parent);
+    expect(result.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+    expect(renameProfile).not.toHaveBeenCalled();
+  });
+
+  it('is FORBIDDEN unless a parent has unlocked', async () => {
+    const result = await run(rename('Sam'), { familyId: 'family-1', isParent: false });
+    expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(renameProfile).not.toHaveBeenCalled();
+  });
+
+  it('is NOT_FOUND for a reader outside the family', async () => {
+    renameProfile.mockResolvedValue(undefined);
+    expect((await run(rename('Sam'), parent)).errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
   });
 });
 

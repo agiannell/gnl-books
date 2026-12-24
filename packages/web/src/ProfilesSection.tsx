@@ -1,26 +1,23 @@
 import { useQuery } from '@apollo/client/react';
 import { PersonIcon } from '@radix-ui/react-icons';
-import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField } from '@radix-ui/themes';
-import { type CSSProperties, type FormEvent, useState } from 'react';
-import { CREATE_PROFILE, DELETE_PROFILE, SETTINGS_PROFILES, type SettingsProfile, type SettingsProfilesData } from './queries.ts';
+import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
+import { type CSSProperties, type FormEvent, useRef, useState } from 'react';
+import { focusWithoutScrolling } from './focus.ts';
+import {
+  CREATE_PROFILE,
+  DELETE_PROFILE,
+  RENAME_PROFILE,
+  SETTINGS_PROFILES,
+  type SettingsProfile,
+  type SettingsProfilesData,
+} from './queries.ts';
+import { COLORS, emojiProblem } from './readerLook.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
 
-// Matches the API's limits on a profile.
+// Matches the API's limit on a name.
 const MAX_NAME_CHARACTERS = 60;
-const MAX_EMOJI_CHARACTERS = 8;
-
-// Colours a reader can pick; the API takes any `#rrggbb`. None means no coloured border.
-const COLORS = [
-  { value: '', label: 'No colour' },
-  { value: '#d64545', label: 'Red' },
-  { value: '#e8833a', label: 'Orange' },
-  { value: '#d9a520', label: 'Yellow' },
-  { value: '#3f9d55', label: 'Green' },
-  { value: '#3366cc', label: 'Blue' },
-  { value: '#8a5cc2', label: 'Purple' },
-  { value: '#d6579a', label: 'Pink' },
-];
+const NAME_MISSING = 'Give the reader a name';
 
 function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
   const [name, setName] = useState('');
@@ -31,11 +28,9 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return setProblem('Give the reader a name');
-    // Counted in characters, as the API does: one emoji can be several UTF-16 units, so maxLength would be wrong.
-    if (Array.from(emoji.trim()).length > MAX_EMOJI_CHARACTERS) {
-      return setProblem(`Emoji must be at most ${MAX_EMOJI_CHARACTERS} characters`);
-    }
+    if (!name.trim()) return setProblem(NAME_MISSING);
+    const refused = emojiProblem(emoji);
+    if (refused) return setProblem(refused);
     setProblem(null);
     const added = await edit({
       mutation: CREATE_PROFILE,
@@ -63,7 +58,7 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
         <Field label="Emoji (optional)">
           <TextField.Root size="3" value={emoji} onChange={(e) => setEmoji(e.target.value)} style={{ maxWidth: '8rem' }} />
         </Field>
-        <Field label="Colour">
+        <Field label="Color">
           <select className="native" value={color} onChange={(e) => setColor(e.target.value)}>
             {COLORS.map((c) => (
               <option key={c.value} value={c.value}>
@@ -89,6 +84,58 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
   );
 }
 
+function RenameForm({
+  profile,
+  edit,
+  busy,
+  onRenamed,
+  onCancel,
+}: {
+  profile: SettingsProfile;
+  edit: Edit;
+  busy: boolean;
+  onRenamed: (name: string) => void;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState(profile.name);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const name = text.trim();
+    if (!name) return setProblem(NAME_MISSING);
+    setProblem(null);
+    const renamed = await edit({ mutation: RENAME_PROFILE, variables: { profileId: profile.id, name } }, setProblem);
+    if (renamed) onRenamed(name);
+  }
+
+  return (
+    <form onSubmit={(event) => void save(event)}>
+      <Flex direction="column" gap="2">
+        <Field label={`New name for ${profile.name}`}>
+          <TextField.Root
+            ref={focusWithoutScrolling}
+            size="3"
+            value={text}
+            maxLength={MAX_NAME_CHARACTERS}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </Field>
+        {problem && <Alert>{problem}</Alert>}
+        <Flex gap="3">
+          {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
+          <Button type="submit" size="3" aria-disabled={busy}>
+            Save name
+          </Button>
+          <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+        </Flex>
+      </Flex>
+    </form>
+  );
+}
+
 function Reader({
   profile,
   onlyOne,
@@ -104,6 +151,21 @@ function Reader({
   edit: Edit;
   busy: boolean;
 }) {
+  const [renaming, setRenaming] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const renameButton = useRef<HTMLButtonElement>(null);
+
+  function toggleRename() {
+    setAnnouncement('');
+    setRenaming(!renaming);
+  }
+
+  function closeRename(message: string) {
+    setRenaming(false);
+    setAnnouncement(message);
+    renameButton.current?.focus({ preventScroll: true });
+  }
+
   const remove = async () => {
     const gone = await edit({
       mutation: DELETE_PROFILE,
@@ -132,20 +194,34 @@ function Reader({
               Parent
             </Badge>
           )}
-          {!confirming && (
-            <Button
-              type="button"
-              color="red"
-              variant="soft"
-              disabled={busy || onlyOne}
-              title={onlyOne ? 'A family needs at least one reader' : undefined}
-              onClick={() => setConfirming(true)}
-              style={{ marginLeft: 'auto' }}
-            >
-              Delete {profile.name}
+          <Flex gap="2" wrap="wrap" ml="auto">
+            <Button ref={renameButton} type="button" variant="soft" aria-expanded={renaming} onClick={toggleRename}>
+              Rename {profile.name}
             </Button>
-          )}
+            {!confirming && (
+              <Button
+                type="button"
+                color="red"
+                variant="soft"
+                disabled={busy || onlyOne}
+                title={onlyOne ? 'A family needs at least one reader' : undefined}
+                onClick={() => setConfirming(true)}
+              >
+                Delete {profile.name}
+              </Button>
+            )}
+          </Flex>
         </Flex>
+        {renaming && (
+          <RenameForm
+            profile={profile}
+            edit={edit}
+            busy={busy}
+            onRenamed={(name) => closeRename(`Renamed to ${name}.`)}
+            onCancel={() => closeRename('')}
+          />
+        )}
+        <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
         {confirming && (
           <Flex align="center" gap="3" wrap="wrap">
             <Text color="red">Delete {profile.name} and all their books? This cannot be undone.</Text>

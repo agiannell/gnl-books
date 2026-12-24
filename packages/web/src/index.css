@@ -162,6 +162,35 @@ body {
   gap: var(--space-3);
 }
 
+.look-panel {
+  max-width: 34rem;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: var(--space-1);
+}
+.emoji-choice {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-3);
+  background: var(--gray-a3);
+  color: var(--gray-12);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.emoji-choice[aria-pressed='true'] {
+  border-color: var(--accent-9);
+  background: var(--accent-a5);
+}
+.emoji-choice:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 2px;
+}
+
 /* Native progress bars, drawn to match. */
 progress {
   appearance: none;

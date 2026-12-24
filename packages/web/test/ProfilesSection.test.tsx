@@ -88,10 +88,13 @@ describe('the readers section of the settings', () => {
     const section = await screen.findByRole('region', { name: 'Readers' });
     await within(section).findByText('Delete Sam');
     const items = within(section).getAllByRole('listitem');
-    // Each reader: their name, a "Parent" badge only for a parent, and a delete button named for them.
+    // Each reader: their name, a "Parent" badge only for a parent, and buttons named for them.
     expect(items.map((li) => li.querySelector('strong')?.textContent)).toEqual(['Pat', 'Sam']);
     expect(items.map((li) => within(li).queryByText('Parent') !== null)).toEqual([true, false]);
-    expect(items.map((li) => within(li).getByRole('button').textContent)).toEqual(['Delete Pat', 'Delete Sam']);
+    expect(items.map((li) => within(li).getAllByRole('button').map((b) => b.textContent))).toEqual([
+      ['Rename Pat', 'Delete Pat'],
+      ['Rename Sam', 'Delete Sam'],
+    ]);
     // The emoji is a picture beside the name, hidden from screen readers; a reader without one has none.
     expect(items[1]!.querySelector('.reader-avatar')?.textContent).toBe('🦊');
     expect(items[0]!.querySelector('.reader-avatar')?.textContent).toBe('');
@@ -108,12 +111,12 @@ describe('the readers section of the settings', () => {
       await screen.findByText('Delete Pat');
       await user.type(field(/^name/i), '  Kit ');
       await user.type(field(/^emoji/i), ' 🐱 ');
-      await user.selectOptions(screen.getByLabelText('Colour'), 'Blue');
+      await user.selectOptions(screen.getByLabelText('Color'), 'Blue');
       await addReader(user);
       expect(await screen.findByText('Delete Kit')).toBeTruthy();
       expect(variablesOf(api, 1)).toEqual({ input: { name: 'Kit', emoji: '🐱', color: '#3366cc', isParent: false } });
       expect([field(/^name/i).value, field(/^emoji/i).value]).toEqual(['', '']);
-      expect((screen.getByLabelText('Colour') as HTMLSelectElement).value).toBe('');
+      expect((screen.getByLabelText('Color') as HTMLSelectElement).value).toBe('');
     });
 
     it('sends null for an empty emoji and no colour, and passes on "this reader is a parent"', async () => {
@@ -181,6 +184,66 @@ describe('the readers section of the settings', () => {
       await screen.findByRole('alert');
       await addReader(user);
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+  });
+
+  describe('renaming a reader', () => {
+    const renamed = (id: string, name: string) => ({ data: { renameProfile: { __typename: 'Profile', id, name } } });
+    const nameBox = () => screen.getByLabelText('New name for Pat') as HTMLInputElement;
+    const open = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const api = renderAt('/settings', { SettingsProfiles: readers(PAT, SAM), ...handlers });
+      const user = userEvent.setup();
+      const button = await screen.findByRole('button', { name: 'Rename Pat' });
+      await user.click(button);
+      return { api, user, button };
+    };
+
+    it('opens with the current name, focused', async () => {
+      const { button } = await open();
+      expect(nameBox().value).toBe('Pat');
+      expect(document.activeElement).toBe(nameBox());
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('sends the trimmed name, shows it at once without a refetch, and returns focus to the button', async () => {
+      const { api, user, button } = await open({ RenameProfile: renamed('p-1', 'Patricia') });
+      await user.clear(nameBox());
+      await user.type(nameBox(), '  Patricia {Enter}');
+      expect(await screen.findByRole('button', { name: 'Delete Patricia' })).toBeTruthy();
+      expect(variablesOf(api, 1)).toEqual({ profileId: 'p-1', name: 'Patricia' });
+      expect(names(api)).toEqual(['SettingsProfiles', 'RenameProfile']);
+      expect(screen.queryByLabelText(/^New name/)).toBeNull();
+      expect(document.activeElement).toBe(button);
+      expect(screen.getByText('Renamed to Patricia.').getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('changes nothing on Cancel, returning focus to the button', async () => {
+      const { api, user, button } = await open();
+      await user.type(nameBox(), 'ricia');
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByLabelText(/^New name/)).toBeNull();
+      expect(document.activeElement).toBe(button);
+      expect(screen.getByRole('button', { name: 'Delete Pat' })).toBeTruthy();
+      expect(names(api)).toEqual(['SettingsProfiles']);
+    });
+
+    it('wants a name before it sends anything', async () => {
+      const { api, user } = await open();
+      await user.clear(nameBox());
+      await user.type(nameBox(), '   {Enter}');
+      expect(screen.getByRole('alert').textContent).toBe('Give the reader a name');
+      expect(names(api)).toEqual(['SettingsProfiles']);
+    });
+
+    it('shows a refusal inside the form, keeping what was typed and the focus', async () => {
+      const { user } = await open({ RenameProfile: failure('Not authorized', 'FORBIDDEN') });
+      await user.type(nameBox(), 'ricia{Enter}');
+      const alert = await screen.findByRole('alert');
+      expect(nameBox().closest('form')!.contains(alert)).toBe(true);
+      expect(alert.textContent).toBe('Not authorized');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(nameBox().value).toBe('Patricia');
+      expect(document.activeElement).toBe(nameBox());
     });
   });
 

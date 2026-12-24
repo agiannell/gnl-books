@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@gnl-books/core';
 
-const { findFamilyIdForAccount, bootstrapFamily, attemptParentUnlock } = vi.hoisted(() => ({
+const { findFamilyIdForAccount, bootstrapFamily, attemptParentUnlock, renameProfile } = vi.hoisted(() => ({
   findFamilyIdForAccount: vi.fn(),
+  renameProfile: vi.fn(),
   bootstrapFamily: vi.fn(),
   attemptParentUnlock: vi.fn(),
 }));
@@ -16,6 +17,8 @@ vi.mock('@gnl-books/core', async () => {
     getFamilyToday: vi.fn(),
     bootstrapFamily,
     attemptParentUnlock,
+    renameProfile,
+    updateProfileLook: vi.fn(),
     createDb: vi.fn(),
   };
 });
@@ -82,7 +85,9 @@ describe('unauthenticated access', () => {
     ['adding a book by hand', { query: 'mutation { addManualBook(input: { title: "T", authors: ["A"] }) { id } }' }],
     ['looking up a book', { query: '{ book(id: "b") { title } }' }],
     ['removing a goal', { query: 'mutation { removeGoal(profileId: "p", year: 2026) }' }],
-    ['deleting a profile', { query: 'mutation { deleteProfile(profileId: "p") }' }],
+    ['changing a look', { query: 'mutation { updateProfileLook(profileId: "p") { id } }' }],
+    ['renaming a profile', { query: 'mutation { renameProfile(profileId: "p", name: "A") { id } }' }],
+    ['deleting a profile',{ query: 'mutation { deleteProfile(profileId: "p") }' }],
     ['setting the time zone', { query: 'mutation { setTimezone(timezone: "UTC") { id } }' }],
     ['exporting a shelf',{ query: 'mutation { exportGoodreadsCsv(profileId: "p") }' }],
     ['removing a book from a shelf', { query: 'mutation { removeFromShelf(shelfEntryId: "e") }' }],
@@ -216,6 +221,16 @@ describe('the parent unlock, end to end', () => {
 });
 
 describe('authenticated access', () => {
+  it('refuses a rename without a parent unlock, before it reaches the database', async () => {
+    findFamilyIdForAccount.mockResolvedValue('family-1');
+    const res = await request({
+      headers: { authorization: 'Bearer good-kid' },
+      body: { query: 'mutation { renameProfile(profileId: "p", name: "A") { id } }' },
+    });
+    expect(JSON.parse(res.body)).toMatchObject({ errors: [{ extensions: { code: 'FORBIDDEN' } }] });
+    expect(renameProfile).not.toHaveBeenCalled();
+  });
+
   it('answers a caller with a valid token', async () => {
     findFamilyIdForAccount.mockResolvedValue(undefined);
     const res = await request({

@@ -1,11 +1,10 @@
 import { useQuery } from '@apollo/client/react';
-import { MagnifyingGlassIcon, PersonIcon } from '@radix-ui/react-icons';
-import { Button, Flex, Heading } from '@radix-ui/themes';
-import type { CSSProperties } from 'react';
+import { Button, Flex } from '@radix-ui/themes';
 import { Link, useParams } from 'react-router';
 import NotFound from './NotFound.tsx';
 import { PROFILE, type ProfileData } from './queries.ts';
 import ReaderGoal from './ReaderGoal.tsx';
+import ReaderHeader from './ReaderHeader.tsx';
 import Shelves from './Shelves.tsx';
 import { ErrorAlert, Loading } from './ui.tsx';
 
@@ -24,29 +23,10 @@ export default function ProfilePage() {
   // The API answers null for another family's id and for a malformed one alike.
   if (!data.profile) return <NotFound />;
 
-  const { emoji, name, color, goal, shelf } = data.profile;
+  const { goal, shelf } = data.profile;
   return (
     <Flex direction="column" gap="5">
-      <Flex align="center" justify="between" gap="4" wrap="wrap">
-        <div
-          className="page-title"
-          // The API only accepts `#rrggbb` for a colour, so it is safe to put in a style.
-          style={color ? ({ '--reader-color': color } as CSSProperties) : undefined}
-        >
-          <span className="reader-avatar" aria-hidden="true">
-            {emoji ?? <PersonIcon width={28} height={28} />}
-          </span>
-          <Heading as="h1" size={{ initial: '7', sm: '8' }}>
-            {name}
-          </Heading>
-        </div>
-        <Button asChild size="3">
-          <Link to={`/p/${profileId}/search`}>
-            <MagnifyingGlassIcon aria-hidden="true" />
-            Find a book
-          </Link>
-        </Button>
-      </Flex>
+      <ReaderHeader profile={data.profile} />
       <ReaderGoal profileId={profileId} goal={goal} today={data.family.today} />
       <Shelves items={shelf} profileId={profileId} />
       <Flex>

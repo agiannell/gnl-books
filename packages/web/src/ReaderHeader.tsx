@@ -1,0 +1,157 @@
+import { MagnifyingGlassIcon, PersonIcon } from '@radix-ui/react-icons';
+import { Button, Card, Flex, Heading, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
+import { type CSSProperties, type FormEvent, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { type ProfileSummary, UPDATE_PROFILE_LOOK } from './queries.ts';
+import { COLORS, EMOJI_CHOICES, emojiProblem } from './readerLook.ts';
+import { Alert, Field } from './ui.tsx';
+import { useEdit } from './useEdit.ts';
+
+// The API only accepts `#rrggbb` for a color, so it is safe to put in a style.
+const readerColor = (color: string | null) => (color ? ({ '--reader-color': color } as CSSProperties) : undefined);
+
+function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onSaved: () => void; onCancel: () => void }) {
+  const [emoji, setEmoji] = useState(profile.emoji ?? '');
+  const [fromTypingBox, setFromTypingBox] = useState(
+    () => !!profile.emoji && !EMOJI_CHOICES.some((c) => c.emoji === profile.emoji),
+  );
+  const [color, setColor] = useState(profile.color ?? '');
+  const [problem, setProblem] = useState<string | null>(null);
+  const { edit, busy } = useEdit();
+
+  const chosen = emoji.trim();
+  // The API takes colors beyond this list, and saving a new emoji must not lose one.
+  const colors =
+    !profile.color || COLORS.some((c) => c.value === profile.color)
+      ? COLORS
+      : [...COLORS, { value: profile.color, label: 'Current color' }];
+
+  function choose(picked: string) {
+    setEmoji(picked);
+    setFromTypingBox(false);
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const refused = emojiProblem(chosen);
+    if (refused) return setProblem(refused);
+    setProblem(null);
+    const saved = await edit(
+      { mutation: UPDATE_PROFILE_LOOK, variables: { profileId: profile.id, emoji: chosen || null, color: color || null } },
+      setProblem,
+    );
+    if (saved) onSaved();
+  }
+
+  return (
+    <Card size="2" className="look-panel">
+      <form aria-label="Change my look" onSubmit={(event) => void save(event)}>
+        <Flex direction="column" gap="3">
+          <div className="emoji-grid" role="group" aria-label="Emoji">
+            <button type="button" className="emoji-choice" aria-pressed={!chosen} onClick={() => choose('')}>
+              <Text size="2">None</Text>
+            </button>
+            {EMOJI_CHOICES.map((choice) => (
+              <button
+                key={choice.emoji}
+                type="button"
+                className="emoji-choice"
+                aria-label={choice.name}
+                title={choice.name}
+                aria-pressed={chosen === choice.emoji}
+                onClick={() => choose(choice.emoji)}
+              >
+                {choice.emoji}
+              </button>
+            ))}
+          </div>
+          {/* Side by side, so the buttons stay on a phone's screen without scrolling. */}
+          <Flex gap="3" align="end">
+            <Field label="Other emoji">
+              <TextField.Root
+                size="3"
+                value={fromTypingBox ? emoji : ''}
+                onChange={(event) => {
+                  setEmoji(event.target.value);
+                  setFromTypingBox(true);
+                }}
+                style={{ width: '7rem' }}
+              />
+            </Field>
+            <div style={{ flex: 1 }}>
+              <Field label="Color">
+                <select className="native" value={color} onChange={(event) => setColor(event.target.value)}>
+                  {colors.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </Flex>
+          {/* Above the buttons, so it is on screen when they are at the bottom edge. */}
+          {problem && <Alert>{problem}</Alert>}
+          <Flex gap="3" align="center">
+            <span className="reader-avatar reader-avatar-sm" role="img" aria-label="Preview" style={readerColor(color)}>
+              {chosen || <PersonIcon />}
+            </span>
+            {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
+            <Button type="submit" size="3" aria-disabled={busy}>
+              Save
+            </Button>
+            <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onCancel}>
+              Cancel
+            </Button>
+          </Flex>
+        </Flex>
+      </form>
+    </Card>
+  );
+}
+
+export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
+  const [open, setOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const openButton = useRef<HTMLButtonElement>(null);
+
+  function toggle() {
+    setAnnouncement('');
+    setOpen(!open);
+  }
+
+  function close(message: string) {
+    setOpen(false);
+    setAnnouncement(message);
+    openButton.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <Flex direction="column" gap="3">
+      <Flex align="center" justify="between" gap="4" wrap="wrap">
+        <div className="page-title" style={readerColor(profile.color)}>
+          <span className="reader-avatar" aria-hidden="true">
+            {profile.emoji ?? <PersonIcon width={28} height={28} />}
+          </span>
+          <Flex direction="column" align="start" gap="1">
+            <Heading as="h1" size={{ initial: '7', sm: '8' }}>
+              {profile.name}
+            </Heading>
+            <Button ref={openButton} type="button" variant="ghost" size="2" aria-expanded={open} onClick={toggle}>
+              Change my look
+            </Button>
+          </Flex>
+        </div>
+        <Button asChild size="3">
+          <Link to={`/p/${profile.id}/search`}>
+            <MagnifyingGlassIcon aria-hidden="true" />
+            Find a book
+          </Link>
+        </Button>
+      </Flex>
+      {open && <LookForm profile={profile} onSaved={() => close('Your new look is saved.')} onCancel={() => close('')} />}
+      {/* Not `role="status"`: the goal below already has the page's one. */}
+      <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
+    </Flex>
+  );
+}
