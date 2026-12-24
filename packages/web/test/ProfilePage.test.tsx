@@ -8,7 +8,7 @@ import { UNREACHABLE } from '../src/errors.ts';
 import ProfilePage from '../src/ProfilePage.tsx';
 import { fakeApi } from './fakeApi.ts';
 
-// FamilyReading.test.tsx covers it; here its query would only add to the requests counted.
+// Its query would only add to the requests counted here.
 vi.mock('../src/FamilyReading.tsx', () => ({ default: () => null }));
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {

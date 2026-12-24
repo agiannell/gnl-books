@@ -1,6 +1,6 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import Cover from './Cover.tsx';
 import { othersReads } from './currentReads.ts';
 import {
@@ -25,26 +25,32 @@ interface SharedBookProps {
   readerNames: string[];
   profileId: string;
   shelf: ShelfName | undefined;
+  sectionAdding: boolean;
+  onAddingChange: (adding: boolean) => void;
 }
 
-function SharedBook({ book, readerNames, profileId, shelf }: SharedBookProps) {
+function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddingChange }: SharedBookProps) {
   const client = useApolloClient();
   const { run, busy, error } = useEdit();
   const { row, hold, release } = useHeldPosition<HTMLDivElement>(shelf !== undefined);
   const titleId = useId();
 
-  // Not a refetch, which would swap the page for its spinner: this only updates the cache.
+  // Not a refetch, which would swap the page for its spinner.
   async function fetchShelfEntry() {
     const result = await client.query<ProfileData>({
       query: PROFILE,
       variables: { id: profileId },
       fetchPolicy: 'network-only',
+      // A read already in flight may have been answered before the add.
+      context: { queryDeduplication: false },
     });
     return result.data?.profile?.shelf.find((item) => item.book.id === book.id);
   }
 
   async function addToWantToRead() {
-    if (busy) return;
+    if (sectionAdding) return;
+    // Two at once would each scroll back for the same growth of the shelf.
+    onAddingChange(true);
     hold();
     const added = await run(async () => {
       // Adding a shelved book would move it, and this page may be older than the shelf.
@@ -53,6 +59,7 @@ function SharedBook({ book, readerNames, profileId, shelf }: SharedBookProps) {
       await fetchShelfEntry();
     });
     if (!added) release();
+    onAddingChange(false);
   }
 
   return (
@@ -86,8 +93,8 @@ function SharedBook({ book, readerNames, profileId, shelf }: SharedBookProps) {
                     highContrast
                     aria-describedby={titleId}
                     // Not `disabled`, which would drop the focus.
-                    aria-disabled={busy || undefined}
-                    data-disabled={busy || undefined}
+                    aria-disabled={sectionAdding || undefined}
+                    data-disabled={sectionAdding || undefined}
                     onClick={() => void addToWantToRead()}
                   >
                     {busy ? 'Adding…' : 'Want to read'}
@@ -104,8 +111,8 @@ function SharedBook({ book, readerNames, profileId, shelf }: SharedBookProps) {
 }
 
 export default function FamilyReading({ profileId, shelf }: { profileId: string; shelf: ShelfItem[] }) {
-  // A failure leaves the section out: the reader's own page does not depend on it.
   const { data } = useQuery<CurrentReadsData>(CURRENT_READS, { fetchPolicy: 'cache-and-network' });
+  const [adding, setAdding] = useState(false);
   const books = data ? othersReads(data.family.currentReads, data.family.profiles, profileId) : [];
   if (books.length === 0) return null;
 
@@ -122,6 +129,8 @@ export default function FamilyReading({ profileId, shelf }: { profileId: string;
             readerNames={readerNames}
             profileId={profileId}
             shelf={shelf.find((item) => item.book.id === book.id)?.shelf}
+            sectionAdding={adding}
+            onAddingChange={setAdding}
           />
         ))}
       </ul>

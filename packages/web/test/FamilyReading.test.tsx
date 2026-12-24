@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { UNREACHABLE } from '../src/errors.ts';
 import ProfilePage from '../src/ProfilePage.tsx';
+import { PROFILE } from '../src/queries.ts';
 import { fakeApi } from './fakeApi.ts';
 
 const reader = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null });
@@ -69,7 +70,7 @@ const renderPage = (handlers: Parameters<typeof fakeApi>[0]) => {
       </ApolloProvider>
     </MemoryRouter>,
   );
-  return api;
+  return { ...api, client };
 };
 
 const section = async () => within(await screen.findByRole('region', { name: 'Your family is reading' }));
@@ -172,6 +173,72 @@ describe('what the family is reading, on a reader’s page', () => {
     expect((await within(first!).findByRole('alert')).textContent).toContain('Profile or book not found');
     expect(within(second!).queryByRole('alert')).toBeNull();
     expect(within(first!).getByRole('button', { name: 'Want to read' })).toBeTruthy();
+  });
+
+  const twoBooks = currentReads(read('p-1', 'b-1'), read('p-1', 'b-2'));
+  const bothPages = [page(), page(), page(shelved('b-1', 'TO_READ'))];
+
+  it('adds one book at a time, taking the next once the first is done', async () => {
+    let finishFirst = () => {};
+    const heldAdd = () => new Promise((resolve) => (finishFirst = () => resolve(added)));
+    const api = renderPage({
+      CurrentReads: twoBooks,
+      ProfilePage: [
+        ...bothPages,
+        page(shelved('b-1', 'TO_READ')),
+        page(shelved('b-1', 'TO_READ'), shelved('b-2', 'TO_READ')),
+      ],
+      AddToShelf: [heldAdd, added],
+    });
+    const [first, second] = await rows();
+    const adds = () => operations(api).filter((name) => name === 'AddToShelf');
+
+    await userEvent.click(within(first!).getByRole('button'));
+    await vi.waitFor(() => expect(adds()).toHaveLength(1));
+    const sent = operations(api).length;
+    const waiting = within(second!).getByRole('button', { name: 'Want to read' });
+    await userEvent.click(waiting);
+
+    expect(waiting.getAttribute('aria-disabled')).toBe('true');
+    expect(operations(api)).toHaveLength(sent);
+
+    finishFirst();
+    await within(first!).findByText('On your Want to read shelf');
+    await userEvent.click(within(second!).getByRole('button', { name: 'Want to read' }));
+
+    expect(await within(second!).findByText('On your Want to read shelf')).toBeTruthy();
+    expect(adds()).toHaveLength(2);
+  });
+
+  it('keeps one row’s result when the next row’s add fails', async () => {
+    renderPage({
+      CurrentReads: twoBooks,
+      ProfilePage: [...bothPages, page(shelved('b-1', 'TO_READ'))],
+      AddToShelf: [added, offline],
+    });
+    const [first, second] = await rows();
+
+    await userEvent.click(within(first!).getByRole('button'));
+    await within(first!).findByText('On your Want to read shelf');
+    await userEvent.click(within(second!).getByRole('button'));
+
+    expect((await within(second!).findByRole('alert')).textContent).toContain(UNREACHABLE);
+    expect(within(first!).getByText('On your Want to read shelf')).toBeTruthy();
+    expect(within(first!).queryByRole('alert')).toBeNull();
+  });
+
+  it('reads the shelf afresh when the same read is already in flight', async () => {
+    const unanswered = () => new Promise(() => {});
+    const { client } = renderPage({
+      ProfilePage: [page(), unanswered, page(), page(shelved('b-1', 'TO_READ'))],
+      AddToShelf: added,
+    });
+    await rows();
+    void client.query({ query: PROFILE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' });
+
+    await press();
+
+    expect(await (await section()).findByText('On your Want to read shelf')).toBeTruthy();
   });
 
   it('keeps the page up and says so when the shelf cannot be checked', async () => {
