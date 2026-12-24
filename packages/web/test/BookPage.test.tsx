@@ -430,16 +430,40 @@ describe('BookPage', () => {
       expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
     });
 
-    it('keeps focus in the “Move to” panel when the move is refused', async () => {
-      const api = renderAt(PATH, { BookPage: bookPage(), AddToShelf: failure('Not that day') });
-      const user = userEvent.setup();
-      await screen.findByRole('heading', { name: 'Dog Man' });
-      const move = screen.getByRole('region', { name: 'Move to' });
-      await user.click(within(move).getByRole('button', { name: 'Read' }));
-      await user.click(screen.getByRole('button', { name: 'Just now' }));
-      await screen.findByRole('alert');
-      expect(move.contains(document.activeElement)).toBe(true);
-      expect(names(api)).toContain('AddToShelf');
+    describe('when the move is refused', () => {
+      const refuse = async (...laterReplies: unknown[]) => {
+        renderAt(PATH, { BookPage: bookPage(), AddToShelf: [failure('Not that day'), ...laterReplies] });
+        const user = userEvent.setup();
+        await screen.findByRole('heading', { name: 'Dog Man' });
+        const move = screen.getByRole('region', { name: 'Move to' });
+        await user.click(within(move).getByRole('button', { name: 'Read' }));
+        await user.click(screen.getByRole('button', { name: 'Just now' }));
+        await screen.findByRole('alert');
+        return { user, move };
+      };
+
+      it('says why inside the “Move to” panel, and nowhere else', async () => {
+        const { move } = await refuse();
+        expect(within(move).getByRole('alert').textContent).toContain('Not that day');
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+      });
+
+      it('keeps focus in the panel', async () => {
+        const { move } = await refuse();
+        expect(move.contains(document.activeElement)).toBe(true);
+      });
+
+      it('drops the message when the question is asked again', async () => {
+        const { user, move } = await refuse();
+        await user.click(within(move).getByRole('button', { name: 'Read' }));
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('drops the message when another move starts', async () => {
+        const { user, move } = await refuse(() => new Promise(() => {}));
+        await user.click(within(move).getByRole('button', { name: 'Reading now' }));
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
     });
 
     it('changes nothing on cancel, with focus back on the button', async () => {

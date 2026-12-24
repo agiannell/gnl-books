@@ -232,18 +232,20 @@ function FinishDate({ entry, profileId, edit, busy }: { entry: BookPageEntry; pr
 
 function Move({ entry, move, busy }: {
   entry: BookPageEntry;
-  move: (shelf: ShelfName, finishedOn?: ReturnType<typeof finishVariables>) => void;
+  move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => void;
   busy: boolean;
 }) {
+  const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
   const readButton = useRef<HTMLButtonElement>(null);
   const shelfButtons = useRef<HTMLDivElement>(null);
 
   function choose(shelf: ShelfName) {
+    setProblem(null);
     if (shelf === 'READ' && entry.shelf !== 'CURRENTLY_READING' && !entry.dateRead) return setAsking(true);
     setAsking(false);
-    move(shelf);
+    move(shelf, setProblem);
   }
 
   function finish(answer: FinishAnswer) {
@@ -251,7 +253,7 @@ function Move({ entry, move, busy }: {
     setAsking(false);
     // The question is about to go; keep focus here without scrolling the page.
     shelfButtons.current?.focus({ preventScroll: true });
-    move('READ', finishVariables(answer));
+    move('READ', setProblem, finishVariables(answer));
   }
 
   function cancel() {
@@ -280,6 +282,7 @@ function Move({ entry, move, busy }: {
       {asking && entry.shelf !== 'READ' && (
         <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
       )}
+      {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
 }
@@ -318,8 +321,8 @@ export default function BookPage() {
 
   const { book } = entry;
   const seriesText = seriesLabel(book);
-  const move = (shelf: ShelfName, finishedOn?: ReturnType<typeof finishVariables>) =>
-    void edit({ mutation: ADD_TO_SHELF, variables: { profileId, bookId: book.id, shelf, ...finishedOn } });
+  const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) =>
+    void edit({ mutation: ADD_TO_SHELF, variables: { profileId, bookId: book.id, shelf, ...finishedOn } }, reportFailure);
 
   return (
     <Flex direction="column" gap="5">
