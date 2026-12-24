@@ -1,6 +1,6 @@
 # HANDOFF
 
-Written 2026-11-12 for whoever (or whichever Claude account) picks this project up next, and picked up on 2026-12-10 on a new machine and a new Claude account. A Claude account's memory does not carry over, so what it knew is written down here. Read this, then the root `CLAUDE.md`, then the `CLAUDE.md` in the workspace you are touching. `TODO.md` is the owner's local checklist (kept out of git, since the repo is public), `PLAN.md` is the original design, `REVIEW_SUMMARY.md` / `REVIEW_TODO.md` are the latest review and the work it produced.
+Written 2026-11-12 for whoever (or whichever Claude account) picks this project up next, and picked up on 2026-12-10 on a new machine and a new Claude account. A Claude account's memory does not carry over, so what it knew is written down here. Read this, then the root `CLAUDE.md`, then the `CLAUDE.md` in the workspace you are touching. `TODO.md` is the owner's local checklist (kept out of git, since the repo is public), `PLAN.md` is the original design, and `REVIEW_SUMMARY.md` is a dated review snapshot. Open work is in [GitHub issues](https://github.com/agiannell/gnl-books/issues).
 
 ## What this is, and where it stands
 
@@ -11,7 +11,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - the API connecting as a **limited database role**, not `admin`;
 - **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
 
-Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the two P0 items still open (retrying the single-statement writes, the renew-at-cap error), hardcoded config, alarms/backups, UX gaps, housekeeping (dependency versions).
+Unfinished: database backups, alerts and logs; some reliability and accessibility bugs; CI and dependency tooling; features such as a demo mode, rereads and reader editing; and cleanup, including the Alexa leftovers. The [open issues](https://github.com/agiannell/gnl-books/issues) have the detail and priority. Security work is tracked privately.
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 
@@ -19,7 +19,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 
 ## Decisions already made (do not reopen without a reason)
 
-- **Alexa skill, voice-linking in Settings, and the Echo Show widget are shelved** (2026-11-10): voice does not work for kids' voices or kids' devices. Designs stay in `PLAN.md`. Remnants in the code and database (`alexa_devices`, `alexa_person_id`, `ProgressSource` ALEXA/WIDGET) are on the cleanup list. Do not list Alexa work as next steps.
+- **Alexa skill, voice-linking in Settings, and the Echo Show widget are shelved** (2026-11-10): voice does not work for kids' voices or kids' devices. Designs stay in `PLAN.md`. Remnants in the code and database (`alexa_devices`, `alexa_person_id`, `ProgressSource` ALEXA/WIDGET) are due for removal (#111). Do not list Alexa work as next steps.
 - **No Goodreads import acceptance test.** The CSV export is a pass-through of Goodreads' columns; if a future import fails, adjust then.
 - **The shared `github-deploy` IAM role's trust policy stays as is** (it is shared with other projects; the owner chose not to tighten it).
 - **Sign-up is open on purpose**, so the app can be shown to others. Joining a family needs a parent's approval behind the PIN. Safeguards: `MAX_FAMILIES` = 100, 5 open requests per family, requests last 7 days, and asking never reveals whether an email belongs to a family.
@@ -31,7 +31,8 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 ## How the owner likes to work with Claude
 
 - **Ask before anything outward-facing:** deploying, pushing, opening PRs, creating AWS resources, sending email, deleting data. The usual loop is: branch, implement with tests (and mutation checks), update docs, the owner says "commit and open PR", then Claude verifies live from logs.
-- **Exception: issues labelled `agent-ready`.** For an issue the owner labelled `agent-ready`, agents may push a branch and open a PR without asking. All other work keeps the rule above: ask first. The label does not cover creating AWS resources, deploying outside CI, sending email or deleting data: ask before those, always.
+- **What gets built.** The owner approves features with the `approved` label. The principal engineer chooses low and medium risk technical work without asking. High risk technical work needs the owner first. So does anything that costs money, needs a new cloud resource or needs the owner's time.
+- **Exception: `agent-ready` issues.** Only the principal engineer adds `agent-ready`, once a spec is written. For such an issue (labelled `agent-working` once claimed), agents may push a `claude/` branch and open a PR without asking. All other work keeps the rule above: ask first. The label does not cover creating AWS resources, deploying outside CI, sending email or deleting data: ask before those, always.
 - **Who merges:** `main` is protected, so every change needs a PR with the `check` job green, the owner's included. The principal agent merges low and medium risk PRs after an independent review and green CI. The owner merges high risk ones. High risk means `infra/`, `db/`, `.github/`, sign-in, the parent PIN and join requests. **Merging deploys to production** (the automatic-deploy PR), so Claude then verifies live from logs.
 - **Brief what/why above every file edit.** Use the Write/Edit tools for file contents, never shell heredocs or redirects (shell is for commands, git and scaffolders). One file per call.
 - **Install with `yarn add`** (never hand-typed versions), and use official scaffolders. For a workspace add use `--registry https://registry.npmjs.org` (see the registry trap below).
@@ -55,7 +56,7 @@ Unfinished, in rough priority order (details and sizes in `REVIEW_TODO.md`): the
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
 - **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
-- The DSQL cluster is the only copy of the data; there is **no backup plan yet** (it is on the P1 list). The cluster and the pool are RETAIN with deletion protection.
+- The DSQL cluster is the only copy of the data; there is **no backup plan yet** (#104). The cluster and the pool are RETAIN with deletion protection.
 
 ## Deploy and verify
 
@@ -79,6 +80,6 @@ Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued w
 
 ## Suggested first steps
 
-1. Read `REVIEW_SUMMARY.md` section 2 (the top 10) and pick from the P0 list in `REVIEW_TODO.md`. Do them as small PRs, one per item.
+1. Read the [open issues](https://github.com/agiannell/gnl-books/issues). Build the `agent-ready` ones as small PRs, one per issue, `priority:high` first.
 2. Ask the owner whether they verified approving a join request and the "Request declined" screen.
-4. When touching web code, first read `packages/web/CLAUDE.md` (CSP limits, cache rules, test fixtures); for API changes, `packages/graphql/CLAUDE.md` (the three mock files).
+3. When touching web code, first read `packages/web/CLAUDE.md` (CSP limits, cache rules, test fixtures); for API changes, `packages/graphql/CLAUDE.md` (the three mock files).

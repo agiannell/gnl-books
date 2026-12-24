@@ -28,7 +28,8 @@ Postgres 14 is installed through Homebrew. To get a local test database: `initdb
 
 Rules every function follows, all because of Aurora DSQL:
 
-- **Transactions go through `withTransaction`** (`db.ts`), which retries optimistic-concurrency conflicts (`OC000`/`OC001`/`40001`). The callback is **re-run from the top**, so it must be idempotent: make ids and slow work (the scrypt PIN hash) once, outside it. A write outside `withTransaction` has no retry (`setFamilyTimezone` and `denyJoinRequest` currently do this; it is on the review list).
+- **Transactions go through `withTransaction`** (`db.ts`), which retries optimistic-concurrency conflicts (`OC000`/`OC001`/`40001`). The callback is **re-run from the top**, so it must be idempotent: make ids and slow work (the scrypt PIN hash) once, outside it. A write outside `withTransaction` has no retry (`setFamilyTimezone` and `denyJoinRequest` currently do this; #59).
+- **A duplicate add is retried once:** `addToShelf` runs again on `23505`. How DSQL itself reports that race has not been checked against the cluster.
 - **DSQL only detects conflicting writes**, so "count, then insert" caps (profiles, families, pending join requests) can overshoot slightly. That is accepted for guards, and documented where it applies.
 - **Everything is scoped by `familyId` in the query**, never trusted from the client. A row outside the caller's family returns `undefined`/`false`, the same as a missing one, so callers cannot probe. Ids from a client go through `isUuid` first (`ids.ts`), because Postgres raises on a malformed uuid.
 - **Primary keys are random UUIDv4 made in app code.** `jsonb` columns are written as `JSON.stringify(...)` text; reads come back parsed.
