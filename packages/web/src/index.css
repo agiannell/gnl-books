@@ -236,6 +236,12 @@ progress::-moz-progress-bar {
   line-height: 1;
 }
 
+/* Radix removes the ring from a disabled-looking button, but an aria-disabled one can still hold focus. */
+.rt-BaseButton[aria-disabled='true']:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 2px;
+}
+
 /* Native selects and checkboxes, dressed like the Radix fields beside them. */
 select.native {
   width: 100%;
