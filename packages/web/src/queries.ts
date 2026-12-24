@@ -143,6 +143,14 @@ export const FINISH_BOOK = gql`
   }
 `;
 
+export const SET_DATE_READ = gql`
+  mutation SetDateRead($shelfEntryId: ID!, $dateRead: String) {
+    setDateRead(shelfEntryId: $shelfEntryId, dateRead: $dateRead) {
+      ${ENTRY_FIELDS}
+    }
+  }
+`;
+
 export const SETTINGS_PROFILES = gql`
   query SettingsProfiles {
     family {
@@ -335,6 +343,7 @@ export const SEARCH_SHELF = gql`
       shelf {
         id
         shelf
+        dateRead
         book {
           id
           sourceId
@@ -363,8 +372,8 @@ export const ADD_MANUAL_BOOK = gql`
 `;
 
 export const ADD_TO_SHELF = gql`
-  mutation AddToShelf($profileId: ID!, $bookId: ID!, $shelf: Shelf!) {
-    addToShelf(profileId: $profileId, bookId: $bookId, shelf: $shelf) {
+  mutation AddToShelf($profileId: ID!, $bookId: ID!, $shelf: Shelf!, $dateRead: String, $dateUnknown: Boolean) {
+    addToShelf(profileId: $profileId, bookId: $bookId, shelf: $shelf, dateRead: $dateRead, dateUnknown: $dateUnknown) {
       id
       shelf
       dateRead
@@ -478,7 +487,7 @@ export interface SearchShelfData {
   profile: {
     id: string;
     name: string;
-    shelf: { id: string; shelf: ShelfName; book: { id: string; sourceId: string | null } }[];
+    shelf: { id: string; shelf: ShelfName; dateRead: string | null; book: { id: string; sourceId: string | null } }[];
   } | null;
 }
 

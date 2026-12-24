@@ -18,6 +18,7 @@ const {
   rateEntry,
   reviewEntry,
   finishEntry,
+  setDateRead,
   logProgress,
   getGoal,
   setGoal,
@@ -48,6 +49,7 @@ const {
   rateEntry: vi.fn(),
   reviewEntry: vi.fn(),
   finishEntry: vi.fn(),
+  setDateRead: vi.fn(),
   logProgress: vi.fn(),
   getGoal: vi.fn(),
   setGoal: vi.fn(),
@@ -84,6 +86,7 @@ vi.mock('@gnl-books/core', async () => {
     rateEntry,
     reviewEntry,
     finishEntry,
+    setDateRead,
     logProgress,
     getGoal,
     setGoal,
@@ -105,6 +108,7 @@ import {
   BookSourceError,
   DateInFutureError,
   InvalidTimezoneError,
+  NotOnReadShelfError,
   ProgressRejectedError,
   LastProfileError,
   TooManyFamiliesError,
@@ -152,6 +156,7 @@ beforeEach(() => {
   rateEntry.mockReset();
   reviewEntry.mockReset();
   finishEntry.mockReset();
+  setDateRead.mockReset();
   logProgress.mockReset();
   getGoal.mockReset();
   setGoal.mockReset();
@@ -605,7 +610,7 @@ describe('addToShelf', () => {
     addToShelf.mockResolvedValue(entry);
     const result = await run(add(), { familyId: 'family-1' });
     expect(result.errors).toBeUndefined();
-    expect(addToShelf).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'b-1', 'currently-reading');
+    expect(addToShelf).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'b-1', 'currently-reading', 'today');
     expect(result.data).toEqual({
       addToShelf: {
         id: 'e-1',
@@ -641,6 +646,89 @@ describe('addToShelf', () => {
     addToShelf.mockResolvedValue(entry);
     const result = await run(add(), { familyId: 'family-1', isParent: false });
     expect(result.errors).toBeUndefined();
+  });
+
+  describe('when the book was finished', () => {
+    const addRead = (args = '', shelf = 'READ') =>
+      `mutation { addToShelf(profileId: "p-1", bookId: "b-1", shelf: ${shelf}${args}) { id } }`;
+    const codeOf = async (source: string) => (await run(source, { familyId: 'family-1' })).errors?.[0]?.extensions?.code;
+
+    it.each([
+      ['nothing is said', '', 'today'],
+      ['the date is blank', ', dateRead: " "', 'today'],
+      ['dateUnknown is false', ', dateUnknown: false', 'today'],
+      ['a date is given', ', dateRead: " 2004-06-01 "', { dateRead: '2004-06-01' }],
+      ['the date is unknown', ', dateUnknown: true', 'unknown'],
+    ])('passes it on when %s', async (_name, args, finish) => {
+      addToShelf.mockResolvedValue(entry);
+      expect(await codeOf(addRead(args))).toBeUndefined();
+      expect(addToShelf).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'b-1', 'read', finish);
+    });
+
+    it.each([
+      ['both a date and unknown', addRead(', dateRead: "2004-06-01", dateUnknown: true')],
+      ['a date for another shelf', addRead(', dateRead: "2004-06-01"', 'TO_READ')],
+      ['unknown for another shelf', addRead(', dateUnknown: true', 'CURRENTLY_READING')],
+      ['a date that is not a real one', addRead(', dateRead: "2004-02-30"')],
+    ])('refuses %s as BAD_USER_INPUT, without touching the database', async (_name, source) => {
+      expect(await codeOf(source)).toBe('BAD_USER_INPUT');
+      expect(addToShelf).not.toHaveBeenCalled();
+    });
+
+    it('reports a future date as BAD_USER_INPUT', async () => {
+      addToShelf.mockRejectedValue(new DateInFutureError());
+      expect(await codeOf(addRead(', dateRead: "2999-01-01"'))).toBe('BAD_USER_INPUT');
+    });
+
+    it('does not dress an unexpected failure up as a user error', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      addToShelf.mockRejectedValue(new Error('connection reset'));
+      expect(await codeOf(addRead())).not.toBe('BAD_USER_INPUT');
+    });
+  });
+});
+
+describe('setDateRead', () => {
+  const set = (args = '') => `mutation { setDateRead(shelfEntryId: "e-1"${args}) { dateRead } }`;
+  const family = { familyId: 'family-1' };
+  const codeOf = async (source: string) => (await run(source, family)).errors?.[0]?.extensions?.code;
+
+  it('saves the date in the caller’s family', async () => {
+    setDateRead.mockResolvedValue({ id: 'e-1', dateRead: '2004-06-01' });
+    const result = await run(set(', dateRead: " 2004-06-01 "'), family);
+    expect(result.data).toEqual({ setDateRead: { dateRead: '2004-06-01' } });
+    expect(setDateRead).toHaveBeenCalledWith(db, 'family-1', 'e-1', '2004-06-01');
+  });
+
+  it.each(['', ', dateRead: null', ', dateRead: " "'])('clears the date with %j', async (args) => {
+    setDateRead.mockResolvedValue({ id: 'e-1', dateRead: null });
+    const result = await run(set(args), family);
+    expect(result.data).toEqual({ setDateRead: { dateRead: null } });
+    expect(setDateRead).toHaveBeenCalledWith(db, 'family-1', 'e-1', null);
+  });
+
+  it('refuses a date that is not a real one, without touching the database', async () => {
+    expect(await codeOf(set(', dateRead: "2004-02-30"'))).toBe('BAD_USER_INPUT');
+    expect(setDateRead).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a future date', new DateInFutureError()],
+    ['a book that is not on Read', new NotOnReadShelfError()],
+  ])('reports %s as BAD_USER_INPUT', async (_name, error) => {
+    setDateRead.mockRejectedValue(error);
+    expect(await codeOf(set(', dateRead: "2004-06-01"'))).toBe('BAD_USER_INPUT');
+  });
+
+  it('is NOT_FOUND for an entry outside the family', async () => {
+    setDateRead.mockResolvedValue(undefined);
+    expect(await codeOf(set())).toBe('NOT_FOUND');
+  });
+
+  it('is FORBIDDEN before there is a family, without touching the database', async () => {
+    const result = await run(set());
+    expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(setDateRead).not.toHaveBeenCalled();
   });
 });
 

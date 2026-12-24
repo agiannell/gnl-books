@@ -150,11 +150,26 @@ export async function getFamilyToday(db: Db, familyId: string): Promise<string> 
   return rows[0]!.today;
 }
 
+export type Finish = 'today' | 'unknown' | { dateRead: string };
+
+export class DateInFutureError extends Error {
+  constructor() {
+    super('A book cannot be finished on a day that has not happened yet');
+    this.name = 'DateInFutureError';
+  }
+}
+
+async function refuseFutureDate(trx: Db, date: string, today: RawBuilder<string>): Promise<void> {
+  const { rows } = await sql<{ later: boolean }>`select ${date}::date > ${today} as later`.execute(trx);
+  if (rows[0]!.later) throw new DateInFutureError();
+}
+
 /**
  * Puts a book on a profile's shelf, or moves it if it is already on one (a
  * profile has one entry per book). Moving to "currently-reading" or "read"
- * stamps the start or finish date the first time, and never overwrites a date
- * someone has already set.
+ * stamps the start or finish date the first time. `finish` applies only to
+ * "read": "today" and "unknown" never replace a date already set, a given date
+ * does, and an entry already on "read" does not change.
  *
  * Returns undefined when the profile is not in this family or the book does not
  * exist, so another family's profile is indistinguishable from a missing one.
@@ -165,6 +180,7 @@ export async function addToShelf(
   profileId: string,
   bookId: string,
   shelf: Shelf,
+  finish: Finish = 'today',
 ): Promise<ShelfEntry | undefined> {
   if (!isUuid(profileId) || !isUuid(bookId)) return undefined;
   let triedInsert = false;
@@ -180,6 +196,8 @@ export async function addToShelf(
     const today = localToday(profile?.timezone ?? null);
     const book = await trx.selectFrom('books').select('id').where('id', '=', bookId).executeTakeFirst();
     if (!profile || !book) return undefined;
+    const givenDate = typeof finish === 'object' ? finish.dateRead : undefined;
+    if (givenDate !== undefined) await refuseFutureDate(trx, givenDate, today);
 
     const existing = await trx
       .selectFrom('shelf_entries')
@@ -200,7 +218,7 @@ export async function addToShelf(
           book_id: bookId,
           shelf,
           date_started: shelf === 'currently-reading' ? today : null,
-          date_read: shelf === 'read' ? today : null,
+          date_read: shelf === 'read' && finish !== 'unknown' ? (givenDate ?? today) : null,
           date_added: today,
         })
         .execute();
@@ -211,7 +229,8 @@ export async function addToShelf(
           shelf,
           updated_at: sql`now()`,
           ...(shelf === 'currently-reading' && { date_started: sql<string>`coalesce(date_started, ${today})` }),
-          ...(shelf === 'read' && { date_read: sql<string>`coalesce(date_read, ${today})` }),
+          ...(shelf === 'read' &&
+            finish !== 'unknown' && { date_read: givenDate ?? sql<string>`coalesce(date_read, ${today})` }),
         })
         .where('id', '=', existing.id)
         .execute();
@@ -231,13 +250,6 @@ export async function addToShelf(
   }
 }
 
-export class DateInFutureError extends Error {
-  constructor() {
-    super('A book cannot be finished on a day that has not happened yet');
-    this.name = 'DateInFutureError';
-  }
-}
-
 /** The columns the edit operations change; a date may be a SQL expression. */
 interface EntryChanges {
   shelf?: Shelf;
@@ -245,7 +257,7 @@ interface EntryChanges {
   review?: string | null;
   current_page?: number | null;
   date_started?: string | RawBuilder<string>;
-  date_read?: string | RawBuilder<string>;
+  date_read?: string | RawBuilder<string> | null;
 }
 
 /** What an edit gets to see of the entry it is changing, read in the same transaction. */
@@ -319,15 +331,26 @@ export const finishEntry = (
 ) =>
   editEntry(db, familyId, entryId, async (trx, { timezone }) => {
     const today = localToday(timezone);
-    if (options.dateRead !== undefined) {
-      const { rows } = await sql<{ later: boolean }>`select ${options.dateRead}::date > ${today} as later`.execute(trx);
-      if (rows[0]!.later) throw new DateInFutureError();
-    }
+    if (options.dateRead !== undefined) await refuseFutureDate(trx, options.dateRead, today);
     return {
       shelf: 'read',
       date_read: options.dateRead ?? sql<string>`coalesce(date_read, ${today})`,
       ...(options.rating !== undefined && { rating: options.rating }),
     };
+  });
+
+export class NotOnReadShelfError extends Error {
+  constructor() {
+    super('Only a book on the Read shelf has a finish date');
+    this.name = 'NotOnReadShelfError';
+  }
+}
+
+export const setDateRead = (db: Db, familyId: string, entryId: string, dateRead: string | null) =>
+  editEntry(db, familyId, entryId, async (trx, { timezone, shelf }) => {
+    if (shelf !== 'read') throw new NotOnReadShelfError();
+    if (dateRead !== null) await refuseFutureDate(trx, dateRead, localToday(timezone));
+    return { date_read: dateRead };
   });
 
 /** The furthest page that can be logged, so a typo cannot overflow the integer column. */

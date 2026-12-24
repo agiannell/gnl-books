@@ -48,9 +48,9 @@ function Entry({ item, profileId }: { item: ShelfItem; profileId: string }) {
                   {stars(item.rating)}
                 </div>
               )}
-              {item.shelf === 'READ' && item.dateRead && (
+              {item.shelf === 'READ' && (
                 <Text as="div" size="2" color="gray">
-                  Finished {formatDate(item.dateRead)}
+                  {item.dateRead ? `Finished ${formatDate(item.dateRead)}` : 'Read'}
                 </Text>
               )}
             </Flex>

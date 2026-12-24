@@ -92,6 +92,7 @@ describe('unauthenticated access', () => {
     ['denying a join request', { query: 'mutation { denyJoinRequest(requestId: "r") }' }],
     ['setting a goal', { query: 'mutation { setGoal(profileId: "p", year: 2026, target: 5) { year } }' }],
     ['finishing a book', { query: 'mutation { finishBook(shelfEntryId: "e") { id } }' }],
+    ['changing a finish date', { query: 'mutation { setDateRead(shelfEntryId: "e") { id } }' }],
     ['shelving a book', { query: 'mutation { addToShelf(profileId: "p", bookId: "b", shelf: READ) { id } }' }],
   ])('refuses %s with a 401 and no data', async (_name, body) => {
     catalogCalls.mockClear();

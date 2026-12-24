@@ -56,6 +56,7 @@ const SAMPLE_VALUES: Record<string, unknown> = {
   ID: 'id-1',
   String: 'text',
   Int: 1,
+  Boolean: true,
   Shelf: 'TO_READ',
   CreateProfileInput: { name: 'Sam' },
   ManualBookInput: { title: 'A Book', authors: ['Ann Lee'] },
