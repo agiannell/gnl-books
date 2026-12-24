@@ -155,6 +155,167 @@ describe('ProfilePage', () => {
   });
 });
 
+const lookSaved = (emoji: string | null, color: string | null) => ({
+  data: { updateProfileLook: { __typename: 'Profile', id: 'p-2', emoji, color } },
+});
+
+const lookButton = () => screen.getByRole('button', { name: 'Change my look' });
+const preview = () => screen.getByRole('img', { name: /^Preview/ });
+const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+const otherEmoji = () => screen.getByLabelText('Other emoji') as HTMLInputElement;
+const colorChoice = () => screen.getByLabelText('Color') as HTMLSelectElement;
+const headerEmoji = () => screen.getByRole('heading', { level: 1 }).closest('.page-title')?.querySelector('.reader-avatar')?.textContent;
+
+describe('changing a reader’s look', () => {
+  const openLook = async (over: Record<string, unknown> = {}, handlers: Parameters<typeof fakeApi>[0] = {}) => {
+    const api = renderAt('/p/p-2', { ProfilePage: profile(over), ...handlers });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Change my look' }));
+    return { api, user };
+  };
+
+  it('opens with what the reader has chosen, keeping focus on the button', async () => {
+    await openLook();
+    expect(pressed('Fox')).toBe('true');
+    expect(pressed('None')).toBe('false');
+    expect(colorChoice().value).toBe('#3366cc');
+    expect(otherEmoji().value).toBe('');
+    expect(lookButton().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(lookButton());
+  });
+
+  it('previews a pick without saving it', async () => {
+    const { api, user } = await openLook();
+    await user.click(screen.getByRole('button', { name: 'Frog' }));
+    expect(preview().textContent).toBe('🐸');
+    expect(pressed('Frog')).toBe('true');
+    expect(pressed('Fox')).toBe('false');
+    expect(headerEmoji()).toBe('🦊');
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('says in the preview’s name which emoji is chosen', async () => {
+    const { user } = await openLook();
+    expect(preview().getAttribute('aria-label')).toBe('Preview: 🦊');
+    await user.click(screen.getByRole('button', { name: 'None' }));
+    expect(preview().getAttribute('aria-label')).toBe('Preview: none');
+  });
+
+  it.each(['Save', 'Cancel'])('brings the reader’s name and face into view on %s', async (action) => {
+    const scrolled: [Element, unknown][] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: Element, options) {
+      scrolled.push([this, options]);
+    });
+    const { user } = await openLook({}, { UpdateProfileLook: lookSaved('🦊', '#3366cc') });
+    await user.click(screen.getByRole('button', { name: action }));
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Change my look' })).toBeNull());
+    const title = screen.getByRole('heading', { level: 1 }).closest('.page-title');
+    expect(scrolled).toEqual([[title, { block: 'nearest' }]]);
+    spy.mockRestore();
+  });
+
+  it('saves the pick, shows it at once, and returns focus to the button', async () => {
+    const { api, user } = await openLook({}, { UpdateProfileLook: lookSaved('🐸', '#3f9d55') });
+    await user.click(screen.getByRole('button', { name: 'Frog' }));
+    await user.selectOptions(colorChoice(), 'Green');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(headerEmoji()).toBe('🐸'));
+    expect(variablesOf(api, 'UpdateProfileLook')).toEqual({ profileId: 'p-2', emoji: '🐸', color: '#3f9d55' });
+    expect(screen.queryByRole('form', { name: 'Change my look' })).toBeNull();
+    expect(document.activeElement).toBe(lookButton());
+    expect(screen.getByText('Your new look is saved.').getAttribute('aria-live')).toBe('polite');
+    expect(operations(api)).toEqual(['ProfilePage', 'UpdateProfileLook']);
+  });
+
+  it('sets a look for a reader who had none', async () => {
+    const { api, user } = await openLook({ emoji: null, color: null }, { UpdateProfileLook: lookSaved('🐱', '#d64545') });
+    expect(pressed('None')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Cat' }));
+    await user.selectOptions(colorChoice(), 'Red');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(headerEmoji()).toBe('🐱'));
+    expect(variablesOf(api, 'UpdateProfileLook')).toEqual({ profileId: 'p-2', emoji: '🐱', color: '#d64545' });
+  });
+
+  it('removes the emoji and color', async () => {
+    const { api, user } = await openLook({}, { UpdateProfileLook: lookSaved(null, null) });
+    await user.click(screen.getByRole('button', { name: 'None' }));
+    await user.selectOptions(colorChoice(), 'No color');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(headerEmoji()).toBe(''));
+    expect(variablesOf(api, 'UpdateProfileLook')).toEqual({ profileId: 'p-2', emoji: null, color: null });
+  });
+
+  it('saves a typed emoji of several code points', async () => {
+    const { api, user } = await openLook({}, { UpdateProfileLook: lookSaved('👨‍👩‍👧‍👦', '#3366cc') });
+    await user.type(otherEmoji(), '👨‍👩‍👧‍👦');
+    expect(preview().textContent).toBe('👨‍👩‍👧‍👦');
+    expect(pressed('Fox')).toBe('false');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(headerEmoji()).toBe('👨‍👩‍👧‍👦'));
+    expect(variablesOf(api, 'UpdateProfileLook')).toMatchObject({ emoji: '👨‍👩‍👧‍👦' });
+  });
+
+  it('shows an emoji from outside the grid in the typing box, until one is picked from it', async () => {
+    const { user } = await openLook({ emoji: '🏳️‍🌈' });
+    expect(otherEmoji().value).toBe('🏳️‍🌈');
+    await user.click(screen.getByRole('button', { name: 'Frog' }));
+    expect(otherEmoji().value).toBe('');
+  });
+
+  it('keeps a color that is not on the list', async () => {
+    const { api, user } = await openLook({ color: '#123456' }, { UpdateProfileLook: lookSaved('🐸', '#123456') });
+    expect(colorChoice().selectedOptions[0]?.textContent).toBe('Current color');
+    await user.click(screen.getByRole('button', { name: 'Frog' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(headerEmoji()).toBe('🐸'));
+    expect(variablesOf(api, 'UpdateProfileLook')).toMatchObject({ color: '#123456' });
+  });
+
+  it('puts everything back on Cancel, returning focus to the button', async () => {
+    const { api, user } = await openLook();
+    await user.click(screen.getByRole('button', { name: 'Frog' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('form', { name: 'Change my look' })).toBeNull();
+    expect(document.activeElement).toBe(lookButton());
+    expect(headerEmoji()).toBe('🦊');
+    await user.click(lookButton());
+    expect(pressed('Fox')).toBe('true');
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('refuses a long emoji itself', async () => {
+    const { api, user } = await openLook();
+    await user.type(otherEmoji(), '🦊'.repeat(9));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert').textContent).toBe('Emoji must be at most 8 characters');
+    expect(api.calls).toHaveLength(1);
+  });
+
+  it('shows a refused save in the panel, keeping the pick and the focus', async () => {
+    const { user } = await openLook({}, { UpdateProfileLook: refusal('Color must look like #3366cc') });
+    await user.click(screen.getByRole('button', { name: 'Frog' }));
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    await user.click(save);
+    const alert = await screen.findByRole('alert');
+    expect(screen.getByRole('form', { name: 'Change my look' }).contains(alert)).toBe(true);
+    expect(alert.textContent).toBe('Color must look like #3366cc');
+    expect(preview().textContent).toBe('🐸');
+    expect(headerEmoji()).toBe('🦊');
+    expect(document.activeElement).toBe(save);
+  });
+
+  it('keeps Save focusable while saving, and sends only once', async () => {
+    const { api, user } = await openLook({}, { UpdateProfileLook: () => new Promise(() => {}) });
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    await user.click(save);
+    await waitFor(() => expect(save.getAttribute('aria-disabled')).toBe('true'));
+    await user.click(save);
+    expect(save.disabled).toBe(false);
+    expect(operations(api).filter((name) => name === 'UpdateProfileLook')).toHaveLength(1);
+  });
+});
+
 const goal = (year: number, target: number, booksRead = 0) => ({ __typename: 'ReadingGoal', year, target, booksRead });
 const lastYear = (found: ReturnType<typeof goal> | null) => ({
   data: { profile: { __typename: 'Profile', id: 'p-2', goal: found } },

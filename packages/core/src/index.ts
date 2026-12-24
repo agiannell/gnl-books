@@ -54,9 +54,12 @@ export {
   LastProfileError,
   listProfiles,
   MAX_PROFILES,
+  renameProfile,
   TooManyProfilesError,
+  updateProfileLook,
   type NewProfile,
   type Profile,
+  type ProfileLook,
 } from './profiles';
 export {
   addToShelf,
