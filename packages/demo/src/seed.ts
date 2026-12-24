@@ -1,0 +1,103 @@
+import { DEFAULT_TIMEZONE, hashPin, localToday, setGoal, type Db } from '@gnl-books/core';
+import { sql } from 'kysely';
+import { BOOKS, demoGoals, demoShelves, FAMILY_ID, FAMILY_NAME, fixedId, JOIN_REQUEST, lastUpdated, READERS } from './family';
+import { DEMO_PEOPLE, DEMO_PIN } from './people';
+
+// Rows are inserted directly: core's own functions make random ids and stamp today's date.
+export async function seedDemoFamily(db: Db): Promise<void> {
+  const { rows } = await sql<{ today: string }>`select ${localToday(DEFAULT_TIMEZONE)} as today`.execute(db);
+  const today = rows[0]!.today;
+
+  await db
+    .insertInto('families')
+    .values({ id: FAMILY_ID, name: FAMILY_NAME, parent_pin_hash: await hashPin(DEMO_PIN) })
+    .execute();
+  await db
+    .insertInto('accounts')
+    .values({ cognito_sub: DEMO_PEOPLE.parent.sub, family_id: FAMILY_ID, email: DEMO_PEOPLE.parent.email })
+    .execute();
+  await db
+    .insertInto('profiles')
+    .values(
+      Object.values(READERS).map(({ isParent, ...reader }, index) => ({
+        ...reader,
+        family_id: FAMILY_ID,
+        is_parent: isParent,
+        // Readers are listed oldest first.
+        created_at: new Date(Date.UTC(2020, 0, index + 1)),
+      })),
+    )
+    .execute();
+
+  await db
+    .insertInto('books')
+    .values(
+      BOOKS.map((book) => ({
+        id: book.id,
+        source: book.sourceId === null ? ('manual' as const) : ('hardcover' as const),
+        source_id: book.sourceId,
+        title: book.title,
+        authors: JSON.stringify(book.authors),
+        pages: book.pages,
+        ...('isbn13' in book && {
+          isbn13: book.isbn13,
+          release_year: book.releaseYear,
+          series_name: book.seriesName ?? null,
+          series_position: book.seriesPosition ?? null,
+          description: book.description ?? null,
+        }),
+      })),
+    )
+    .execute();
+
+  const now = new Date();
+  const shelves = demoShelves(today);
+  await db
+    .insertInto('shelf_entries')
+    .values(
+      shelves.map((entry) => ({
+        id: entry.id,
+        profile_id: entry.profileId,
+        book_id: entry.bookId,
+        shelf: entry.shelf,
+        date_added: entry.dateAdded,
+        date_started: entry.dateStarted ?? null,
+        date_read: entry.dateRead ?? null,
+        current_page: entry.currentPage ?? null,
+        rating: entry.rating ?? null,
+        review: entry.review ?? null,
+        updated_at: lastUpdated(entry, now),
+      })),
+    )
+    .execute();
+  await db
+    .insertInto('progress_events')
+    .values(
+      shelves
+        .filter((entry) => entry.currentPage !== undefined)
+        .map((entry, index) => ({
+          id: fixedId(6, index + 1),
+          shelf_entry_id: entry.id,
+          page: entry.currentPage!,
+          pages_read: entry.currentPage!,
+          source: 'web' as const,
+          at: lastUpdated(entry, now),
+        })),
+    )
+    .execute();
+
+  for (const { profileId, year, target } of demoGoals(today)) {
+    if (!(await setGoal(db, FAMILY_ID, profileId, year, target))) throw new Error(`No reader ${profileId}`);
+  }
+
+  await db
+    .insertInto('join_requests')
+    .values({
+      id: JOIN_REQUEST.id,
+      cognito_sub: JOIN_REQUEST.sub,
+      email: JOIN_REQUEST.email,
+      family_id: FAMILY_ID,
+      created_at: sql<Date>`now() - interval '1 day'`,
+    })
+    .execute();
+}

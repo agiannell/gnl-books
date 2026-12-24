@@ -16,6 +16,8 @@ yarn test --project web                  # from the repo root (happy-dom + Testi
 
 `dev` proxies `/graphql` to the **deployed** site, so local development reads and writes production data through your real sign-in. Sign-in needs the real Cognito hosted UI. In production the same path is served by CloudFront on the site's own origin, so there is no CORS and the client uses a relative `/graphql`.
 
+**To see a change on screen, use the demo:** `yarn demo` at the repo root serves this app's source at <http://localhost:4321> with a made-up family and no AWS or account. The parent PIN is `1234`. `?as=newcomer` signs in as someone with no family (they can create one, or ask to join by `robin@demo.example`); `?as=parent` switches back. It cannot prove DSQL's write conflicts or other differences from Postgres, the database role, Cognito, Hardcover, or the content security policy. The demo replaces `auth.ts` and `config.ts` with `packages/demo/src/web/demoAuth.ts` and `demoConfig.ts`, so a new export the app uses from either needs one there too (a test in `packages/demo` fails until it has).
+
 **Supported browsers:** `vite.config.ts` sets no `build.target`, so the build uses Vite's default (Safari 16.4+, Chrome 111+, Firefox 114+). A browser API older than that, such as `Intl.supportedValuesOf` (Safari 15.4), needs no guard; a newer one does. Supporting older browsers means setting `build.target` first.
 
 ## UI constraints from the content security policy

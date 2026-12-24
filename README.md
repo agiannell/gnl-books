@@ -30,6 +30,7 @@ The site and the API share one CloudFront distribution, so there is no CORS. Eve
 | [`packages/web`](packages/web) | The single-page app: React, Vite, Radix Themes, Apollo Client. |
 | [`packages/graphql`](packages/graphql) | The GraphQL API, served from one Lambda. |
 | [`packages/core`](packages/core) | Domain logic, Kysely queries, the database connection, the Hardcover client, CSV export. |
+| [`packages/demo`](packages/demo) | The app on your machine with a made-up family. Never deployed. |
 | [`infra`](infra) | The AWS CDK app: database, migration runner, site, auth, API. |
 | [`db/migrations`](db/migrations) | SQL migrations, applied by the deploy. |
 
@@ -48,7 +49,27 @@ yarn build:web     # build the SPA; required before any CDK synth, diff or deplo
 
 Run Vitest from the repo root only; the workspaces have no `test` script of their own. Tests named `*.live.test.ts` need a real database and skip themselves unless one is configured; see [`packages/core`](packages/core#testing).
 
-### Running the app locally
+### Trying it without an account: the demo
+
+```bash
+yarn demo                              # http://localhost:4321, Ctrl+C to stop
+```
+
+It runs the real web app, API, domain code and migrations on your machine, signed in as a made-up family. It needs no AWS access, account, secret or installed database. Changes are kept until it stops, and each start brings back the same family.
+
+- **Parent PIN:** `1234`.
+- **A new family:** open <http://localhost:4321/?as=newcomer> to be someone with no family yet. Create one, or ask to join the demo family with the email `robin@demo.example`, then go back with <http://localhost:4321/?as=parent> and approve or deny the request in Settings. The choice is kept per tab, so both can be open at once.
+- **Search** finds a short list of made-up books by title, author or ISBN. Try `marsh` or `wren`; `zzz` finds nothing.
+
+Only sign-in, the database (Postgres in the Node process, through [PGlite](https://pglite.dev)), the email lookup and the Hardcover search are replaced; see [`packages/demo`](packages/demo/src). So the demo **cannot prove** anything about:
+
+- Aurora DSQL's write conflicts, or its other differences from Postgres (its limits and unsupported SQL, for example)
+- the API's limited database role
+- Cognito sign-in, sessions and expiry
+- Hardcover's results, errors and covers
+- the site's content security policy
+
+### Running the app against the deployed API
 
 ```bash
 yarn workspace @gnl-books/web dev      # http://localhost:5173
