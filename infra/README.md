@@ -6,7 +6,7 @@ The AWS CDK app (TypeScript) that defines everything gnl-books runs on, in one s
 
 | Section | Resources |
 |---|---|
-| Database | An Aurora DSQL cluster (retained, deletion-protected). |
+| Database | An Aurora DSQL cluster (retained, deletion-protected), and an AWS Backup plan that copies it daily into a retained vault for 35 days. The restore runbook is in [`HANDOFF.md`](../HANDOFF.md). |
 | Migrations | A Lambda that applies `db/migrations/*.sql` and then provisions the API's limited database role, run by a CDK trigger on every deploy that changes it. |
 | Web | A private S3 bucket and a CloudFront distribution on the site domain, using the shared certificate from `aws-foundation`, and Route 53 records. A response headers policy sets the content security policy. Hashed `assets/*` are cached for a year; everything else is `no-cache`. |
 | Auth | A Cognito user pool (retained, deletion-protected, email sign-up) with a public PKCE app client and a hosted-UI domain. |
