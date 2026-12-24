@@ -79,7 +79,7 @@ describe('backups', () => {
 
   it('keeps the vault and its copies if the stack is torn down', () => {
     template.hasResource('AWS::Backup::BackupVault', {
-      DeletionPolicy: 'Retain',
+      DeletionPolicy: 'RetainExceptOnCreate',
       UpdateReplacePolicy: 'Retain',
     });
   });

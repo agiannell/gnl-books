@@ -62,7 +62,8 @@ export class GnlBooksStack extends cdk.Stack {
 
     const backupVault = new backup.BackupVault(this, 'BackupVault', {
       backupVaultName: BACKUP_VAULT_NAME,
-      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      // A failed first deploy must not leave the fixed name taken.
+      removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     });
     const backupPlan = new backup.BackupPlan(this, 'BackupPlan', {
       backupPlanName: 'gnl-books',
