@@ -1,0 +1,125 @@
+import { useQuery } from '@apollo/client/react';
+import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
+import { type FormEvent, useState } from 'react';
+import GoalProgress from './GoalProgress.tsx';
+import { parseTarget, TARGET_RULE } from './goalTarget.ts';
+import { type GoalSummary, LAST_YEAR_GOAL, type LastYearGoalData, PROFILE, type ProfileData, SET_GOAL } from './queries.ts';
+import { Alert, Field } from './ui.tsx';
+import { useEdit } from './useEdit.ts';
+
+const books = (count: number) => `${count} ${count === 1 ? 'book' : 'books'}`;
+
+function lastYearSummary({ year, target, booksRead }: GoalSummary): string {
+  if (booksRead >= target) return `You read ${books(booksRead)} in ${year} and reached your goal of ${target}. Well done!`;
+  if (booksRead > 0) return `You read ${books(booksRead)} toward your goal of ${target} in ${year}. Every book counts!`;
+  return `You set a goal of ${books(target)} in ${year}. This year is a fresh start!`;
+}
+
+function GoalForm({ profileId, year, currentTarget, onClose }: {
+  profileId: string;
+  year: number;
+  currentTarget?: number;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(currentTarget ? String(currentTarget) : '');
+  const [problem, setProblem] = useState<string | null>(null);
+  const { edit, busy, error } = useEdit();
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    const target = parseTarget(text);
+    if (target === null) return setProblem(TARGET_RULE);
+    setProblem(null);
+    const saved = await edit({
+      mutation: SET_GOAL,
+      variables: { profileId, year, target },
+      // A refetch would swap the whole page for its spinner, so the reply goes straight into the cache.
+      update: (cache, result) => {
+        const { setGoal } = result.data as { setGoal: GoalSummary };
+        cache.updateQuery<ProfileData>({ query: PROFILE, variables: { id: profileId } }, (page) =>
+          page?.profile ? { ...page, profile: { ...page.profile, goal: setGoal } } : undefined,
+        );
+      },
+    });
+    if (saved) onClose();
+  }
+
+  const shownProblem = problem ?? error;
+  return (
+    <form onSubmit={(event) => void save(event)}>
+      <Flex direction="column" gap="2">
+        <Flex gap="3" align="end" wrap="wrap">
+          <div style={{ flex: '1 1 10rem' }}>
+            <Field label={`Books to read in ${year}`}>
+              <TextField.Root size="3" value={text} inputMode="numeric" onChange={(event) => setText(event.target.value)} />
+            </Field>
+          </div>
+          <Button type="submit" size="3" disabled={busy}>
+            Save goal
+          </Button>
+          <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+        </Flex>
+        {shownProblem && <Alert>{shownProblem}</Alert>}
+      </Flex>
+    </form>
+  );
+}
+
+function CurrentGoal({ profileId, goal }: { profileId: string; goal: GoalSummary }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <GoalProgress goal={goal}>
+      {editing ? (
+        <GoalForm profileId={profileId} year={goal.year} currentTarget={goal.target} onClose={() => setEditing(false)} />
+      ) : (
+        <Flex>
+          <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+            Change goal
+          </Button>
+        </Flex>
+      )}
+    </GoalProgress>
+  );
+}
+
+function GoalInvitation({ profileId, year }: { profileId: string; year: number }) {
+  const [open, setOpen] = useState(false);
+  const { data, loading } = useQuery<LastYearGoalData>(LAST_YEAR_GOAL, {
+    variables: { id: profileId, year: year - 1 },
+    fetchPolicy: 'network-only',
+  });
+
+  if (loading) return null;
+  // A failed request leaves no data, and the invitation then says nothing about last year.
+  const lastYear = data?.profile?.goal;
+  return (
+    <Card size="3">
+      <Flex direction="column" gap="2" align="start">
+        {lastYear && <Text>{lastYearSummary(lastYear)}</Text>}
+        <Text size="4" weight="bold">
+          How many books would you like to read in {year}?
+        </Text>
+        {open ? (
+          <GoalForm profileId={profileId} year={year} onClose={() => setOpen(false)} />
+        ) : (
+          <Button type="button" onClick={() => setOpen(true)}>
+            Set a goal
+          </Button>
+        )}
+      </Flex>
+    </Card>
+  );
+}
+
+export default function ReaderGoal({ profileId, goal, today }: {
+  profileId: string;
+  goal: GoalSummary | null;
+  today: string;
+}) {
+  if (goal) return <CurrentGoal profileId={profileId} goal={goal} />;
+  const [year, month] = today.split('-').map(Number) as [number, number];
+  if (month === 12) return null;
+  return <GoalInvitation profileId={profileId} year={year} />;
+}

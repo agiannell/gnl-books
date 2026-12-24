@@ -2,13 +2,14 @@ import { type CompiledQuery, DummyDriver, Kysely, PostgresAdapter, PostgresIntro
 import { describe, expect, it } from 'vitest';
 import type { Db } from '../src/db';
 import { DEFAULT_TIMEZONE, InvalidTimezoneError, setFamilyTimezone, TIMEZONES } from '../src/families';
+import { getFamilyToday } from '../src/shelf';
 
 // The name is checked before the database is asked, so these need no database: a Db that fails
 // the test if it is touched.
 const untouched = new Proxy({}, { get: () => () => { throw new Error('the database was asked'); } }) as unknown as Db;
 
-/** A database that records every query and fails any whose text matches `failOn` with the given error. */
-function fakeDb(failOn?: { match: RegExp; error: Error }) {
+/** A database that records every query, answers each with `rows`, and fails any matching `failOn`. */
+function fakeDb(failOn?: { match: RegExp; error: Error }, rows: (query: CompiledQuery) => object[] = () => []) {
   const queries: CompiledQuery[] = [];
   class Driver extends DummyDriver {
     override async acquireConnection() {
@@ -16,7 +17,7 @@ function fakeDb(failOn?: { match: RegExp; error: Error }) {
         executeQuery: async (query: CompiledQuery) => {
           queries.push(query);
           if (failOn?.match.test(query.sql)) throw failOn.error;
-          return { rows: [] };
+          return { rows: rows(query) as never[] };
         },
         streamQuery: async function* () {},
       };
@@ -54,6 +55,25 @@ describe('the zones a family can choose', () => {
       await expect(setFamilyTimezone(untouched, 'f-1', zone)).rejects.toBeInstanceOf(InvalidTimezoneError);
     },
   );
+});
+
+describe('getFamilyToday', () => {
+  const answering = (timezone: string | null) =>
+    fakeDb(undefined, (query) => (/from "families"/.test(query.sql) ? [{ timezone }] : [{ today: '2027-01-01' }]));
+
+  it('asks the database for the date in the family’s zone', async () => {
+    const { db, queries } = answering('Pacific/Auckland');
+    expect(await getFamilyToday(db, 'f-1')).toBe('2027-01-01');
+    expect(queries[0]!.parameters).toEqual(['f-1']);
+    expect(queries[1]!.sql).toMatch(/now\(\) at time zone/);
+    expect(queries[1]!.parameters).toEqual(['Pacific/Auckland']);
+  });
+
+  it('uses the default zone for a family that has not chosen one', async () => {
+    const { db, queries } = answering(null);
+    await getFamilyToday(db, 'f-1');
+    expect(queries[1]!.parameters).toEqual([DEFAULT_TIMEZONE]);
+  });
 });
 
 describe('setFamilyTimezone', () => {

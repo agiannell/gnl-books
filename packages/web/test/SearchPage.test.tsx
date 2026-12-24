@@ -356,9 +356,15 @@ describe('SearchPage', () => {
   });
 
   it('shows the new book on the shelves when the reader goes back', async () => {
-    const emptyProfile = { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf: [] } } };
+    const emptyProfile = {
+      data: {
+        family: { __typename: 'Family', id: 'f-1', today: '2026-12-15' },
+        profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf: [] },
+      },
+    };
     const withBook = {
       data: {
+        ...emptyProfile.data,
         profile: {
           ...emptyProfile.data.profile,
           shelf: [

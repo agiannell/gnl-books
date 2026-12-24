@@ -28,6 +28,10 @@ export const FAMILY = gql`
 
 export const PROFILE = gql`
   query ProfilePage($id: ID!) {
+    family {
+      id
+      today
+    }
     profile(id: $id) {
       id
       name
@@ -53,6 +57,19 @@ export const PROFILE = gql`
           seriesName
           seriesPosition
         }
+      }
+    }
+  }
+`;
+
+export const LAST_YEAR_GOAL = gql`
+  query LastYearGoal($id: ID!, $year: Int!) {
+    profile(id: $id) {
+      id
+      goal(year: $year) {
+        year
+        target
+        booksRead
       }
     }
   }
@@ -143,9 +160,10 @@ export const SETTINGS_PROFILES = gql`
 `;
 
 export const SETTINGS_GOALS = gql`
-  query SettingsGoals($year: Int!) {
+  query SettingsGoals($year: Int) {
     family {
       id
+      today
       profiles {
         id
         name
@@ -377,7 +395,11 @@ export interface SettingsProfilesData {
 }
 
 export interface SettingsGoalsData {
-  family: { profiles: { id: string; name: string; goal: GoalSummary | null }[] };
+  family: { today: string; profiles: { id: string; name: string; goal: GoalSummary | null }[] };
+}
+
+export interface LastYearGoalData {
+  profile: { id: string; goal: GoalSummary | null } | null;
 }
 
 export interface SettingsTimezoneData {
@@ -468,6 +490,7 @@ export interface GoalSummary {
 }
 
 export interface ProfileData {
+  family: { id: string; today: string };
   /** Null for an id that is not one of this family's profiles. */
   profile: (ProfileSummary & { goal: GoalSummary | null; shelf: ShelfItem[] }) | null;
 }

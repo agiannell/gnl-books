@@ -64,6 +64,7 @@ export {
   EVENT_DELETE_BATCH,
   finishEntry,
   getBook,
+  getFamilyToday,
   listShelf,
   localToday,
   logProgress,

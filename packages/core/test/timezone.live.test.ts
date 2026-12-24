@@ -9,6 +9,7 @@ import {
   setFamilyTimezone,
   TIMEZONES,
 } from '../src/families';
+import { getFamilyToday } from '../src/shelf';
 
 // Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. See CLAUDE.md for the
 // command. Each run makes its own family and removes it.
@@ -80,6 +81,16 @@ describe.skipIf(!endpoint)('family time zone (live)', () => {
     }
     expect(failures).toEqual([]);
   }, 120_000);
+
+  it('gives today as a plain date in the chosen zone', async () => {
+    const id = await newFamily();
+    await setFamilyTimezone(db, id, 'Pacific/Kiritimati');
+    const east = await getFamilyToday(db, id);
+    await setFamilyTimezone(db, id, 'Pacific/Pago_Pago');
+    const west = await getFamilyToday(db, id);
+    expect(east).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(east > west).toBe(true);
+  });
 
   it('stamps dates in the chosen zone', async () => {
     const id = await newFamily();

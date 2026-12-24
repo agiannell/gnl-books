@@ -64,7 +64,10 @@ const entry = (id = 'e-1', over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const profile = (shelf: unknown[]) => ({
-  data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf } },
+  data: {
+    family: { __typename: 'Family', id: 'f-1', today: '2026-12-15' },
+    profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf },
+  },
 });
 const removed = { data: { removeFromShelf: true } };
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });

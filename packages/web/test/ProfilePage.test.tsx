@@ -1,5 +1,6 @@
 import { ApolloProvider } from '@apollo/client/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
@@ -43,8 +44,11 @@ const entry = (id: string, shelf: string, over: Record<string, unknown> = {}) =>
   ...over,
 });
 
-const profile = (over: Record<string, unknown> = {}) => ({
+const family = (today: string) => ({ __typename: 'Family', id: 'f-1', today });
+
+const profile = (over: Record<string, unknown> = {}, today = '2026-12-15') => ({
   data: {
+    family: family(today),
     profile: {
       __typename: 'Profile',
       id: 'p-2',
@@ -137,7 +141,7 @@ describe('ProfilePage', () => {
   });
 
   it('says the page is not found for a profile the family does not have', async () => {
-    renderAt('/p/someone-elses', { ProfilePage: { data: { profile: null } } });
+    renderAt('/p/someone-elses', { ProfilePage: { data: { family: family('2027-01-01'), profile: null } } });
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to who’s reading' }).getAttribute('href')).toBe('/');
   });
@@ -145,5 +149,159 @@ describe('ProfilePage', () => {
   it('shows an error when the API refuses', async () => {
     renderAt('/p/p-2', { ProfilePage: { errors: [{ message: 'Not authorized', extensions: { code: 'FORBIDDEN' } }] } });
     expect((await screen.findByRole('alert')).textContent).toContain('Not authorized');
+  });
+});
+
+const goal = (year: number, target: number, booksRead = 0) => ({ __typename: 'ReadingGoal', year, target, booksRead });
+const lastYear = (found: ReturnType<typeof goal> | null) => ({
+  data: { profile: { __typename: 'Profile', id: 'p-2', goal: found } },
+});
+const refusal = (message: string) => ({ errors: [{ message, extensions: { code: 'BAD_USER_INPUT' } }] });
+const newYear = (over: Record<string, unknown> = {}) => profile(over, '2027-01-01');
+const QUESTION = 'How many books would you like to read in 2027?';
+
+const operations = (api: ReturnType<typeof fakeApi>) => api.calls.map((c) => c.operationName);
+const variablesOf = (api: ReturnType<typeof fakeApi>, name: string) => api.variables[operations(api).indexOf(name)];
+const box = () => screen.getByLabelText('Books to read in 2027') as HTMLInputElement;
+
+describe('the invitation to set a goal', () => {
+  it.each([
+    ['reached', goal(2026, 12, 14), 'You read 14 books in 2026 and reached your goal of 12. Well done!'],
+    ['exactly reached', goal(2026, 1, 1), 'You read 1 book in 2026 and reached your goal of 1. Well done!'],
+    ['partly read', goal(2026, 12, 7), 'You read 7 books toward your goal of 12 in 2026. Every book counts!'],
+    ['one read', goal(2026, 12, 1), 'You read 1 book toward your goal of 12 in 2026. Every book counts!'],
+    ['none read', goal(2026, 12, 0), 'You set a goal of 12 books in 2026. This year is a fresh start!'],
+    ['none read of one', goal(2026, 1, 0), 'You set a goal of 1 book in 2026. This year is a fresh start!'],
+  ])('says how last year went when the goal was %s', async (_name, found, words) => {
+    const api = renderAt('/p/p-2', { ProfilePage: newYear(), LastYearGoal: lastYear(found) });
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(screen.getByText(QUESTION)).toBeTruthy();
+    expect(variablesOf(api, 'LastYearGoal')).toEqual({ id: 'p-2', year: 2026 });
+  });
+
+  it('does not mention last year to a reader who had no goal', async () => {
+    renderAt('/p/p-2', { ProfilePage: newYear(), LastYearGoal: lastYear(null) });
+    expect(await screen.findByText(QUESTION)).toBeTruthy();
+    expect(screen.queryByText(/2026/)).toBeNull();
+  });
+
+  it('still invites, without a word about last year, when last year cannot be loaded', async () => {
+    renderAt('/p/p-2', { ProfilePage: newYear(), LastYearGoal: refusal('Something broke') });
+    expect(await screen.findByRole('button', { name: 'Set a goal' })).toBeTruthy();
+    expect(screen.queryByText(/2026/)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the shelves while last year is still loading, and no invitation yet', async () => {
+    renderAt('/p/p-2', { ProfilePage: newYear(), LastYearGoal: () => new Promise(() => {}) });
+    expect(await screen.findByText('Want to read (0)')).toBeTruthy();
+    expect(screen.queryByText(QUESTION)).toBeNull();
+  });
+
+  it('is not shown in December', async () => {
+    const api = renderAt('/p/p-2', { ProfilePage: profile({}, '2026-12-31') });
+    await screen.findByText('Want to read (0)');
+    expect(screen.queryByRole('button', { name: 'Set a goal' })).toBeNull();
+    expect(operations(api)).toEqual(['ProfilePage']);
+  });
+
+  it('is shown in November', async () => {
+    renderAt('/p/p-2', { ProfilePage: profile({}, '2026-11-30'), LastYearGoal: lastYear(null) });
+    expect(await screen.findByText('How many books would you like to read in 2026?')).toBeTruthy();
+  });
+
+  it('is not shown to a reader who has a goal', async () => {
+    const api = renderAt('/p/p-2', { ProfilePage: newYear({ goal: goal(2027, 12) }) });
+    await screen.findByText('2027 goal: 0 of 12 books');
+    expect(screen.queryByRole('button', { name: 'Set a goal' })).toBeNull();
+    expect(operations(api)).toEqual(['ProfilePage']);
+  });
+});
+
+describe('setting and changing a goal on the reader’s page', () => {
+  const openInvitation = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+    const api = renderAt('/p/p-2', { ProfilePage: newYear(), LastYearGoal: lastYear(null), ...handlers });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Set a goal' }));
+    return { api, user };
+  };
+
+  it('sets this year’s goal without asking for a PIN, and shows it at once', async () => {
+    const { api, user } = await openInvitation({ SetGoal: { data: { setGoal: goal(2027, 24, 2) } } });
+    await user.type(box(), ' 24 ');
+    await user.click(screen.getByRole('button', { name: 'Save goal' }));
+    expect(await screen.findByText('2027 goal: 2 of 24 books')).toBeTruthy();
+    expect(variablesOf(api, 'SetGoal')).toEqual({ profileId: 'p-2', year: 2027, target: 24 });
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    expect(screen.queryByLabelText('Books to read in 2027')).toBeNull();
+    expect(operations(api)).toEqual(['ProfilePage', 'LastYearGoal', 'SetGoal']);
+  });
+
+  it('keeps the shelves on the page during and after a save', async () => {
+    let release: (reply: unknown) => void = () => {};
+    const held = new Promise((resolve) => (release = resolve));
+    const { user } = await openInvitation({ SetGoal: () => held });
+    await user.type(box(), '5');
+    await user.click(screen.getByRole('button', { name: 'Save goal' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Save goal' }) as HTMLButtonElement).disabled).toBe(true));
+    const shelves = screen.getByText('Want to read (0)');
+    release({ data: { setGoal: goal(2027, 5) } });
+    await screen.findByText('2027 goal: 0 of 5 books');
+    expect(screen.getByText('Want to read (0)')).toBe(shelves);
+  });
+
+  it.each(['', 'abc', '0', '1001', '1.5'])('does not send %j as a goal', async (text) => {
+    const { api, user } = await openInvitation();
+    if (text) await user.type(box(), text);
+    await user.click(screen.getByRole('button', { name: 'Save goal' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The goal must be a whole number from 1 to 1000');
+    expect(operations(api)).not.toContain('SetGoal');
+  });
+
+  it('shows the API’s reason for a refused save and keeps what was typed', async () => {
+    const { user } = await openInvitation({ SetGoal: refusal('Profile not found') });
+    await user.type(box(), '12');
+    await user.click(screen.getByRole('button', { name: 'Save goal' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Profile not found');
+    expect(box().value).toBe('12');
+  });
+
+  it('backs out of the invitation’s form on Cancel without saving', async () => {
+    const { api, user } = await openInvitation();
+    await user.type(box(), '12');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByLabelText('Books to read in 2027')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Set a goal' })).toBeTruthy();
+    expect(operations(api)).not.toContain('SetGoal');
+  });
+
+  it('changes a goal from the goal bar, starting from the current target, even in December', async () => {
+    const api = renderAt('/p/p-2', {
+      ProfilePage: profile({ goal: goal(2026, 12, 3) }),
+      SetGoal: { data: { setGoal: goal(2026, 20, 3) } },
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Change goal' }));
+    const input = screen.getByLabelText('Books to read in 2026') as HTMLInputElement;
+    expect(input.value).toBe('12');
+    await user.clear(input);
+    await user.type(input, '20');
+    await user.click(screen.getByRole('button', { name: 'Save goal' }));
+    expect(await screen.findByText('2026 goal: 3 of 20 books')).toBeTruthy();
+    expect(variablesOf(api, 'SetGoal')).toEqual({ profileId: 'p-2', year: 2026, target: 20 });
+    expect(await screen.findByRole('button', { name: 'Change goal' })).toBeTruthy();
+    expect(screen.queryByLabelText('Books to read in 2026')).toBeNull();
+  });
+
+  it('leaves the goal alone when a change is cancelled', async () => {
+    const api = renderAt('/p/p-2', { ProfilePage: newYear({ goal: goal(2027, 12) }) });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Change goal' }));
+    await user.type(box(), '0');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('2027 goal: 0 of 12 books')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Change goal' }));
+    expect(box().value).toBe('12');
+    expect(operations(api)).toEqual(['ProfilePage']);
   });
 });

@@ -3,9 +3,9 @@ import { MagnifyingGlassIcon, PersonIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Heading } from '@radix-ui/themes';
 import type { CSSProperties } from 'react';
 import { Link, useParams } from 'react-router';
-import GoalProgress from './GoalProgress.tsx';
 import NotFound from './NotFound.tsx';
 import { PROFILE, type ProfileData } from './queries.ts';
+import ReaderGoal from './ReaderGoal.tsx';
 import Shelves from './Shelves.tsx';
 import { ErrorAlert, Loading } from './ui.tsx';
 
@@ -47,7 +47,7 @@ export default function ProfilePage() {
           </Link>
         </Button>
       </Flex>
-      {goal && <GoalProgress goal={goal} />}
+      <ReaderGoal profileId={profileId} goal={goal} today={data.family.today} />
       <Shelves items={shelf} profileId={profileId} />
       <Flex>
         <Button asChild variant="ghost" color="gray">
