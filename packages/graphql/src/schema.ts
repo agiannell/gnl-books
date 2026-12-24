@@ -34,17 +34,20 @@ import {
   MAX_PAGE,
   MIN_GOAL_YEAR,
   MAX_GOAL_YEAR,
+  NotOnReadShelfError,
   ProgressRejectedError,
   rateEntry,
   exportGoodreadsCsv,
   removeEntry,
   reviewEntry,
+  setDateRead,
   setGoal,
   PIN_PATTERN,
   TooManyProfilesError,
   type BookSearchResult,
   type BookSourceErrorCode,
   type Family,
+  type Finish,
   type Profile,
   type ProgressSource,
   type ReadingGoal,
@@ -380,6 +383,19 @@ function isCalendarDate(value: string): boolean {
   return year >= 1000 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+function requireCalendarDate(value: string): void {
+  if (!isCalendarDate(value)) throw badInput('Date must look like 2026-11-08');
+}
+
+function requestedFinish(shelf: Shelf, dateRead: string | undefined, dateUnknown: boolean): Finish {
+  if (dateRead === undefined && !dateUnknown) return 'today';
+  if (shelf !== 'read') throw badInput('Only a book going to the Read shelf has a finish date');
+  if (dateRead === undefined) return 'unknown';
+  if (dateUnknown) throw badInput('Give either a finish date or say it is unknown, not both');
+  requireCalendarDate(dateRead);
+  return { dateRead };
+}
+
 function foundEntry(entry: ShelfEntry | undefined): ShelfEntry {
   if (!entry) throw new GraphQLError('Shelf entry not found', { extensions: { code: 'NOT_FOUND' } });
   return entry;
@@ -534,15 +550,45 @@ builder.mutationType({
     addToShelf: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
-      args: { profileId: t.arg.id(), bookId: t.arg.id(), shelf: t.arg({ type: ShelfEnum }) },
+      args: {
+        profileId: t.arg.id(),
+        bookId: t.arg.id(),
+        shelf: t.arg({ type: ShelfEnum }),
+        dateRead: t.arg.string({ required: false }),
+        dateUnknown: t.arg.boolean({ required: false }),
+      },
       resolve: async (_root, args, ctx) => {
-        const entry = await addToShelf(ctx.db, ctx.familyId!, String(args.profileId), String(args.bookId), args.shelf);
-        if (!entry) throw new GraphQLError('Profile or book not found', { extensions: { code: 'NOT_FOUND' } });
-        return entry;
+        const finish = requestedFinish(args.shelf, args.dateRead?.trim() || undefined, args.dateUnknown ?? false);
+        const profileId = String(args.profileId);
+        const bookId = String(args.bookId);
+        try {
+          const entry = await addToShelf(ctx.db, ctx.familyId!, profileId, bookId, args.shelf, finish);
+          if (!entry) throw new GraphQLError('Profile or book not found', { extensions: { code: 'NOT_FOUND' } });
+          return entry;
+        } catch (error) {
+          if (error instanceof DateInFutureError) throw badInput(error.message);
+          throw error;
+        }
       },
     }),
 
-    // The three edits below act on an entry id from the client, which the data
+    setDateRead: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: { shelfEntryId: t.arg.id(), dateRead: t.arg.string({ required: false }) },
+      resolve: async (_root, args, ctx) => {
+        const dateRead = args.dateRead?.trim() || null;
+        if (dateRead !== null) requireCalendarDate(dateRead);
+        try {
+          return foundEntry(await setDateRead(ctx.db, ctx.familyId!, String(args.shelfEntryId), dateRead));
+        } catch (error) {
+          if (error instanceof DateInFutureError || error instanceof NotOnReadShelfError) throw badInput(error.message);
+          throw error;
+        }
+      },
+    }),
+
+    // The edits below act on an entry id from the client, which the data
     // layer checks belongs to the caller's family (another family's is NOT_FOUND).
 
     // A rating of 1 to 5, or null to clear it.
@@ -635,7 +681,7 @@ builder.mutationType({
       },
       resolve: async (_root, args, ctx) => {
         const dateRead = args.dateRead?.trim() || undefined;
-        if (dateRead !== undefined && !isCalendarDate(dateRead)) throw badInput('Date must look like 2026-11-08');
+        if (dateRead !== undefined) requireCalendarDate(dateRead);
         const rating = args.rating ?? undefined;
         if (rating !== undefined) requireRating(rating);
         try {

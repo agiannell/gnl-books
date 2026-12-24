@@ -162,6 +162,11 @@ describe('Shelves', () => {
     expect(screen.queryByText(/Finished/)).toBeNull();
   });
 
+  it('says just “Read” on a finished book with no known date', () => {
+    render(<Shelves items={[item({ shelf: 'READ', dateRead: null })]} />);
+    expect(screen.getByText('Read', { exact: true })).toBeTruthy();
+  });
+
   it('does not show a rating or finish date on a book that is not finished', () => {
     render(<Shelves items={[item({ shelf: 'TO_READ', rating: 5, dateRead: '2026-01-01' })]} />);
     expect(screen.queryByRole('img')).toBeNull();

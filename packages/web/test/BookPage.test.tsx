@@ -1,5 +1,6 @@
+import { gql } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -405,6 +406,193 @@ describe('BookPage', () => {
       await user.click(screen.getByRole('button', { name: 'Want to read' }));
       await waitFor(() => expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Want to read'));
     });
+  });
+
+  describe('moving a book to Read', () => {
+    const movedTo = (dateRead: string | null) => ({
+      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', dateRead, currentPage: null } },
+    });
+    const open = async (entry: Record<string, unknown> = {}) => {
+      const api = renderAt(PATH, { BookPage: bookPage(entry), AddToShelf: movedTo(null) });
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'Dog Man' });
+      const move = within(screen.getByRole('region', { name: 'Move to' }));
+      await user.click(move.getByRole('button', { name: 'Read' }));
+      return { api, user, move };
+    };
+
+    it('asks when it was finished, and shows Read with no date after “A while ago”', async () => {
+      const { api, user } = await open();
+      expect(names(api)).not.toContain('AddToShelf');
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
+      await waitFor(() => expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Read'));
+      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'READ', dateUnknown: true });
+      expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
+    });
+
+    describe('when the move is refused', () => {
+      const refuse = async (...laterReplies: unknown[]) => {
+        renderAt(PATH, { BookPage: bookPage(), AddToShelf: [failure('Not that day'), ...laterReplies] });
+        const user = userEvent.setup();
+        await screen.findByRole('heading', { name: 'Dog Man' });
+        const move = screen.getByRole('region', { name: 'Move to' });
+        await user.click(within(move).getByRole('button', { name: 'Read' }));
+        await user.click(screen.getByRole('button', { name: 'Just now' }));
+        await screen.findByRole('alert');
+        return { user, move };
+      };
+
+      it('says why inside the “Move to” panel, and nowhere else', async () => {
+        const { move } = await refuse();
+        expect(within(move).getByRole('alert').textContent).toContain('Not that day');
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+      });
+
+      it('keeps focus in the panel', async () => {
+        const { move } = await refuse();
+        expect(move.contains(document.activeElement)).toBe(true);
+      });
+
+      it('drops the message when the question is asked again', async () => {
+        const { user, move } = await refuse();
+        await user.click(within(move).getByRole('button', { name: 'Read' }));
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('drops the message when another move starts', async () => {
+        const { user, move } = await refuse(() => new Promise(() => {}));
+        await user.click(within(move).getByRole('button', { name: 'Reading now' }));
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+    });
+
+    it('changes nothing on cancel, with focus back on the button', async () => {
+      const { api, user, move } = await open();
+      await user.click(move.getByRole('button', { name: 'Cancel' }));
+      expect(move.queryByRole('group', { name: 'When did you finish it?' })).toBeNull();
+      expect(document.activeElement).toBe(move.getByRole('button', { name: 'Read' }));
+      expect(names(api)).not.toContain('AddToShelf');
+    });
+
+    it.each([
+      ['a book being read now', { shelf: 'CURRENTLY_READING' }],
+      ['a book that already has a finish date', { dateRead: '2004-06-01' }],
+    ])('does not ask for %s', async (_name, entry) => {
+      const { api } = await open(entry);
+      await waitFor(() => expect(names(api)).toContain('AddToShelf'));
+      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'READ' });
+    });
+  });
+
+  describe('the finish date of a read book', () => {
+    const open = async (dateRead: string | null, saved: unknown) => {
+      const api = renderAt(PATH, { BookPage: bookPage({ shelf: 'READ', dateRead }), SetDateRead: saved });
+      const user = userEvent.setup();
+      const input = (await screen.findByLabelText('Date finished')) as HTMLInputElement;
+      const save = screen.getByRole('button', { name: 'Save date' }) as HTMLButtonElement;
+      return { api, user, input, save };
+    };
+    const savedAs = (dateRead: string | null) => reply('setDateRead', { shelf: 'READ', dateRead });
+
+    it('can be added', async () => {
+      const { api, user, input, save } = await open(null, savedAs('2004-06-01'));
+      expect(screen.queryByRole('button', { name: 'I don’t remember' })).toBeNull();
+      await user.type(input, '2004-06-01');
+      await user.click(save);
+      expect(await screen.findByText(/Finished Jun 1, 2004/)).toBeTruthy();
+      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateRead: '2004-06-01' });
+      expect(screen.getByRole('status').textContent).toBe('Finish date saved');
+      expect(document.activeElement).toBe(input);
+    });
+
+    it('can be changed, and is offered for saving only once it differs', async () => {
+      const { user, input, save } = await open('2026-02-14', savedAs('2004-06-01'));
+      expect(input.value).toBe('2026-02-14');
+      expect(save.disabled).toBe(true);
+      await user.clear(input);
+      await user.type(input, '2004-06-01');
+      await user.click(save);
+      expect(await screen.findByText(/Finished Jun 1, 2004/)).toBeTruthy();
+    });
+
+    it('can be cleared', async () => {
+      const { api, user, input } = await open('2026-02-14', savedAs(null));
+      await user.click(screen.getByRole('button', { name: 'I don’t remember' }));
+      await waitFor(() => expect(screen.queryByText(/Finished Feb/)).toBeNull());
+      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateRead: null });
+      expect(input.value).toBe('');
+      expect(screen.getByRole('status').textContent).toBe('Finish date cleared');
+    });
+
+    const refusal = failure('A book cannot be finished on a day that has not happened yet');
+    const refuseFutureDate = async (saved: unknown = refusal) => {
+      const page = await open(null, saved);
+      await page.user.type(page.input, '2999-01-01');
+      await page.user.click(page.save);
+      await screen.findByRole('alert');
+      return page;
+    };
+
+    it('keeps what was typed when the API refuses it', async () => {
+      const { input } = await refuseFutureDate();
+      expect(input.value).toBe('2999-01-01');
+    });
+
+    it('says why it was refused inside its own panel, and nowhere else', async () => {
+      await refuseFutureDate();
+      const panel = within(screen.getByRole('region', { name: 'Finish date' }));
+      expect(panel.getByRole('alert').textContent).toContain('has not happened yet');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+    });
+
+    it('returns focus to the date box when refused', async () => {
+      const { input } = await refuseFutureDate();
+      await waitFor(() => expect(document.activeElement).toBe(input));
+    });
+
+    it('drops the refusal on the next try', async () => {
+      const { user, input, save } = await refuseFutureDate([refusal, savedAs('2004-06-01')]);
+      await user.clear(input);
+      await user.type(input, '2004-06-01');
+      await user.click(save);
+      await screen.findByText(/Finished Jun 1, 2004/);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  it('drops the reader’s cached goals when a finish date changes', async () => {
+    const api = fakeApi({
+      BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14' }),
+      SetDateRead: reply('setDateRead', { shelf: 'READ', dateRead: null }),
+    });
+    const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
+    const goal = gql`
+      query CachedGoal($id: ID!, $year: Int) {
+        profile(id: $id) {
+          id
+          goal(year: $year) {
+            booksRead
+          }
+        }
+      }
+    `;
+    for (const year of [undefined, 2025]) {
+      const profile = { __typename: 'Profile', id: 'p-2', goal: { __typename: 'ReadingGoal', booksRead: 1 } };
+      client.writeQuery({ query: goal, variables: { id: 'p-2', year }, data: { profile } });
+    }
+    const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [PATH] });
+    render(
+      <ApolloProvider client={client}>
+        <ParentSessionProvider session={createParentSession()}>
+          <RouterProvider router={router} />
+        </ParentSessionProvider>
+      </ApolloProvider>,
+    );
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'I don’t remember' }));
+    await screen.findByText('Finish date cleared');
+    const cachedProfile = client.cache.extract() as Record<string, Record<string, unknown>>;
+    expect(Object.keys(cachedProfile['Profile:p-2']!).filter((field) => field.startsWith('goal'))).toEqual([]);
   });
 
   it('goes from the shelves to the book and back with the change showing', async () => {

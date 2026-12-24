@@ -11,7 +11,7 @@ import {
 } from 'kysely';
 import { describe, expect, it } from 'vitest';
 import type { Db } from '../src/db';
-import { addToShelf, type Shelf } from '../src/shelf';
+import { addToShelf, DateInFutureError, NotOnReadShelfError, setDateRead, type Finish, type Shelf } from '../src/shelf';
 
 const familyId = randomUUID();
 const profileId = randomUUID();
@@ -24,6 +24,7 @@ const dbError = (code: string) => Object.assign(new Error(`database error ${code
 interface Attempt {
   /** The shelf the book is already on, if it has an entry. */
   existing?: Shelf;
+  dateIsLater?: boolean;
   insertError?: Error;
   updateError?: Error;
   commitError?: Error;
@@ -35,6 +36,7 @@ interface Attempt {
 function fakeDb(...script: Attempt[]) {
   const log: string[] = [];
   const updates: CompiledQuery[] = [];
+  const inserts: CompiledQuery[] = [];
   let current: Attempt = {};
   let began = 0;
   const connection: DatabaseConnection = {
@@ -43,6 +45,7 @@ function fakeDb(...script: Attempt[]) {
       const rows = (...r: object[]) => ({ rows: r as R[] });
       if (sql.startsWith('insert into "shelf_entries"')) {
         log.push('INSERT');
+        inserts.push(query);
         if (current.insertError) throw current.insertError;
         return rows();
       }
@@ -54,7 +57,10 @@ function fakeDb(...script: Attempt[]) {
       }
       if (sql.includes('from "profiles"')) return rows({ id: profileId, timezone: null });
       if (sql.includes('from "books"')) return rows({ id: bookId });
-      if (sql.includes('from "shelf_entries" as "e"')) return rows({ id: entryId, series_position: null });
+      if (sql.includes(' as later')) return rows({ later: current.dateIsLater ?? false });
+      if (sql.includes('from "shelf_entries" as "e"')) {
+        return rows({ id: entryId, shelf: current.existing, series_position: null });
+      }
       if (sql.includes('from "shelf_entries"')) {
         return current.existing ? rows({ id: entryId, shelf: current.existing }) : rows();
       }
@@ -91,10 +97,84 @@ function fakeDb(...script: Attempt[]) {
       createQueryCompiler: () => new PostgresQueryCompiler(),
     },
   }) as unknown as Db;
-  return { db, log, updates };
+  return { db, log, updates, inserts };
 }
 
 const add = (db: Db, shelf: Shelf = 'to-read') => addToShelf(db, familyId, profileId, bookId, shelf);
+
+// "today" is a SQL expression, so it has no parameter of its own to read.
+function insertedValue({ sql, parameters }: CompiledQuery, column: string): unknown {
+  const [, columnList, valueList] = /\((.*?)\) values \((.*)\)$/.exec(sql)!;
+  const value = valueList!.split(', ')[columnList!.split(', ').indexOf(`"${column}"`)]!;
+  if (value.includes('at time zone')) return 'today';
+  return parameters[Number(/\$(\d+)/.exec(value)![1]) - 1];
+}
+
+describe('the finish date addToShelf records', () => {
+  const addRead = (db: Db, finish?: Finish) => addToShelf(db, familyId, profileId, bookId, 'read', finish);
+
+  it.each([
+    ['today when nothing is said', undefined, 'today'],
+    ['the date given', { dateRead: '2004-06-01' }, '2004-06-01'],
+    ['no date when it is unknown', 'unknown' as const, null],
+  ])('on a new entry is %s', async (_name, finish, expected) => {
+    const { db, inserts } = fakeDb();
+    await addRead(db, finish);
+    expect(insertedValue(inserts[0]!, 'date_read')).toBe(expected);
+  });
+
+  it('on a moved entry keeps a saved date over today', async () => {
+    const { db, updates } = fakeDb({ existing: 'to-read' });
+    await addRead(db);
+    expect(updates[0]!.sql).toContain('coalesce(date_read,');
+  });
+
+  it('on a moved entry is replaced by a given date', async () => {
+    const { db, updates } = fakeDb({ existing: 'to-read' });
+    await addRead(db, { dateRead: '2004-06-01' });
+    expect(updates[0]!.sql).not.toContain('coalesce');
+    expect(updates[0]!.parameters).toContain('2004-06-01');
+  });
+
+  it('on a moved entry is left alone when it is unknown', async () => {
+    const { db, updates } = fakeDb({ existing: 'to-read' });
+    await addRead(db, 'unknown');
+    expect(updates[0]!.sql).not.toContain('date_read');
+  });
+
+  it('on an entry already read does not change', async () => {
+    const { db, log } = fakeDb({ existing: 'read' });
+    await addRead(db, { dateRead: '2004-06-01' });
+    expect(log).toEqual(['BEGIN', 'COMMIT']);
+  });
+
+  it('is refused when it is in the future, writing nothing', async () => {
+    const { db, log } = fakeDb({ dateIsLater: true });
+    await expect(addRead(db, { dateRead: '2999-01-01' })).rejects.toThrow(DateInFutureError);
+    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+  });
+});
+
+describe('setDateRead', () => {
+  it.each(['2004-06-01', null])('saves %j on a read book', async (date) => {
+    const { db, updates } = fakeDb({ existing: 'read' });
+    await setDateRead(db, familyId, entryId, date);
+    expect(updates[0]!.sql).toContain('"date_read" = $1');
+    expect(updates[0]!.parameters[0]).toBe(date);
+  });
+
+  it('refuses a book that is not on Read, writing nothing', async () => {
+    const { db, log } = fakeDb({ existing: 'currently-reading' });
+    await expect(setDateRead(db, familyId, entryId, null)).rejects.toThrow(NotOnReadShelfError);
+    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+  });
+
+  it('refuses a future date, writing nothing', async () => {
+    const { db, log } = fakeDb({ existing: 'read', dateIsLater: true });
+    await expect(setDateRead(db, familyId, entryId, '2999-01-01')).rejects.toThrow(DateInFutureError);
+    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+  });
+});
 
 describe('addToShelf when the same book is added twice at once', () => {
   it('runs again in a new transaction and returns the entry the other add made', async () => {

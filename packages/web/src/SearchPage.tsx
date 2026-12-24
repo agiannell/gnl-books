@@ -4,6 +4,8 @@ import { Button, Card, Flex, Heading, Strong, Text, TextField } from '@radix-ui/
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import Cover from './Cover.tsx';
+import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
+import FinishQuestion from './FinishQuestion.tsx';
 import { seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
 import {
@@ -31,50 +33,66 @@ const SHELF_BUTTONS: { shelf: ShelfName; label: string }[] = [
 /** What happened the last time a button on this hit was pressed. */
 type Outcome = { kind: 'adding' } | { kind: 'added'; text: string } | { kind: 'failed'; message: string };
 
+type Shelved = { shelf: ShelfName; dateRead: string | null };
+
+type Pending = { kind: 'move'; shelf: ShelfName; question: string } | { kind: 'finish' };
+
 interface HitProps {
   hit: SearchHit;
   profileId: string;
   readerName: string;
-  shelvedOn: ShelfName | undefined;
+  shelved: Shelved | undefined;
+  firstChoice: FinishChoice;
+  onChoice: (choice: FinishChoice) => void;
   // Until the server has answered, "not on the shelf" cannot be told apart from "not checked yet",
   // and adding a book that is already shelved would move it without asking.
   shelfLoaded: boolean;
   reloadShelf: () => void;
 }
 
-function Hit({ hit, profileId, readerName, shelvedOn, shelfLoaded, reloadShelf }: HitProps) {
+function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelfLoaded, reloadShelf }: HitProps) {
   const client = useApolloClient();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // Set once this page shelves the book: the shelf query is not refetched, so it misses new entries.
-  const [addedTo, setAddedTo] = useState<ShelfName | null>(null);
-  const [confirming, setConfirming] = useState<{ shelf: ShelfName; question: string } | null>(null);
+  const [added, setAdded] = useState<Shelved | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
   const shelfButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
-  const currentShelf = addedTo ?? shelvedOn;
+  const current = added ?? shelved;
+  const currentShelf = current?.shelf;
   const seriesText = seriesLabel(hit);
 
   useEffect(() => {
-    if (confirming) moveButton.current?.focus();
-  }, [confirming]);
+    if (pending?.kind === 'move') moveButton.current?.focus();
+  }, [pending]);
 
   function choose(shelf: ShelfName) {
+    if (shelf === 'READ' && currentShelf !== 'CURRENTLY_READING' && !current?.dateRead) {
+      setOutcome(null);
+      return setPending({ kind: 'finish' });
+    }
     const question = currentShelf ? moveQuestion(currentShelf, shelf) : null;
-    if (question) setConfirming({ shelf, question });
+    if (question) setPending({ kind: 'move', shelf, question });
     else void add(shelf);
   }
 
   function cancel() {
-    if (confirming) shelfButtons.current[confirming.shelf]?.focus();
-    setConfirming(null);
+    if (pending) shelfButtons.current[pending.kind === 'move' ? pending.shelf : 'READ']?.focus();
+    setPending(null);
   }
 
-  async function add(shelf: ShelfName) {
+  function finish(answer: FinishAnswer) {
+    onChoice(answer.choice);
+    void add('READ', finishVariables(answer));
+  }
+
+  async function add(shelf: ShelfName, finishedOn: ReturnType<typeof finishVariables> = {}) {
     if (!hit.sourceId) return;
     const done = `${currentShelf ? 'Moved' : 'Added'} to ${SHELF_NAMES[shelf]}`;
     // The button that was pressed is about to be disabled or removed; keep focus on this book.
     card.current?.focus();
-    setConfirming(null);
+    setPending(null);
     setOutcome({ kind: 'adding' });
     try {
       // Importing the same book twice returns the same id, so retrying is safe.
@@ -84,11 +102,11 @@ function Hit({ hit, profileId, readerName, shelvedOn, shelfLoaded, reloadShelf }
       });
       const bookId = imported.data?.importBook.id;
       if (!bookId) throw new Error('The book could not be saved');
-      await client.mutate({
+      const saved = await client.mutate<{ addToShelf: Shelved }>({
         mutation: ADD_TO_SHELF,
-        variables: { profileId, bookId, shelf },
+        variables: { profileId, bookId, shelf, ...finishedOn },
       });
-      setAddedTo(shelf);
+      setAdded({ shelf, dateRead: saved.data?.addToShelf.dateRead ?? null });
       setOutcome({ kind: 'added', text: done });
     } catch (error) {
       setOutcome({ kind: 'failed', message: describeError(error) });
@@ -142,10 +160,10 @@ function Hit({ hit, profileId, readerName, shelvedOn, shelfLoaded, reloadShelf }
                   </Button>
                 ))}
               </Flex>
-              {confirming && (
+              {pending?.kind === 'move' && (
                 <Flex direction="column" gap="2" mt="2">
                   <Text size="2" role="status">
-                    {confirming.question}
+                    {pending.question}
                   </Text>
                   <Flex gap="2">
                     <Button
@@ -153,7 +171,7 @@ function Hit({ hit, profileId, readerName, shelvedOn, shelfLoaded, reloadShelf }
                       type="button"
                       size="2"
                       disabled={outcome?.kind === 'adding'}
-                      onClick={() => void add(confirming.shelf)}
+                      onClick={() => void add(pending.shelf)}
                     >
                       Move it
                     </Button>
@@ -163,6 +181,7 @@ function Hit({ hit, profileId, readerName, shelvedOn, shelfLoaded, reloadShelf }
                   </Flex>
                 </Flex>
               )}
+              {pending?.kind === 'finish' && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
               {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
               {outcome?.kind === 'added' && <Status>{outcome.text}</Status>}
               {outcome?.kind === 'failed' && <Alert>{outcome.message}</Alert>}
@@ -181,6 +200,7 @@ export default function SearchPage() {
   const [text, setText] = useState('');
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
   // Null until a search has run, so "no results" is not shown before anyone has searched.
   const [hits, setHits] = useState<{ query: string; books: SearchHit[] } | null>(null);
   const shelfQuery = useQuery<SearchShelfData>(SEARCH_SHELF, {
@@ -191,9 +211,9 @@ export default function SearchPage() {
   // Not loaded while a cached copy is showing: it can miss books shelved since it was cached.
   const shelfLoaded = Boolean(reader) && !shelfQuery.loading && !shelfQuery.error;
   const shelfBySourceId = useMemo(() => {
-    const shelves = new Map<string, ShelfName>();
+    const shelves = new Map<string, Shelved>();
     for (const entry of reader?.shelf ?? []) {
-      if (entry.book.sourceId) shelves.set(entry.book.sourceId, entry.shelf);
+      if (entry.book.sourceId) shelves.set(entry.book.sourceId, entry);
     }
     return shelves;
   }, [reader]);
@@ -273,7 +293,9 @@ export default function SearchPage() {
                 hit={hit}
                 profileId={profileId}
                 readerName={reader?.name ?? 'this reader'}
-                shelvedOn={hit.sourceId ? shelfBySourceId.get(hit.sourceId) : undefined}
+                shelved={hit.sourceId ? shelfBySourceId.get(hit.sourceId) : undefined}
+                firstChoice={firstChoice}
+                onChoice={setFirstChoice}
                 shelfLoaded={shelfLoaded}
                 reloadShelf={reloadShelf}
               />

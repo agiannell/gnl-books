@@ -7,17 +7,18 @@ import { createApolloClient } from '../src/apollo.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 
-/** The reader's shelf as the search page asks for it: one [catalog id, shelf] pair per entry. */
-const shelfOf = (...entries: [string | null, string][]) => ({
+/** The reader's shelf as the search page asks for it: a catalog id, shelf and finish date per entry. */
+const shelfOf = (...entries: [string | null, string, string?][]) => ({
   data: {
     profile: {
       __typename: 'Profile',
       id: 'p-2',
       name: 'Sam',
-      shelf: entries.map(([sourceId, shelf], i) => ({
+      shelf: entries.map(([sourceId, shelf, dateRead], i) => ({
         __typename: 'ShelfEntry',
         id: `e-${i + 1}`,
         shelf,
+        dateRead: dateRead ?? null,
         book: { __typename: 'Book', id: `book-${i + 1}`, sourceId },
       })),
     },
@@ -53,7 +54,9 @@ const hit = (sourceId: string | null, over: Record<string, unknown> = {}) => ({
 const results = (...books: unknown[]) => ({ data: { searchBooks: books } });
 const imported = { data: { importBook: { __typename: 'Book', id: 'book-1' } } };
 /** The API's reply to AddToShelf: the entry, on the shelf it was asked to go to. */
-const addedAs = (shelf: string) => ({ data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf } } });
+const addedAs = (shelf: string, dateRead: string | null = null) => ({
+  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf, dateRead, currentPage: null } },
+});
 const added = addedAs('TO_READ');
 
 const variablesOf = (api: ReturnType<typeof fakeApi>, operationName: string) =>
@@ -172,6 +175,7 @@ describe('SearchPage', () => {
     expect(screen.getByRole('button', { name: 'Want to read' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reading now' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Already read' }));
+    await user.click(screen.getByRole('button', { name: 'Just now' }));
     expect((await screen.findByRole('status')).textContent).toBe('Added to Read');
   });
 
@@ -283,6 +287,7 @@ describe('SearchPage', () => {
     const user = await search('title');
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Already read' }));
+    await user.click(screen.getByRole('button', { name: 'Just now' }));
     await screen.findByText('Added to Read');
     const row = screen.getByText('Title s-1').closest('li')!;
     expect(row.textContent).toContain('On Sam’s shelf: Read');
@@ -290,6 +295,120 @@ describe('SearchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
     expect(screen.getByRole('button', { name: 'Move it' })).toBeTruthy();
     expect(variablesOf(api, 'AddToShelf')).toHaveLength(1);
+  });
+
+  describe('asking when a book was finished', () => {
+    const open = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const api = renderAt('/p/p-2/search', {
+        SearchBooks: results(hit('s-1'), hit('s-2')),
+        ImportBook: imported,
+        AddToShelf: addedAs('READ'),
+        ...handlers,
+      });
+      const user = await search('title');
+      const row = within((await screen.findByText('Title s-1')).closest('li')!);
+      await user.click(row.getByRole('button', { name: 'Already read' }));
+      return { api, user, row };
+    };
+    const sent = (api: ReturnType<typeof fakeApi>) => variablesOf(api, 'AddToShelf');
+    const added = { profileId: 'p-2', bookId: 'book-1', shelf: 'READ' };
+
+    it('adds nothing until answered, and focuses the first choice', async () => {
+      const { api, row } = await open();
+      expect(row.getByRole('group', { name: 'When did you finish it?' })).toBeTruthy();
+      expect(document.activeElement).toBe(row.getByRole('button', { name: 'Just now' }));
+      expect(sent(api)).toEqual([]);
+    });
+
+    it.each([
+      ['Just now', {}],
+      ['A while ago', { dateUnknown: true }],
+    ])('sends what “%s” means', async (choice, finish) => {
+      const { api, user } = await open();
+      await user.click(screen.getByRole('button', { name: choice }));
+      await screen.findByText('Added to Read');
+      expect(sent(api)).toEqual([{ ...added, ...finish }]);
+    });
+
+    it('sends a picked date', async () => {
+      const { api, user } = await open();
+      await user.click(screen.getByRole('button', { name: 'Pick a date' }));
+      await user.type(screen.getByLabelText('Date finished'), '2004-06-01');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByText('Added to Read');
+      expect(sent(api)).toEqual([{ ...added, dateRead: '2004-06-01' }]);
+    });
+
+    it('asks for the date when none was picked', async () => {
+      const { api, user } = await open();
+      await user.click(screen.getByRole('button', { name: 'Pick a date' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(screen.getByRole('alert').textContent).toBe('Pick the day you finished it');
+      expect(sent(api)).toEqual([]);
+    });
+
+    it('leaves the book alone on cancel, with focus back on the button', async () => {
+      const { api, user, row } = await open();
+      await user.click(row.getByRole('button', { name: 'Cancel' }));
+      expect(row.queryByRole('group', { name: 'When did you finish it?' })).toBeNull();
+      expect(document.activeElement).toBe(row.getByRole('button', { name: 'Already read' }));
+      expect(sent(api)).toEqual([]);
+    });
+
+    it('clears an earlier refusal when it asks again', async () => {
+      const refused = { errors: [{ message: 'Not that day', extensions: { code: 'BAD_USER_INPUT' } }] };
+      const { user, row } = await open({ AddToShelf: refused });
+      await user.click(row.getByRole('button', { name: 'Just now' }));
+      await row.findByRole('alert');
+      await user.click(row.getByRole('button', { name: 'Already read' }));
+      expect(row.queryByRole('alert')).toBeNull();
+    });
+
+    it('puts the last choice first for the next book, with focus on it', async () => {
+      const { user } = await open();
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
+      await screen.findByText('Added to Read');
+      const next = within(screen.getByText('Title s-2').closest('li')!);
+      await user.click(next.getByRole('button', { name: 'Already read' }));
+      const choices = within(next.getByRole('group')).getAllByRole('button').map((button) => button.textContent);
+      expect(choices).toEqual(['A while ago', 'Just now', 'Pick a date', 'Cancel']);
+      expect(document.activeElement).toBe(next.getByRole('button', { name: 'A while ago' }));
+    });
+
+    it('does not prefill a date picked for an earlier book', async () => {
+      const { user } = await open();
+      await user.click(screen.getByRole('button', { name: 'Pick a date' }));
+      await user.type(screen.getByLabelText('Date finished'), '2004-06-01');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await screen.findByText('Added to Read');
+      const next = within(screen.getByText('Title s-2').closest('li')!);
+      await user.click(next.getByRole('button', { name: 'Already read' }));
+      await user.click(next.getByRole('button', { name: 'Pick a date' }));
+      expect((next.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
+    });
+
+    it.each([
+      ['a book being read now', shelfOf(['s-1', 'CURRENTLY_READING'])],
+      ['a book that already has a finish date', shelfOf(['s-1', 'TO_READ', '2004-06-01'])],
+    ])('is skipped for %s', async (_name, shelf) => {
+      const { api } = await open({ SearchShelf: shelf });
+      await screen.findByText('Moved to Read');
+      expect(sent(api)).toEqual([added]);
+    });
+
+    it('is skipped once this page has given the book a finish date', async () => {
+      const { api, user, row } = await open({
+        AddToShelf: [addedAs('READ', '2026-11-10'), addedAs('TO_READ', '2026-11-10'), addedAs('READ', '2026-11-10')],
+      });
+      await user.click(row.getByRole('button', { name: 'Just now' }));
+      await row.findByText('Added to Read');
+      await user.click(row.getByRole('button', { name: 'Want to read' }));
+      await user.click(row.getByRole('button', { name: 'Move it' }));
+      await row.findByText('Moved to Want to read');
+      await user.click(row.getByRole('button', { name: 'Already read' }));
+      await row.findByText('Moved to Read');
+      expect(sent(api)).toHaveLength(3);
+    });
   });
 
   it('does not let a book be shelved before the reader’s shelf has been checked', async () => {

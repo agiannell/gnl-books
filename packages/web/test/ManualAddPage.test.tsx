@@ -130,6 +130,64 @@ describe('ManualAddPage', () => {
     expect(api.variables[3]).toEqual({ profileId: 'p-2', bookId: 'book-10', shelf: 'TO_READ' });
   });
 
+  describe('a book already read', () => {
+    const addRead = async () => {
+      const api = renderAt('/p/p-2/add', { AddManualBook: made, AddToShelf: shelved });
+      const user = userEvent.setup();
+      await fill(user, { title: 'Zine', authors: 'Cam' });
+      await user.selectOptions(screen.getByLabelText('Shelf'), 'Already read');
+      await submit(user);
+      return { api, user };
+    };
+    const names = (api: ReturnType<typeof fakeApi>) => api.calls.map((c) => c.operationName);
+
+    it('saves nothing until the reader says when', async () => {
+      const { api } = await addRead();
+      expect(screen.getByRole('group', { name: 'When did you finish it?' })).toBeTruthy();
+      expect(api.calls).toEqual([]);
+    });
+
+    it('saves and shelves it with the answer', async () => {
+      const { api, user } = await addRead();
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
+      expect((await screen.findByRole('status')).textContent).toBe('Added “Zine” to Already read');
+      expect(names(api)).toEqual(['AddManualBook', 'AddToShelf']);
+      expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'READ', dateUnknown: true });
+    });
+
+    it('takes a picked date', async () => {
+      const { api, user } = await addRead();
+      await user.click(screen.getByRole('button', { name: 'Pick a date' }));
+      await user.type(screen.getByLabelText('Date finished'), '2004-06-01{Enter}');
+      await screen.findByRole('status');
+      expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'READ', dateRead: '2004-06-01' });
+    });
+
+    it('keeps what was typed on cancel, with focus back on the button', async () => {
+      const { api, user } = await addRead();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('group')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add book' }));
+      expect(field(/^title/i).value).toBe('Zine');
+      expect(api.calls).toEqual([]);
+    });
+
+    it('puts the last choice first for the next book', async () => {
+      const { user } = await addRead();
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
+      await screen.findByRole('status');
+      await fill(user, { title: 'Comic', authors: 'Cam' });
+      await submit(user);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'A while ago' }));
+    });
+
+    it('stops asking when the shelf is changed', async () => {
+      const { user } = await addRead();
+      await user.selectOptions(screen.getByLabelText('Shelf'), 'Want to read');
+      expect(screen.queryByRole('group')).toBeNull();
+    });
+  });
+
   it('is reached from the search page and links back', async () => {
     renderAt('/p/p-2/search', {});
     const user = userEvent.setup();

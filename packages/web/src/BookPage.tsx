@@ -1,8 +1,10 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Grid, Heading, Strong, Text, TextArea, TextField } from '@radix-ui/themes';
-import { type FormEvent, useState } from 'react';
+import { Button, Card, Flex, Grid, Heading, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
+import { type FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
+import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
+import FinishQuestion from './FinishQuestion.tsx';
 import { formatDate, seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
@@ -15,6 +17,7 @@ import {
   LOG_PROGRESS,
   RATE_BOOK,
   REVIEW_BOOK,
+  SET_DATE_READ,
   type ShelfName,
 } from './queries.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
@@ -168,6 +171,122 @@ function Finish({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
   );
 }
 
+function FinishDate({ entry, profileId, edit, busy }: { entry: BookPageEntry; profileId: string; edit: Edit; busy: boolean }) {
+  const saved = entry.dateRead ?? '';
+  // Null until the reader types, so that a date changed elsewhere still shows.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const date = typed ?? saved;
+
+  async function save(dateRead: string | null) {
+    setAnnouncement('');
+    setProblem(null);
+    const worked = await edit(
+      {
+        mutation: SET_DATE_READ,
+        variables: { shelfEntryId: entry.id, dateRead },
+        // Every year's goal is dropped from the cache, as the date can leave one year for another.
+        update: (cache) => void cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' }),
+      },
+      setProblem,
+    );
+    // The button that was pressed lost focus when it was disabled, or is gone.
+    input.current?.focus();
+    if (!worked) return;
+    setTyped(null);
+    setAnnouncement(dateRead ? 'Finish date saved' : 'Finish date cleared');
+  }
+
+  return (
+    <Panel id="finish-date-heading" title="Finish date">
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save(date);
+        }}
+      >
+        <Flex gap="3" align="end" wrap="wrap">
+          <div style={{ flex: '1 1 10rem' }}>
+            <Field label="Date finished">
+              <TextField.Root ref={input} size="3" type="date" value={date} onChange={(event) => setTyped(event.target.value)} />
+            </Field>
+          </div>
+          <Button type="submit" size="3" disabled={busy || !date || date === saved}>
+            Save date
+          </Button>
+          {saved && (
+            <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => void save(null)}>
+              I don’t remember
+            </Button>
+          )}
+        </Flex>
+      </form>
+      {problem && <Alert>{problem}</Alert>}
+      <VisuallyHidden role="status">{announcement}</VisuallyHidden>
+    </Panel>
+  );
+}
+
+function Move({ entry, move, busy }: {
+  entry: BookPageEntry;
+  move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => void;
+  busy: boolean;
+}) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
+  const readButton = useRef<HTMLButtonElement>(null);
+  const shelfButtons = useRef<HTMLDivElement>(null);
+
+  function choose(shelf: ShelfName) {
+    setProblem(null);
+    if (shelf === 'READ' && entry.shelf !== 'CURRENTLY_READING' && !entry.dateRead) return setAsking(true);
+    setAsking(false);
+    move(shelf, setProblem);
+  }
+
+  function finish(answer: FinishAnswer) {
+    setFirstChoice(answer.choice);
+    setAsking(false);
+    // The question is about to go; keep focus here without scrolling the page.
+    shelfButtons.current?.focus({ preventScroll: true });
+    move('READ', setProblem, finishVariables(answer));
+  }
+
+  function cancel() {
+    readButton.current?.focus();
+    setAsking(false);
+  }
+
+  return (
+    <Panel id="move-heading" title="Move to">
+      <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1}>
+        {(Object.keys(SHELF_LABELS) as ShelfName[])
+          .filter((shelf) => shelf !== entry.shelf)
+          .map((shelf) => (
+            <Button
+              key={shelf}
+              ref={shelf === 'READ' ? readButton : undefined}
+              type="button"
+              variant="soft"
+              disabled={busy}
+              onClick={() => choose(shelf)}
+            >
+              {SHELF_LABELS[shelf]}
+            </Button>
+          ))}
+      </Flex>
+      {asking && entry.shelf !== 'READ' && (
+        <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
+      )}
+      {problem && <Alert>{problem}</Alert>}
+    </Panel>
+  );
+}
+
 /** A reader's copy of one book: where it is on their shelves, and everything they can change about it. */
 export default function BookPage() {
   const { profileId = '', bookId = '' } = useParams();
@@ -202,8 +321,8 @@ export default function BookPage() {
 
   const { book } = entry;
   const seriesText = seriesLabel(book);
-  const move = (shelf: ShelfName) =>
-    edit({ mutation: ADD_TO_SHELF, variables: { profileId, bookId: book.id, shelf } });
+  const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) =>
+    void edit({ mutation: ADD_TO_SHELF, variables: { profileId, bookId: book.id, shelf, ...finishedOn } }, reportFailure);
 
   return (
     <Flex direction="column" gap="5">
@@ -246,17 +365,11 @@ export default function BookPage() {
         {entry.shelf !== 'READ' && <Finish key={`finish-${entry.id}`} entry={entry} edit={edit} busy={busy} />}
         <Rating entry={entry} edit={edit} busy={busy} />
         <Review key={`review-${entry.id}-${entry.review ?? ''}`} entry={entry} edit={edit} busy={busy} />
-        <Panel id="move-heading" title="Move to">
-          <Flex gap="2" wrap="wrap">
-            {(Object.keys(SHELF_LABELS) as ShelfName[])
-              .filter((shelf) => shelf !== entry.shelf)
-              .map((shelf) => (
-                <Button key={shelf} type="button" variant="soft" disabled={busy} onClick={() => void move(shelf)}>
-                  {SHELF_LABELS[shelf]}
-                </Button>
-              ))}
-          </Flex>
-        </Panel>
+        <Move key={`move-${entry.id}`} entry={entry} move={move} busy={busy} />
+        {/* After "Move to", so that moving a book to Read does not push that panel down. */}
+        {entry.shelf === 'READ' && (
+          <FinishDate key={`date-${entry.id}`} entry={entry} profileId={profileId} edit={edit} busy={busy} />
+        )}
       </Grid>
 
       <RemoveFromShelf

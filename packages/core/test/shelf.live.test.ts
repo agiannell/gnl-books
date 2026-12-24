@@ -15,11 +15,15 @@ import {
   listShelf,
   logProgress,
   MAX_PAGE,
+  NotOnReadShelfError,
   ProgressRejectedError,
   rateEntry,
   removeEntry,
   reviewEntry,
+  setDateRead,
+  type Finish,
 } from '../src/shelf';
+import { getGoal, setGoal } from '../src/goals';
 
 // Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. Every row
 // it makes is removed afterwards.
@@ -193,6 +197,84 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
     const { familyId, kidId } = await newFamily();
     expect(await addToShelf(db, familyId, kidId, randomUUID(), 'read')).toBeUndefined();
     expect(await listShelf(db, familyId, kidId)).toEqual([]);
+  });
+
+  describe('the finish date of a book going to Read', () => {
+    const past = { dateRead: '2004-06-01' };
+    const addRead = async (finish: Finish, from?: 'to-read') => {
+      const family = await newFamily();
+      const bookId = await newBook();
+      if (from) await addToShelf(db, family.familyId, family.kidId, bookId, from);
+      const entry = await addToShelf(db, family.familyId, family.kidId, bookId, 'read', finish);
+      return { ...family, bookId, entry: entry! };
+    };
+
+    it.each([undefined, 'to-read' as const])('is today, the given date or nothing (from %s)', async (from) => {
+      expect((await addRead('today', from)).entry.dateRead).toBe(await today());
+      expect((await addRead(past, from)).entry.dateRead).toBe('2004-06-01');
+      expect((await addRead('unknown', from)).entry).toMatchObject({ shelf: 'read', dateRead: null });
+    });
+
+    it('keeps a saved date unless another is given', async () => {
+      const s = await addRead(past);
+      const move = async (shelf: 'to-read' | 'read', finish?: Finish) =>
+        (await addToShelf(db, s.familyId, s.kidId, s.bookId, shelf, finish))!.dateRead;
+      await move('to-read');
+      expect(await move('read', 'today')).toBe('2004-06-01');
+      await move('to-read');
+      expect(await move('read', 'unknown')).toBe('2004-06-01');
+      await move('to-read');
+      expect(await move('read', { dateRead: '2005-01-02' })).toBe('2005-01-02');
+    });
+
+    it('does not change a book already on Read', async () => {
+      const s = await addRead('unknown');
+      const again = await addToShelf(db, s.familyId, s.kidId, s.bookId, 'read', past);
+      expect(again!.dateRead).toBeNull();
+    });
+
+    it('cannot be in the future, and nothing is shelved', async () => {
+      const { familyId, kidId } = await newFamily();
+      await setZone(familyId, 'Pacific/Pago_Pago');
+      const tomorrow = { dateRead: await today('Pacific/Kiritimati') };
+      await expect(addToShelf(db, familyId, kidId, await newBook(), 'read', tomorrow)).rejects.toThrow(DateInFutureError);
+      expect(await listShelf(db, familyId, kidId)).toEqual([]);
+    });
+
+    it('can be set and cleared later, moving the book between years’ goals', async () => {
+      const s = await addRead('unknown');
+      await setGoal(db, s.familyId, s.kidId, 2004, 5);
+      await setGoal(db, s.familyId, s.kidId, 2005, 5);
+      const counts = async () => [
+        (await getGoal(db, s.familyId, s.kidId, 2004))!.booksRead,
+        (await getGoal(db, s.familyId, s.kidId, 2005))!.booksRead,
+      ];
+      expect(await counts()).toEqual([0, 0]);
+
+      expect((await setDateRead(db, s.familyId, s.entry.id, '2004-06-01'))!.dateRead).toBe('2004-06-01');
+      expect(await counts()).toEqual([1, 0]);
+      await setDateRead(db, s.familyId, s.entry.id, '2005-06-01');
+      expect(await counts()).toEqual([0, 1]);
+      expect((await setDateRead(db, s.familyId, s.entry.id, null))!.dateRead).toBeNull();
+      expect(await counts()).toEqual([0, 0]);
+      await db.deleteFrom('reading_goals').where('profile_id', '=', s.kidId).execute();
+    });
+
+    it('cannot be set to the future, or on a book that is not on Read', async () => {
+      const s = await addRead(past);
+      await setZone(s.familyId, 'Pacific/Pago_Pago');
+      await expect(setDateRead(db, s.familyId, s.entry.id, await today('Pacific/Kiritimati'))).rejects.toThrow(DateInFutureError);
+      await addToShelf(db, s.familyId, s.kidId, s.bookId, 'to-read');
+      await expect(setDateRead(db, s.familyId, s.entry.id, null)).rejects.toThrow(NotOnReadShelfError);
+      expect((await listShelf(db, s.familyId, s.kidId))[0]!.dateRead).toBe('2004-06-01');
+    });
+
+    it('cannot be set by another family', async () => {
+      const theirs = await addRead(past);
+      const mine = await newFamily();
+      expect(await setDateRead(db, mine.familyId, theirs.entry.id, null)).toBeUndefined();
+      expect((await listShelf(db, theirs.familyId, theirs.kidId))[0]!.dateRead).toBe('2004-06-01');
+    });
   });
 
   describe('editing an entry', () => {

@@ -2,6 +2,8 @@ import { useApolloClient } from '@apollo/client/react';
 import { Button, Card, Flex, Grid, Heading, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
 import { useParams } from 'react-router';
+import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
+import FinishQuestion from './FinishQuestion.tsx';
 import { ADD_MANUAL_BOOK, ADD_TO_SHELF, type ShelfName } from './queries.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
@@ -31,26 +33,58 @@ export default function ManualAddPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
+  const card = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   // The book is saved before it is shelved. If shelving fails, trying again with the same
   // details must reuse that book: manual books are not matched up, so a second save would be a duplicate.
   const saved = useRef<{ key: string; bookId: string } | null>(null);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    setAdded(null);
+  function typedBook() {
     const authorList = authors
       .split(',')
       .map((name) => name.trim())
       .filter(Boolean);
     const pageCount = wholeNumber(pages);
     const releaseYear = wholeNumber(year);
-    if (!title.trim()) return setError('Give the book a title');
-    if (authorList.length === 0) return setError('Give at least one author');
-    if (pageCount === undefined) return setError('Pages must be a whole number');
-    if (releaseYear === undefined) return setError('Year must be a whole number');
+    if (!title.trim()) return 'Give the book a title';
+    if (authorList.length === 0) return 'Give at least one author';
+    if (pageCount === undefined) return 'Pages must be a whole number';
+    if (releaseYear === undefined) return 'Year must be a whole number';
+    return { title: title.trim(), authors: authorList, pages: pageCount, releaseYear };
+  }
 
-    const input = { title: title.trim(), authors: authorList, pages: pageCount, releaseYear };
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setAdded(null);
+    const input = typedBook();
+    if (typeof input === 'string') {
+      setAsking(false);
+      return setError(input);
+    }
+    setError(null);
+    if (shelf === 'READ') setAsking(true);
+    else void add(input);
+  }
+
+  function finish(answer: FinishAnswer) {
+    setFirstChoice(answer.choice);
+    setAsking(false);
+    // The question is about to go; keep focus on this form.
+    card.current?.focus();
+    const input = typedBook();
+    if (typeof input === 'string') return setError(input);
+    void add(input, finishVariables(answer));
+  }
+
+  function cancel() {
+    addButton.current?.focus();
+    setAsking(false);
+  }
+
+  async function add(input: Exclude<ReturnType<typeof typedBook>, string>, finishedOn: ReturnType<typeof finishVariables> = {}) {
     const key = JSON.stringify(input);
     setError(null);
     setBusy(true);
@@ -65,7 +99,7 @@ export default function ManualAddPage() {
         if (!bookId) throw new Error('The book could not be saved');
         saved.current = { key, bookId };
       }
-      await client.mutate({ mutation: ADD_TO_SHELF, variables: { profileId, bookId, shelf } });
+      await client.mutate({ mutation: ADD_TO_SHELF, variables: { profileId, bookId, shelf, ...finishedOn } });
       const label = SHELVES.find((s) => s.shelf === shelf)!.label;
       setAdded(`Added “${input.title}” to ${label}`);
       saved.current = null;
@@ -85,42 +119,53 @@ export default function ManualAddPage() {
       <Heading as="h1" size={{ initial: '7', sm: '8' }}>
         Add a book yourself
       </Heading>
-      <Card size="3">
-        <form onSubmit={(event) => void submit(event)}>
-          <Flex direction="column" gap="4">
-            <Field label="Title">
-              <TextField.Root size="3" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
-            </Field>
-            <Field label="Authors, separated by commas">
-              <TextField.Root size="3" value={authors} onChange={(e) => setAuthors(e.target.value)} />
-            </Field>
-            <Grid columns={{ initial: '1', sm: '2' }} gap="4">
-              <Field label="Pages (optional)">
-                <TextField.Root size="3" value={pages} inputMode="numeric" onChange={(e) => setPages(e.target.value)} />
+      <Card size="3" ref={card} tabIndex={-1}>
+        <Flex direction="column" gap="4">
+          {/* The question has its own form, so it sits outside this one. */}
+          <form onSubmit={submit}>
+            <Flex direction="column" gap="4">
+              <Field label="Title">
+                <TextField.Root size="3" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
               </Field>
-              <Field label="Year published (optional)">
-                <TextField.Root size="3" value={year} inputMode="numeric" onChange={(e) => setYear(e.target.value)} />
+              <Field label="Authors, separated by commas">
+                <TextField.Root size="3" value={authors} onChange={(e) => setAuthors(e.target.value)} />
               </Field>
-            </Grid>
-            <Field label="Shelf">
-              <select className="native" value={shelf} onChange={(e) => setShelf(e.target.value as ShelfName)}>
-                {SHELVES.map((s) => (
-                  <option key={s.shelf} value={s.shelf}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Flex>
-              <Button type="submit" size="3" disabled={busy}>
-                Add book
-              </Button>
+              <Grid columns={{ initial: '1', sm: '2' }} gap="4">
+                <Field label="Pages (optional)">
+                  <TextField.Root size="3" value={pages} inputMode="numeric" onChange={(e) => setPages(e.target.value)} />
+                </Field>
+                <Field label="Year published (optional)">
+                  <TextField.Root size="3" value={year} inputMode="numeric" onChange={(e) => setYear(e.target.value)} />
+                </Field>
+              </Grid>
+              <Field label="Shelf">
+                <select
+                  className="native"
+                  value={shelf}
+                  onChange={(e) => {
+                    setShelf(e.target.value as ShelfName);
+                    setAsking(false);
+                  }}
+                >
+                  {SHELVES.map((s) => (
+                    <option key={s.shelf} value={s.shelf}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Flex>
+                <Button ref={addButton} type="submit" size="3" disabled={busy}>
+                  Add book
+                </Button>
+              </Flex>
             </Flex>
-            {busy && <Loading>Adding…</Loading>}
-            {added && <Status>{added}</Status>}
-            {error && <Alert>{error}</Alert>}
-          </Flex>
-        </form>
+          </form>
+          {asking && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
+          {busy && <Loading>Adding…</Loading>}
+          {added && <Status>{added}</Status>}
+          {error && <Alert>{error}</Alert>}
+        </Flex>
       </Card>
       <Text>
         <TextLink to={`/p/${profileId}/search`}>Back to search</TextLink> ·{' '}

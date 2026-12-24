@@ -139,6 +139,11 @@ describe('toGoodreadsCsv', () => {
     });
   });
 
+  it('leaves Date Read empty for a read book with no known date, and still counts the read', () => {
+    const [r] = asObjects(toGoodreadsCsv([entry({ dateRead: null })]));
+    expect(r).toMatchObject({ 'Exclusive Shelf': 'read', 'Date Read': '', 'Read Count': '1' });
+  });
+
   it('puts authors past the first in Additional Authors', () => {
     const [r] = asObjects(toGoodreadsCsv([entry({}, { authors: ['Ann Lee', 'Bo Chan', 'Cy Doe'] })]));
     expect(r).toMatchObject({ Author: 'Ann Lee', 'Author l-f': 'Lee, Ann', 'Additional Authors': 'Bo Chan, Cy Doe' });
