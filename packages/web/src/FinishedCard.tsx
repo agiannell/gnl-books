@@ -1,0 +1,197 @@
+import { gql } from '@apollo/client';
+import { useFragment } from '@apollo/client/react';
+import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { confettiColor, type GoalStep } from './celebration.ts';
+import { ADD_TO_SHELF, RATE_BOOK } from './queries.ts';
+import StarButtons from './StarButtons.tsx';
+import { Alert } from './ui.tsx';
+import type { Celebration } from './useCelebration.ts';
+import { useDarkMode } from './useDarkMode.ts';
+import { useEdit } from './useEdit.ts';
+
+const PIECES = Array.from({ length: 36 }, (_, index) => ({
+  left: `${(index * 37) % 98}%`,
+  animationDelay: `${(index % 9) * 60}ms`,
+}));
+
+const RATING = gql`
+  fragment FinishedCardRating on ShelfEntry {
+    rating
+  }
+`;
+
+function Confetti({ color }: { color: string | null }) {
+  const dark = useDarkMode();
+  const visible = confettiColor(color, dark);
+  return (
+    <div className="confetti" aria-hidden="true" style={visible ? ({ '--confetti-color': visible } as CSSProperties) : undefined}>
+      {PIECES.map((style, index) => (
+        <i key={index} style={style} />
+      ))}
+    </div>
+  );
+}
+
+function GoalMove({ goal: { year, target, from, to, reached } }: { goal: GoalStep }) {
+  const width = (count: number) => `${Math.min(100, (count / target) * 100)}%`;
+  return (
+    <Flex direction="column" gap="2">
+      <Text as="p" size="3" weight="bold">
+        {year} goal: up from {from} to {to} of {target} {target === 1 ? 'book' : 'books'}
+      </Text>
+      <div className="goal-track" aria-hidden="true">
+        <div className="goal-fill" style={{ '--goal-from': width(from), '--goal-to': width(to) } as CSSProperties} />
+      </div>
+      {reached && (
+        <Text as="p" size="3" weight="bold">
+          You reached your goal!
+        </Text>
+      )}
+    </Flex>
+  );
+}
+
+function CardStars({ entryId }: { entryId: string }) {
+  const { data, complete } = useFragment<{ rating: number | null }>({
+    fragment: RATING,
+    from: { __typename: 'ShelfEntry', id: entryId },
+  });
+  const { edit, error } = useEdit();
+  const questionId = useId();
+  const rating = complete ? data.rating : null;
+  return (
+    <Flex direction="column" gap="2" role="group" aria-labelledby={questionId}>
+      <Text id={questionId} size="3" weight="medium">
+        How was it?
+      </Text>
+      {/* Not disabled while saving: a disabled button drops the focus. `edit` ignores a second press. */}
+      <Flex gap="1" wrap="wrap">
+        <StarButtons
+          rating={rating}
+          onRate={(stars) => void edit({ mutation: RATE_BOOK, variables: { shelfEntryId: entryId, rating: stars } })}
+        />
+      </Flex>
+      {error && <Alert>{error}</Alert>}
+    </Flex>
+  );
+}
+
+export interface NextBook {
+  id: string;
+  title: string;
+}
+
+function focusBelowHeader(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView({ block: 'nearest' });
+}
+
+function NextBookRow({ book, profileId }: { book: NextBook; profileId: string }) {
+  const { edit, error } = useEdit();
+  const [started, setStarted] = useState(false);
+  const link = useRef<HTMLAnchorElement>(null);
+
+  // Not a ref callback: the theme's link would run it again on every render, taking focus back.
+  useEffect(() => {
+    if (started) focusBelowHeader(link.current);
+  }, [started]);
+
+  async function start() {
+    const variables = { profileId, bookId: book.id, shelf: 'CURRENTLY_READING' };
+    if (await edit({ mutation: ADD_TO_SHELF, variables })) setStarted(true);
+  }
+
+  return (
+    <li>
+      <Flex gap="3" align="center" justify="between" wrap="wrap">
+        <Text size="3" className="finished-title">
+          {book.title}
+        </Text>
+        {started ? (
+          <Text size="3">
+            On Reading now ·{' '}
+            <ThemeLink asChild highContrast underline="always">
+              <Link ref={link} className="below-header" to={`/p/${profileId}/book/${book.id}`}>
+                Open
+                <VisuallyHidden> {book.title}</VisuallyHidden>
+              </Link>
+            </ThemeLink>
+          </Text>
+        ) : (
+          <Button type="button" variant="soft" highContrast aria-label={`Start reading ${book.title}`} onClick={() => void start()}>
+            Start reading
+          </Button>
+        )}
+      </Flex>
+      {error && <Alert>{error}</Alert>}
+    </li>
+  );
+}
+
+function NextBooks({ profileId, books }: { profileId: string; books: NextBook[] }) {
+  // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
+  const [shown] = useState(books);
+  const headingId = useId();
+
+  if (shown.length === 0) {
+    return (
+      <Flex>
+        <Button asChild variant="soft" highContrast>
+          <Link to={`/p/${profileId}/search`}>Find a book</Link>
+        </Button>
+      </Flex>
+    );
+  }
+  return (
+    <Flex direction="column" gap="2">
+      <Text id={headingId} size="3" weight="medium">
+        Next from Want to read
+      </Text>
+      <ul className="card-list" aria-labelledby={headingId}>
+        {shown.map((book) => (
+          <NextBookRow key={book.id} book={book} profileId={profileId} />
+        ))}
+      </ul>
+    </Flex>
+  );
+}
+
+export default function FinishedCard({ title, celebration, next, onClose }: {
+  title: string;
+  celebration: Celebration;
+  next?: { profileId: string; books: NextBook[] };
+  onClose: () => void;
+}) {
+  const card = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
+
+  useEffect(() => {
+    card.current?.scrollIntoView({ block: 'nearest' });
+    // A card taller than the screen can still leave its heading out of view.
+    focusBelowHeader(heading.current);
+  }, []);
+
+  return (
+    <Card asChild size="3" className="below-header">
+      <section ref={card} aria-labelledby={headingId}>
+        <Confetti color={celebration.color} />
+        <Flex direction="column" gap="4" position="relative">
+          <Flex gap="3" align="start" justify="between" wrap="wrap">
+            <Heading as="h2" size="5" id={headingId} ref={heading} tabIndex={-1} className="below-header finished-title">
+              You finished <em>{title}</em>!
+            </Heading>
+            <Button type="button" variant="soft" color="gray" highContrast onClick={onClose}>
+              Close
+            </Button>
+          </Flex>
+          {celebration.goal && <GoalMove goal={celebration.goal} />}
+          {celebration.offerStars && <CardStars entryId={celebration.entryId} />}
+          {next && <NextBooks profileId={next.profileId} books={next.books} />}
+        </Flex>
+      </section>
+    </Card>
+  );
+}

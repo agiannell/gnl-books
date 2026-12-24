@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
+import { finishReads } from './finishReads.ts';
 
 /** The reader's shelf as the search page asks for it: a catalog id, shelf and finish date per entry. */
 const shelfOf = (...entries: [string | null, string, string?][]) => ({
@@ -26,7 +27,7 @@ const shelfOf = (...entries: [string | null, string, string?][]) => ({
 });
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
-  const api = fakeApi({ SearchShelf: shelfOf(), ...handlers });
+  const api = fakeApi({ SearchShelf: shelfOf(), ...finishReads, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   // Only the pages, not App: App adds the sign-in gate, which is tested on its own.
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
@@ -55,7 +56,7 @@ const results = (...books: unknown[]) => ({ data: { searchBooks: books } });
 const imported = { data: { importBook: { __typename: 'Book', id: 'book-1' } } };
 /** The API's reply to AddToShelf: the entry, on the shelf it was asked to go to. */
 const addedAs = (shelf: string, dateRead: string | null = null) => ({
-  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf, dateRead, currentPage: null } },
+  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf, rating: null, dateRead, currentPage: null } },
 });
 const added = addedAs('TO_READ');
 

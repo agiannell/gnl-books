@@ -1,9 +1,10 @@
-import { useQuery } from '@apollo/client/react';
+import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Grid, Heading, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
+import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
 import { formatDate, seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
@@ -20,7 +21,9 @@ import {
   SET_DATE_READ,
   type ShelfName,
 } from './queries.ts';
+import StarButtons from './StarButtons.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import { type Edit, useEdit } from './useEdit.ts';
 
 const SHELF_LABELS: Record<ShelfName, string> = {
@@ -38,21 +41,7 @@ function Rating({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
   return (
     <Panel id="rating-heading" title="Rating">
       <Flex gap="1" align="center" wrap="wrap">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <Button
-            key={n}
-            type="button"
-            variant="ghost"
-            color="amber"
-            className="star-button"
-            aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`}
-            aria-pressed={entry.rating === n}
-            disabled={busy}
-            onClick={() => void rate(n)}
-          >
-            {n <= (entry.rating ?? 0) ? '★' : '☆'}
-          </Button>
-        ))}
+        <StarButtons rating={entry.rating} disabled={busy} onRate={(stars) => void rate(stars)} />
         {entry.rating !== null && (
           <Button type="button" variant="soft" color="gray" disabled={busy} onClick={() => void rate(null)}>
             Clear rating
@@ -145,21 +134,30 @@ function Progress({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; bus
   );
 }
 
-function Finish({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy: boolean }) {
+function Finish({ finish, busy }: {
+  finish: (dateRead: string | null, reportFailure: (message: string) => void) => Promise<boolean>;
+  busy: boolean;
+}) {
   const [date, setDate] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setProblem(null);
+    // No date means today, in the family's time zone: the API works that out.
+    const worked = await finish(date || null, setProblem);
+    // The button that was pressed lost focus when it was disabled.
+    if (!worked) input.current?.focus();
+  }
+
   return (
     <Panel id="finish-heading" title="Finished?">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          // No date means today, in the family's time zone: the API works that out.
-          void edit({ mutation: FINISH_BOOK, variables: { shelfEntryId: entry.id, dateRead: date || null } });
-        }}
-      >
+      <form onSubmit={(event) => void save(event)}>
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 10rem' }}>
             <Field label="Date finished (optional)">
-              <TextField.Root size="3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+              <TextField.Root ref={input} size="3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
             </Field>
           </div>
           <Button type="submit" size="3" disabled={busy}>
@@ -167,6 +165,7 @@ function Finish({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
           </Button>
         </Flex>
       </form>
+      {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
 }
@@ -245,6 +244,8 @@ function Move({ entry, move, busy }: {
     setProblem(null);
     if (shelf === 'READ' && entry.shelf !== 'CURRENTLY_READING' && !entry.dateRead) return setAsking(true);
     setAsking(false);
+    // The pressed button is about to be disabled; a refused save must not leave focus on the page's top.
+    shelfButtons.current?.focus({ preventScroll: true });
     move(shelf, setProblem);
   }
 
@@ -290,13 +291,21 @@ function Move({ entry, move, busy }: {
 /** A reader's copy of one book: where it is on their shelves, and everything they can change about it. */
 export default function BookPage() {
   const { profileId = '', bookId = '' } = useParams();
+  // Keyed, so that nothing said or typed about one book stays for the next.
+  return <Book key={`${profileId}/${bookId}`} profileId={profileId} bookId={bookId} />;
+}
+
+function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   // Always ask again, so a change made elsewhere (or by someone else in the family) shows.
   const { data, loading, error, refetch } = useQuery<BookPageData>(BOOK_PAGE, {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });
-  const { edit, busy, error: editError } = useEdit();
+  const { edit, run, busy, error: editError } = useEdit();
+  const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
+  const client = useApolloClient();
   const navigate = useNavigate();
+  const title = useRef<HTMLHeadingElement>(null);
 
   if (error) return <ErrorAlert error={error} onRetry={refetch} />;
   if (loading || !data) return <Loading />;
@@ -322,7 +331,31 @@ export default function BookPage() {
   const { book } = entry;
   const seriesText = seriesLabel(book);
   const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) =>
-    void edit({ mutation: ADD_TO_SHELF, variables: { profileId, bookId: book.id, shelf, ...finishedOn } }, reportFailure);
+    void run(
+      () =>
+        celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, async () => {
+          const variables = { profileId, bookId: book.id, shelf, ...finishedOn };
+          const { data } = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
+          return data!.addToShelf;
+        }),
+      reportFailure,
+    );
+  const finish = (dateRead: string | null, reportFailure: (message: string) => void) =>
+    run(
+      () =>
+        celebrate({ shelf: 'READ' }, async () => {
+          const variables = { shelfEntryId: entry.id, dateRead };
+          const { data } = await client.mutate<{ finishBook: SavedEntry }>({ mutation: FINISH_BOOK, variables });
+          return data!.finishBook;
+        }),
+      reportFailure,
+    );
+
+  function closeCard() {
+    closeCelebration();
+    title.current?.focus({ preventScroll: true });
+    title.current?.scrollIntoView({ block: 'nearest' });
+  }
 
   return (
     <Flex direction="column" gap="5">
@@ -330,7 +363,7 @@ export default function BookPage() {
         <Cover url={book.coverUrl} size="lg" />
         <div className="book-body">
           <Flex direction="column" gap="2">
-            <Heading as="h1" size={{ initial: '6', sm: '8' }}>
+            <Heading as="h1" size={{ initial: '6', sm: '8' }} ref={title} tabIndex={-1} className="below-header">
               {book.title}
             </Heading>
             <Text as="p" size="4" color="gray">
@@ -362,7 +395,22 @@ export default function BookPage() {
 
       <Grid columns={{ initial: '1', md: '2' }} gap="4">
         {entry.shelf !== 'READ' && <Progress key={`progress-${entry.id}`} entry={entry} edit={edit} busy={busy} />}
-        {entry.shelf !== 'READ' && <Finish key={`finish-${entry.id}`} entry={entry} edit={edit} busy={busy} />}
+        {entry.shelf !== 'READ' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
+        {celebration && entry.shelf === 'READ' && (
+          <FinishedCard
+            title={book.title}
+            celebration={celebration}
+            next={{
+              profileId,
+              // The shelf comes newest first.
+              books: data.profile.shelf
+                .filter((other) => other.shelf === 'TO_READ')
+                .slice(0, 3)
+                .map((other) => other.book),
+            }}
+            onClose={closeCard}
+          />
+        )}
         <Rating entry={entry} edit={edit} busy={busy} />
         <Review key={`review-${entry.id}-${entry.review ?? ''}`} entry={entry} edit={edit} busy={busy} />
         <Move key={`move-${entry.id}`} entry={entry} move={move} busy={busy} />
