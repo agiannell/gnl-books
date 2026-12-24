@@ -289,10 +289,11 @@ describe('BookPage', () => {
       const answer = new Promise((resolve) => (release = resolve));
       return { handler: () => answer, release };
     };
+    const changedElsewhere = () => [bookPage({ review: 'Fun' }), bookPage({ review: 'From elsewhere', rating: 3 })];
     const startSaving = async (first: string) => {
       const saving = held();
       const page = await open({
-        BookPage: [bookPage({ review: 'Fun' }), bookPage({ review: 'From elsewhere' })],
+        BookPage: changedElsewhere(),
         ReviewBook: saving.handler,
       });
       await page.user.clear(page.box);
@@ -300,8 +301,11 @@ describe('BookPage', () => {
       await page.user.click(page.save);
       return { ...page, release: () => saving.release(savedAs(first.trim())) };
     };
-    const refresh = (api: ReturnType<typeof renderAt>) =>
-      act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+    const refresh = async (api: ReturnType<typeof renderAt>) => {
+      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+      // The cache has the new page before React has rendered it.
+      await screen.findByText('3 out of 5 stars');
+    };
     const settled = () => waitFor(() => expect(screen.getByRole('button', { name: '1 star' }).hasAttribute('disabled')).toBe(false));
 
     it('keeps focus on the button after a save from the keyboard', async () => {
@@ -362,17 +366,14 @@ describe('BookPage', () => {
     });
 
     it('shows a review changed elsewhere when nothing typed is unsaved', async () => {
-      const { api, user, box } = await open({ BookPage: [bookPage({ review: 'Fun' }), bookPage({ review: 'From elsewhere' })] });
+      const { api, user, box } = await open({ BookPage: changedElsewhere() });
       await user.type(box, '!{Backspace}');
       await refresh(api);
       await waitFor(() => expect(reviewShown()).toBe('From elsewhere'));
     });
 
     it('shows a review changed elsewhere after a refused save, once nothing typed is unsaved', async () => {
-      const { api, user, box, save } = await open({
-        BookPage: [bookPage({ review: 'Fun' }), bookPage({ review: 'From elsewhere' })],
-        ReviewBook: failure('Too long'),
-      });
+      const { api, user, box, save } = await open({ BookPage: changedElsewhere(), ReviewBook: failure('Too long') });
       await user.type(box, '!');
       await user.click(save);
       await screen.findByRole('alert');
@@ -382,13 +383,31 @@ describe('BookPage', () => {
     });
 
     it('keeps unsaved typing when the review changed elsewhere', async () => {
-      const { api, user, box, save } = await open({
-        BookPage: [bookPage({ review: 'Fun' }), bookPage({ review: 'From elsewhere' })],
-      });
+      const { api, user, box, save } = await open({ BookPage: changedElsewhere() });
       await user.type(box, '!');
       await refresh(api);
       expect(reviewShown()).toBe('Fun!');
       expect(save.getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('shows a review changed elsewhere after its own save, once nothing typed is unsaved', async () => {
+      const { api, user, box, save } = await open({ BookPage: changedElsewhere(), ReviewBook: savedAs('Good') });
+      await user.clear(box);
+      await user.type(box, 'Good');
+      await user.click(save);
+      await settled();
+      await user.type(box, '!{Backspace}');
+      await refresh(api);
+      expect(reviewShown()).toBe('From elsewhere');
+    });
+
+    it('drops the refusal once the reader types', async () => {
+      const { user, box, save } = await open({ BookPage: bookPage({ review: 'Fun' }), ReviewBook: failure('Too long') });
+      await user.type(box, '!');
+      await user.click(save);
+      await screen.findByRole('alert');
+      await user.type(box, '{Backspace}');
+      expect(screen.queryByRole('alert')).toBeNull();
     });
 
     it('says why a save was refused inside its own panel, keeping focus in place', async () => {

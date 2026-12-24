@@ -97,7 +97,10 @@ function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
                 rows={5}
                 value={text}
                 maxLength={MAX_REVIEW_CHARACTERS}
-                onChange={(event) => setTyped(event.target.value)}
+                onChange={(event) => {
+                  setTyped(event.target.value);
+                  setProblem(null);
+                }}
               />
             </Field>
           </div>
