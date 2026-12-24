@@ -11,7 +11,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - the API connecting as a **limited database role**, not `admin`;
 - **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
 
-Unfinished: database backups, alerts and logs; some reliability and accessibility bugs; CI and dependency tooling; features such as a demo mode, rereads and reader editing; and cleanup, including the Alexa leftovers. The [open issues](https://github.com/agiannell/gnl-books/issues) have the detail and priority. Security work is tracked privately.
+Unfinished: a tried database restore (#104), alerts and logs; some reliability and accessibility bugs; CI and dependency tooling; features such as a demo mode, rereads and reader editing; and cleanup, including the Alexa leftovers. The [open issues](https://github.com/agiannell/gnl-books/issues) have the detail and priority. Security work is tracked privately.
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 
@@ -56,7 +56,7 @@ Unfinished: database backups, alerts and logs; some reliability and accessibilit
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
 - **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
-- The DSQL cluster is the only copy of the data; there is **no backup plan yet** (#104). The cluster and the pool are RETAIN with deletion protection.
+- AWS Backup copies the DSQL cluster daily and keeps each copy 35 days (see "Backups and restore"). The cluster, the backup vault and the pool are RETAIN; the cluster and the pool also have deletion protection.
 
 ## Deploy and verify
 
@@ -66,6 +66,159 @@ Unfinished: database backups, alerts and logs; some reliability and accessibilit
 4. A new migration is applied by the runner on deploy, so the API briefly runs old code against the new schema; write migrations additively (nullable columns, new tables).
 
 Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued with no jobs for hours and ended one deploy run in `startup_failure`; the workflow files were fine. If a deploy "doesn't start", check githubstatus.com and the repo's Actions tab before suspecting the workflow, then re-run once healthy.
+
+## Backups and restore
+
+The stack's backup plan copies the cluster into the vault `gnl-books` at 09:00 UTC every day and deletes each copy after 35 days. A restore always makes a **new** cluster and leaves the old one alone. Nothing alerts on a failed backup yet (#105).
+
+**A restore has not been tried yet.** The command names and parameters were checked against the AWS SDK's service model, not run. _Unchecked_ marks what could not be checked at all.
+
+Run these in one shell, with AWS credentials (`assume`, see "Access and environment"):
+
+```bash
+export AWS_REGION=us-west-2
+# psql as admin: dsql_psql <endpoint> [psql options]. An endpoint is <CLUSTER_ID>.dsql.us-west-2.on.aws
+dsql_psql() {
+  local host=$1; shift
+  PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$host") PGSSLMODE=require \
+    psql -h "$host" -U admin -d postgres "$@"
+}
+# The live cluster's id
+aws cloudformation describe-stack-resources --stack-name GnlBooksStack \
+  --query "StackResources[?ResourceType=='AWS::DSQL::Cluster'].PhysicalResourceId" --output text
+```
+
+### 1. See that backups run
+
+```bash
+aws backup list-backup-jobs --by-backup-vault-name gnl-books \
+  --query 'BackupJobs[].[CreationDate,State,StatusMessage]' --output table
+aws backup list-recovery-points-by-backup-vault --backup-vault-name gnl-books \
+  --query 'RecoveryPoints[].[CreationDate,Status,RecoveryPointArn]' --output text
+```
+
+### 2. Restore to a new cluster
+
+The plan's own role cannot restore, so AWS Backup needs a second one. Make it once:
+
+```bash
+aws iam create-role --role-name gnl-books-restore --assume-role-policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"backup.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+aws iam attach-role-policy --role-name gnl-books-restore \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores
+```
+
+Pick a `<RECOVERY_POINT_ARN>` from step 1, from before the damage. The `--metadata` value is _unchecked_: if it is rejected, look at what `get-recovery-point-restore-metadata` prints, or restore from the AWS Backup console (vault `gnl-books`).
+
+```bash
+aws backup get-recovery-point-restore-metadata --backup-vault-name gnl-books \
+  --recovery-point-arn <RECOVERY_POINT_ARN>
+aws backup start-restore-job --recovery-point-arn <RECOVERY_POINT_ARN> \
+  --iam-role-arn arn:aws:iam::<AWS_ACCOUNT_ID>:role/gnl-books-restore \
+  --metadata '{"regionalConfig":"[{\"region\":\"us-west-2\",\"isDeletionProtectionEnabled\":true}]"}'
+# Repeat until COMPLETED. The new cluster's id is at the end of the ARN.
+aws backup describe-restore-job --restore-job-id <RESTORE_JOB_ID> \
+  --query '[Status,StatusMessage,CreatedResourceArn]'
+aws dsql update-cluster --identifier <NEW_CLUSTER_ID> --deletion-protection-enabled
+```
+
+Then either copy rows back (step 3) or move the app (step 4).
+
+### 3. Bring back one family's rows
+
+This adds the rows that are missing from the live database. A row that still exists, even with wrong values, is left alone. It skips `join_requests` (they expire in a week) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
+
+```bash
+dsql_psql <NEW_ENDPOINT> -c 'select id, name, created_at from families'
+dsql_psql <NEW_ENDPOINT> -At -v family=<FAMILY_ID> > ~/gnl-books-rows.sql <<'SQL'
+\set insert 'insert into %I select * from json_populate_record(null::%I, %L) on conflict do nothing;'
+select format(:'insert', 'families', 'families', row_to_json(t)) from families t where id = :'family';
+select format(:'insert', 'accounts', 'accounts', row_to_json(t)) from accounts t where family_id = :'family';
+select format(:'insert', 'profiles', 'profiles', row_to_json(t)) from profiles t where family_id = :'family';
+select format(:'insert', 'books', 'books', row_to_json(t)) from books t where id in
+  (select e.book_id from shelf_entries e join profiles p on p.id = e.profile_id where p.family_id = :'family');
+select format(:'insert', 'shelf_entries', 'shelf_entries', row_to_json(t)) from shelf_entries t where profile_id in
+  (select id from profiles where family_id = :'family');
+select format(:'insert', 'progress_events', 'progress_events', row_to_json(t)) from progress_events t where shelf_entry_id in
+  (select e.id from shelf_entries e join profiles p on p.id = e.profile_id where p.family_id = :'family');
+select format(:'insert', 'reading_goals', 'reading_goals', row_to_json(t)) from reading_goals t where profile_id in
+  (select id from profiles where family_id = :'family');
+SQL
+dsql_psql <LIVE_ENDPOINT> -f ~/gnl-books-rows.sql
+```
+
+### 4. Move the app to the restored cluster
+
+Anything written after the backup is not in the new cluster.
+
+```bash
+aws dsql get-cluster --identifier <NEW_CLUSTER_ID> --query endpoint --output text
+aws dsql get-vpc-endpoint-service-name --identifier <NEW_CLUSTER_ID> --query serviceName --output text
+```
+
+Open a PR that, in `infra/lib/gnl-books-stack.ts`, changes the type of `cluster` to `dsql.ICluster` and replaces the whole `this.cluster = new dsql.Cluster(...)` statement with:
+
+```ts
+this.cluster = dsql.Cluster.fromClusterAttributes(this, 'RestoredCluster', {
+  clusterIdentifier: '<NEW_CLUSTER_ID>',
+  clusterEndpoint: '<NEW_ENDPOINT>',
+  vpcEndpointServiceName: '<SERVICE_NAME>',
+});
+```
+
+Six tests in `infra/test/gnl-books.test.ts` expect a cluster the stack made (the `database` block, "runs the trigger only after the cluster exists" and "selects the cluster by its ARN"); update them in the same PR. Merging it deploys:
+
+- The API, both IAM grants and the backup plan switch to the new cluster. The old cluster leaves the stack but is not deleted (RETAIN).
+- The migration runner reruns, and `provisionAppRole` creates `gnl_books_app` and maps the API's IAM role to it if either is missing. Whether a restore brings them over is _unchecked_.
+- Then check the logs ("Deploy and verify", step 3). If the runner was refused access, IAM may not have caught up (_unchecked_): run the workflow again.
+
+### 5. Delete afterwards
+
+Only a cluster the app no longer uses: the restored one after step 3, or the old one after step 4 once you are sure nothing else is needed from it.
+
+```bash
+aws dsql update-cluster --identifier <UNUSED_CLUSTER_ID> --no-deletion-protection-enabled
+aws dsql delete-cluster --identifier <UNUSED_CLUSTER_ID>
+aws iam detach-role-policy --role-name gnl-books-restore \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores
+aws iam delete-role --role-name gnl-books-restore
+rm -f ~/gnl-books-rows.sql
+```
+
+The vault stays if the stack is torn down, and its name is fixed, so creating the stack again fails until the vault is imported or renamed.
+
+### The first try (owner)
+
+1. Check that AWS Backup is on for Aurora DSQL here. The setting's name, `DSQL`, is _unchecked_: use the one the first command prints.
+
+   ```bash
+   aws backup describe-region-settings --query ResourceTypeOptInPreference
+   aws backup update-region-settings --resource-type-opt-in-preference DSQL=true   # only if it is false
+   ```
+
+2. Take one backup on demand, and wait for `COMPLETED`:
+
+   ```bash
+   aws cloudformation describe-stack-resources --stack-name GnlBooksStack --output text \
+     --query "StackResources[?starts_with(LogicalResourceId,'BackupPlanClusterSelectionRole')].PhysicalResourceId"
+   aws backup start-backup-job --backup-vault-name gnl-books --lifecycle DeleteAfterDays=35 \
+     --resource-arn arn:aws:dsql:us-west-2:<AWS_ACCOUNT_ID>:cluster/<CLUSTER_ID> \
+     --iam-role-arn arn:aws:iam::<AWS_ACCOUNT_ID>:role/<ROLE_NAME>
+   aws backup describe-backup-job --backup-job-id <BACKUP_JOB_ID> --query '[State,StatusMessage]'
+   ```
+
+3. Restore it (step 2 above).
+4. Count the rows in both clusters; they should match unless someone used the app in between:
+
+   ```bash
+   for table in families accounts profiles books shelf_entries progress_events reading_goals; do
+     for endpoint in <LIVE_ENDPOINT> <NEW_ENDPOINT>; do
+       dsql_psql "$endpoint" -Atc "select '$table', '$endpoint', count(*) from $table"
+     done
+   done
+   ```
+
+5. Delete the restored cluster (step 5 above), then note here that the restore was tried.
 
 ## Gotchas learned the hard way
 

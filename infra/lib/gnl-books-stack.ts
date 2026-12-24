@@ -4,8 +4,10 @@ import * as dsql from '@aws-cdk/aws-dsql-alpha';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as backup from 'aws-cdk-lib/aws-backup';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
+import * as events from 'aws-cdk-lib/aws-events';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -32,6 +34,11 @@ const APP_SECRET_NAME = 'gnl-books/app';
 // The limited database role the API connects as. The migration runner creates
 // it and maps the API's IAM role to it; the API is told its name in DSQL_USER.
 const APP_DB_ROLE = 'gnl_books_app';
+// HANDOFF.md's restore runbook names the vault.
+const BACKUP_VAULT_NAME = 'gnl-books';
+// 09:00 UTC is between midnight and 5am across the continental US.
+const BACKUP_HOUR_UTC = '9';
+const BACKUP_RETENTION_DAYS = 35;
 // Vite's default dev-server origin, which `create-react-router` uses.
 const LOCAL_DEV_URL = 'http://localhost:5173';
 
@@ -51,6 +58,26 @@ export class GnlBooksStack extends cdk.Stack {
       // to Retain.
       removalPolicy: cdk.RemovalPolicy.RETAIN,
       deletionProtection: true,
+    });
+
+    const backupVault = new backup.BackupVault(this, 'BackupVault', {
+      backupVaultName: BACKUP_VAULT_NAME,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+    const backupPlan = new backup.BackupPlan(this, 'BackupPlan', {
+      backupPlanName: 'gnl-books',
+      backupVault,
+      backupPlanRules: [
+        new backup.BackupPlanRule({
+          ruleName: 'Daily',
+          scheduleExpression: events.Schedule.cron({ hour: BACKUP_HOUR_UTC, minute: '0' }),
+          deleteAfter: cdk.Duration.days(BACKUP_RETENTION_DAYS),
+        }),
+      ],
+    });
+    // By ARN, not by tag, so a lost tag cannot quietly stop the backups.
+    backupPlan.addSelection('ClusterSelection', {
+      resources: [backup.BackupResource.fromArn(this.cluster.clusterArn)],
     });
 
     // Applies db/migrations on deploy. The SQL is bundled into the function, so

@@ -49,6 +49,55 @@ describe('database', () => {
   });
 });
 
+describe('backups', () => {
+  it('backs up daily at 09:00 UTC into the vault and keeps each copy for 35 days', () => {
+    const [vaultId] = Object.keys(template.findResources('AWS::Backup::BackupVault'));
+    template.resourceCountIs('AWS::Backup::BackupPlan', 1);
+    template.hasResourceProperties('AWS::Backup::BackupPlan', {
+      BackupPlan: Match.objectLike({
+        BackupPlanRule: [
+          Match.objectLike({
+            ScheduleExpression: 'cron(0 9 * * ? *)',
+            Lifecycle: { DeleteAfterDays: 35 },
+            TargetBackupVault: { 'Fn::GetAtt': [vaultId, 'BackupVaultName'] },
+          }),
+        ],
+      }),
+    });
+  });
+
+  it('selects the cluster by its ARN, not by tag', () => {
+    const [clusterId] = Object.keys(template.findResources('AWS::DSQL::Cluster'));
+    template.resourceCountIs('AWS::Backup::BackupSelection', 1);
+    template.hasResourceProperties('AWS::Backup::BackupSelection', {
+      BackupSelection: Match.objectLike({
+        Resources: [{ 'Fn::GetAtt': [clusterId, 'ResourceArn'] }],
+        ListOfTags: Match.absent(),
+      }),
+    });
+  });
+
+  it('keeps the vault and its copies if the stack is torn down', () => {
+    template.hasResource('AWS::Backup::BackupVault', {
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+    });
+  });
+
+  it('gives AWS Backup a role that can back up but not restore', () => {
+    const [selection] = Object.values(template.findResources('AWS::Backup::BackupSelection'));
+    const [roleId] = selection!.Properties.BackupSelection.IamRoleArn['Fn::GetAtt'];
+    const role = template.findResources('AWS::IAM::Role')[roleId];
+    expect(JSON.stringify(role!.Properties.ManagedPolicyArns)).toContain('AWSBackupServiceRolePolicyForBackup');
+    expect(role!.Properties.ManagedPolicyArns).toHaveLength(1);
+    expect(role!.Properties.Policies).toBeUndefined();
+    const attached = Object.values(template.findResources('AWS::IAM::Policy')).filter((policy) =>
+      JSON.stringify(policy.Properties.Roles).includes(roleId),
+    );
+    expect(attached).toEqual([]);
+  });
+});
+
 describe('migrations', () => {
   it('runs a Node 24 function pointed at the cluster', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
