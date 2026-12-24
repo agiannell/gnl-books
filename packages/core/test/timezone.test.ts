@@ -9,18 +9,30 @@ import { getFamilyToday } from '../src/shelf';
 const untouched = new Proxy({}, { get: () => () => { throw new Error('the database was asked'); } }) as unknown as Db;
 
 /** A database that records every query, answers each with `rows`, and fails any matching `failOn`. */
-function fakeDb(failOn?: { match: RegExp; error: Error }, rows: (query: CompiledQuery) => object[] = () => []) {
+function fakeDb(failOn?: { match: RegExp; error: Error; times?: number }, rows: (query: CompiledQuery) => object[] = () => []) {
   const queries: CompiledQuery[] = [];
+  const log: string[] = [];
+  let failuresLeft = failOn?.times ?? Infinity;
   class Driver extends DummyDriver {
     override async acquireConnection() {
       return {
         executeQuery: async (query: CompiledQuery) => {
           queries.push(query);
-          if (failOn?.match.test(query.sql)) throw failOn.error;
+          log.push(query.sql.split(' ')[0]!);
+          if (failOn?.match.test(query.sql) && failuresLeft-- > 0) throw failOn.error;
           return { rows: rows(query) as never[] };
         },
         streamQuery: async function* () {},
       };
+    }
+    override async beginTransaction() {
+      log.push('BEGIN');
+    }
+    override async commitTransaction() {
+      log.push('COMMIT');
+    }
+    override async rollbackTransaction() {
+      log.push('ROLLBACK');
     }
   }
   const db = new Kysely<unknown>({
@@ -31,7 +43,7 @@ function fakeDb(failOn?: { match: RegExp; error: Error }, rows: (query: Compiled
       createQueryCompiler: () => new PostgresQueryCompiler(),
     },
   }) as unknown as Db;
-  return { db, queries };
+  return { db, queries, log };
 }
 
 describe('the zones a family can choose', () => {
@@ -100,9 +112,23 @@ describe('setFamilyTimezone', () => {
     expect(queries.some((q) => /update/.test(q.sql))).toBe(false);
   });
 
-  it('lets a failure of the save itself through', async () => {
-    const boom = new Error('conflict');
-    const { db } = fakeDb({ match: /update/, error: boom });
+  it('saves in a transaction that leaves the zone check outside', async () => {
+    const { db, log } = fakeDb();
+    await setFamilyTimezone(db, 'f-1', 'Europe/Paris');
+    expect(log).toEqual(['select', 'BEGIN', 'update', 'COMMIT']);
+  });
+
+  it('tries the save again after a write conflict', async () => {
+    const conflict = Object.assign(new Error('conflict'), { code: 'OC000' });
+    const { db, log } = fakeDb({ match: /update/, error: conflict, times: 1 });
+    await setFamilyTimezone(db, 'f-1', 'Europe/Paris');
+    expect(log).toEqual(['select', 'BEGIN', 'update', 'ROLLBACK', 'BEGIN', 'update', 'COMMIT']);
+  });
+
+  it('gives up on a save error that is not a conflict', async () => {
+    const boom = Object.assign(new Error('connection lost'), { code: '08006' });
+    const { db, log } = fakeDb({ match: /update/, error: boom });
     await expect(setFamilyTimezone(db, 'f-1', 'Europe/Paris')).rejects.toBe(boom);
+    expect(log).toEqual(['select', 'BEGIN', 'update', 'ROLLBACK']);
   });
 });
