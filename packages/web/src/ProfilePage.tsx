@@ -3,6 +3,7 @@ import { MagnifyingGlassIcon, PersonIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Heading } from '@radix-ui/themes';
 import type { CSSProperties } from 'react';
 import { Link, useParams } from 'react-router';
+import FamilyReading from './FamilyReading.tsx';
 import NotFound from './NotFound.tsx';
 import { PROFILE, type ProfileData } from './queries.ts';
 import ReaderGoal from './ReaderGoal.tsx';
@@ -49,6 +50,7 @@ export default function ProfilePage() {
       </Flex>
       <ReaderGoal profileId={profileId} goal={goal} today={data.family.today} />
       <Shelves items={shelf} profileId={profileId} />
+      <FamilyReading profileId={profileId} shelf={shelf} />
       <Flex>
         <Button asChild variant="ghost" color="gray">
           <Link to="/">Switch reader</Link>

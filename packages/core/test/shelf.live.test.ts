@@ -12,6 +12,7 @@ import {
   EVENT_DELETE_BATCH,
   finishEntry,
   getBook,
+  listCurrentReads,
   listShelf,
   logProgress,
   MAX_PAGE,
@@ -543,6 +544,35 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       }
       expect(await events(theirs.entry.id)).toEqual([]);
       expect((await current(theirs)).currentPage).toBeNull();
+    });
+  });
+
+  describe('what the family is reading', () => {
+    it('lists only the family’s own Reading now books, with no rating, review, page or date', async () => {
+      const mine = await newFamily();
+      const theirs = await newFamily();
+      const reading = await newBook('Holes');
+      const entry = await addToShelf(db, mine.familyId, mine.kidId, reading, 'currently-reading');
+      await logProgress(db, mine.familyId, entry!.id, { page: 12, source: 'web' });
+      await rateEntry(db, mine.familyId, entry!.id, 4);
+      await addToShelf(db, mine.familyId, mine.kidId, await newBook(), 'to-read');
+      await addToShelf(db, mine.familyId, mine.kidId, await newBook(), 'read');
+      await addToShelf(db, theirs.familyId, theirs.kidId, await newBook(), 'currently-reading');
+
+      const reads = await listCurrentReads(db, mine.familyId);
+      expect(reads).toEqual([{ profileId: mine.kidId, book: expect.objectContaining({ id: reading, title: 'Holes' }) }]);
+    });
+
+    it('puts the most recently changed book first', async () => {
+      const { familyId, kidId } = await newFamily();
+      const first = await newBook('First');
+      const second = await newBook('Second');
+      const earlier = await addToShelf(db, familyId, kidId, first, 'currently-reading');
+      await addToShelf(db, familyId, kidId, second, 'currently-reading');
+      expect((await listCurrentReads(db, familyId)).map((read) => read.book.id)).toEqual([second, first]);
+
+      await logProgress(db, familyId, earlier!.id, { page: 3, source: 'web' });
+      expect((await listCurrentReads(db, familyId)).map((read) => read.book.id)).toEqual([first, second]);
     });
   });
 

@@ -28,6 +28,7 @@ import {
   addToShelf,
   DateInFutureError,
   finishEntry,
+  listCurrentReads,
   listShelf,
   logProgress,
   MAX_GOAL_TARGET,
@@ -46,6 +47,7 @@ import {
   TooManyProfilesError,
   type BookSearchResult,
   type BookSourceErrorCode,
+  type CurrentRead,
   type Family,
   type Finish,
   type Profile,
@@ -178,6 +180,15 @@ JoinRequestRef.implement({
   }),
 });
 
+// Not a ShelfEntry: the rest of the family must not see a reader's rating, review, page or dates.
+const CurrentReadRef = builder.objectRef<CurrentRead>('CurrentRead');
+CurrentReadRef.implement({
+  fields: (t) => ({
+    profileId: t.exposeID('profileId'),
+    book: t.field({ type: BookRef, resolve: (read) => read.book }),
+  }),
+});
+
 const FamilyRef = builder.objectRef<Family>('Family');
 FamilyRef.implement({
   fields: (t) => ({
@@ -204,6 +215,11 @@ FamilyRef.implement({
       type: [ProfileRef],
       authScopes: { inFamily: true },
       resolve: (_family, _args, ctx) => listProfiles(ctx.db, ctx.familyId!),
+    }),
+    currentReads: t.field({
+      type: [CurrentReadRef],
+      authScopes: { inFamily: true },
+      resolve: (_family, _args, ctx) => listCurrentReads(ctx.db, ctx.familyId!),
     }),
   }),
 });

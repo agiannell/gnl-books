@@ -1,4 +1,4 @@
-import { graphql } from 'graphql';
+import { graphql, type GraphQLObjectType } from 'graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@gnl-books/core';
 
@@ -14,6 +14,7 @@ const {
   getProfile,
   createProfile,
   addToShelf,
+  listCurrentReads,
   listShelf,
   rateEntry,
   reviewEntry,
@@ -45,6 +46,7 @@ const {
   getProfile: vi.fn(),
   createProfile: vi.fn(),
   addToShelf: vi.fn(),
+  listCurrentReads: vi.fn(),
   listShelf: vi.fn(),
   rateEntry: vi.fn(),
   reviewEntry: vi.fn(),
@@ -82,6 +84,7 @@ vi.mock('@gnl-books/core', async () => {
     getProfile,
     createProfile,
     addToShelf,
+    listCurrentReads,
     listShelf,
     rateEntry,
     reviewEntry,
@@ -152,6 +155,7 @@ beforeEach(() => {
   getProfile.mockReset();
   createProfile.mockReset();
   addToShelf.mockReset();
+  listCurrentReads.mockReset();
   listShelf.mockReset();
   rateEntry.mockReset();
   reviewEntry.mockReset();
@@ -247,6 +251,36 @@ describe('family', () => {
   it('never exposes the PIN hash', async () => {
     const result = await run('{ family { parentPinHash } }', { familyId: 'family-1' });
     expect(result.errors?.[0]?.message).toMatch(/cannot query field/i);
+  });
+});
+
+describe('family.currentReads', () => {
+  const inFamily = { familyId: 'fam-1' };
+
+  it('is refused before the caller has a family, and never touches the database', async () => {
+    const result = await run('{ family { currentReads { profileId } } }');
+
+    expect(result.errors?.[0]?.extensions.code).toBe('FORBIDDEN');
+    expect(listCurrentReads).not.toHaveBeenCalled();
+  });
+
+  it('lists the books of the family named by the context', async () => {
+    getFamily.mockResolvedValue({ id: 'fam-1', name: 'The Gnls' });
+    listCurrentReads.mockResolvedValue([{ profileId: 'p-1', book: { id: 'b-1', title: 'Holes', authors: ['Louis Sachar'] } }]);
+
+    const result = await run('{ family { currentReads { profileId book { id title authors } } } }', inFamily);
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      family: { currentReads: [{ profileId: 'p-1', book: { id: 'b-1', title: 'Holes', authors: ['Louis Sachar'] } }] },
+    });
+    expect(listCurrentReads).toHaveBeenCalledExactlyOnceWith(db, 'fam-1');
+  });
+
+  it('offers nothing but who is reading and which book', () => {
+    const type = schema.getType('CurrentRead') as GraphQLObjectType;
+
+    expect(Object.keys(type.getFields()).sort()).toEqual(['book', 'profileId']);
   });
 });
 

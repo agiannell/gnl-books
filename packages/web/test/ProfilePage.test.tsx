@@ -8,6 +8,9 @@ import { UNREACHABLE } from '../src/errors.ts';
 import ProfilePage from '../src/ProfilePage.tsx';
 import { fakeApi } from './fakeApi.ts';
 
+// Its query would only add to the requests counted here.
+vi.mock('../src/FamilyReading.tsx', () => ({ default: () => null }));
+
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi(handlers);
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });

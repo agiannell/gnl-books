@@ -26,6 +26,30 @@ export const FAMILY = gql`
   }
 `;
 
+// The profiles ask for all that `FAMILY` does, so a new reader never leaves that query half cached.
+export const CURRENT_READS = gql`
+  query CurrentReads {
+    family {
+      id
+      profiles {
+        id
+        name
+        emoji
+        color
+      }
+      currentReads {
+        profileId
+        book {
+          id
+          title
+          authors
+          coverUrl
+        }
+      }
+    }
+  }
+`;
+
 export const PROFILE = gql`
   query ProfilePage($id: ID!) {
     family {
@@ -458,6 +482,15 @@ export interface SettingsJoinRequestsData {
 
 export interface FamilyData {
   family: { name: string; profiles: ProfileSummary[] };
+}
+
+export interface CurrentRead {
+  profileId: string;
+  book: { id: string; title: string; authors: string[]; coverUrl: string | null };
+}
+
+export interface CurrentReadsData {
+  family: { id: string; profiles: ProfileSummary[]; currentReads: CurrentRead[] };
 }
 
 export type ShelfName = 'TO_READ' | 'CURRENTLY_READING' | 'READ';

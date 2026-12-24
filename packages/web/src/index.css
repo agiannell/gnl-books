@@ -76,6 +76,39 @@ body {
   transform: translateY(-2px);
   box-shadow: var(--shadow-4);
 }
+
+/* Books arrive after the cards are shown: one line each keeps every card no taller than its avatar. */
+.reader-words {
+  flex: 1;
+  min-width: 0;
+}
+.reader-name {
+  display: block;
+  line-height: 1.45;
+  /* Takes back the room that keeps accents on capitals from being clipped. */
+  margin-block: -0.175em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader-reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.reader-books {
+  min-width: 0;
+}
+.reader-others {
+  line-height: 1.2;
+}
+.reader-title {
+  line-height: 1.5;
+  margin-block: -0.15em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .reader-avatar {
   display: inline-flex;
   align-items: center;
@@ -117,6 +150,10 @@ body {
   width: 40%;
   height: 40%;
   color: var(--accent-9);
+}
+.cover-xs {
+  width: 1.25rem;
+  border-radius: var(--radius-1);
 }
 .cover-sm {
   width: 3.5rem;
@@ -234,6 +271,17 @@ input[type='checkbox'] {
   flex: 1 1 12rem;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.shared-title {
+  overflow-wrap: anywhere;
+}
+/* As tall as its button, so the cards beside it do not shift when the words replace it. */
+.shared-action {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-7);
+  margin-top: var(--space-2);
 }
 
 .goal-track {
