@@ -128,14 +128,16 @@ export async function approveJoinRequest(db: Db, familyId: string, requestId: st
  */
 export async function denyJoinRequest(db: Db, familyId: string, requestId: string): Promise<boolean> {
   if (!isUuid(requestId)) return false;
-  const result = await db
-    .updateTable('join_requests')
-    .set({ denied_at: sql`now()`, created_at: sql`now()` })
-    .where('id', '=', requestId)
-    .where('family_id', '=', familyId)
-    .where('denied_at', 'is', null)
-    .where('created_at', '>', alive)
-    .executeTakeFirst();
+  const result = await withTransaction(db, (trx) =>
+    trx
+      .updateTable('join_requests')
+      .set({ denied_at: sql`now()`, created_at: sql`now()` })
+      .where('id', '=', requestId)
+      .where('family_id', '=', familyId)
+      .where('denied_at', 'is', null)
+      .where('created_at', '>', alive)
+      .executeTakeFirst(),
+  );
   return result.numUpdatedRows > 0n;
 }
 

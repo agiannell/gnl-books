@@ -85,7 +85,7 @@ export async function setFamilyTimezone(db: Db, familyId: string, timezone: stri
     if ((error as { code?: string }).code === '22023') throw new InvalidTimezoneError();
     throw error;
   }
-  await db.updateTable('families').set({ timezone }).where('id', '=', familyId).execute();
+  await withTransaction(db, (trx) => trx.updateTable('families').set({ timezone }).where('id', '=', familyId).execute());
 }
 
 // `parent_pin_hash` is deliberately not selected: it never leaves the data layer.
