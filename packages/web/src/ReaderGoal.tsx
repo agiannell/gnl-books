@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
+import { Button, Card, Flex, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
 import GoalProgress from './GoalProgress.tsx';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
@@ -15,11 +15,21 @@ function lastYearSummary({ year, target, booksRead }: GoalSummary): string {
   return `You set a goal of ${books(target)} in ${year}. This year is a fresh start!`;
 }
 
+const focusWithoutScrolling = (element: HTMLElement | null) => {
+  element?.focus({ preventScroll: true });
+};
+
+type FormToggle = {
+  openButtonRef?: typeof focusWithoutScrolling;
+  onOpen: () => void;
+  onClose: (announcement: string) => void;
+};
+
 function GoalForm({ profileId, year, currentTarget, onClose }: {
   profileId: string;
   year: number;
   currentTarget?: number;
-  onClose: () => void;
+  onClose: FormToggle['onClose'];
 }) {
   const [text, setText] = useState(currentTarget ? String(currentTarget) : '');
   const [problem, setProblem] = useState<string | null>(null);
@@ -41,7 +51,7 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
         );
       },
     });
-    if (saved) onClose();
+    if (saved) onClose(`Goal saved: ${books(target)} in ${year}.`);
   }
 
   const shownProblem = problem ?? error;
@@ -57,7 +67,7 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
           <Button type="submit" size="3" disabled={busy}>
             Save goal
           </Button>
-          <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onClose}>
+          <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => onClose('')}>
             Cancel
           </Button>
         </Flex>
@@ -67,15 +77,29 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
   );
 }
 
-function CurrentGoal({ profileId, goal }: { profileId: string; goal: GoalSummary }) {
+function CurrentGoal({ profileId, goal, openButtonRef, onOpen, onClose }: FormToggle & {
+  profileId: string;
+  goal: GoalSummary;
+}) {
   const [editing, setEditing] = useState(false);
+
+  function open() {
+    onOpen();
+    setEditing(true);
+  }
+
+  function close(announcement: string) {
+    setEditing(false);
+    onClose(announcement);
+  }
+
   return (
     <GoalProgress goal={goal}>
       {editing ? (
-        <GoalForm profileId={profileId} year={goal.year} currentTarget={goal.target} onClose={() => setEditing(false)} />
+        <GoalForm profileId={profileId} year={goal.year} currentTarget={goal.target} onClose={close} />
       ) : (
         <Flex>
-          <Button type="button" variant="ghost" onClick={() => setEditing(true)}>
+          <Button ref={openButtonRef} type="button" variant="ghost" onClick={open}>
             Change goal
           </Button>
         </Flex>
@@ -84,12 +108,25 @@ function CurrentGoal({ profileId, goal }: { profileId: string; goal: GoalSummary
   );
 }
 
-function GoalInvitation({ profileId, year }: { profileId: string; year: number }) {
+function GoalInvitation({ profileId, year, openButtonRef, onOpen, onClose }: FormToggle & {
+  profileId: string;
+  year: number;
+}) {
   const [open, setOpen] = useState(false);
   const { data, loading } = useQuery<LastYearGoalData>(LAST_YEAR_GOAL, {
     variables: { id: profileId, year: year - 1 },
     fetchPolicy: 'network-only',
   });
+
+  function openForm() {
+    onOpen();
+    setOpen(true);
+  }
+
+  function closeForm(announcement: string) {
+    setOpen(false);
+    onClose(announcement);
+  }
 
   if (loading) return null;
   const lastYear = data?.profile?.goal;
@@ -101,9 +138,9 @@ function GoalInvitation({ profileId, year }: { profileId: string; year: number }
           How many books would you like to read in {year}?
         </Text>
         {open ? (
-          <GoalForm profileId={profileId} year={year} onClose={() => setOpen(false)} />
+          <GoalForm profileId={profileId} year={year} onClose={closeForm} />
         ) : (
-          <Button type="button" onClick={() => setOpen(true)}>
+          <Button ref={openButtonRef} type="button" onClick={openForm}>
             Set a goal
           </Button>
         )}
@@ -117,8 +154,28 @@ export default function ReaderGoal({ profileId, goal, today }: {
   goal: GoalSummary | null;
   today: string;
 }) {
-  if (goal) return <CurrentGoal profileId={profileId} goal={goal} />;
+  const [formClosed, setFormClosed] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+
+  const formToggle: FormToggle = {
+    openButtonRef: formClosed ? focusWithoutScrolling : undefined,
+    // Emptied so that saving the same goal again is announced again.
+    onOpen: () => setAnnouncement(''),
+    onClose: (saved) => {
+      setAnnouncement(saved);
+      setFormClosed(true);
+    },
+  };
+
   const [year, month] = today.split('-').map(Number) as [number, number];
-  if (month === 12) return null;
-  return <GoalInvitation profileId={profileId} year={year} />;
+  return (
+    <>
+      {goal ? (
+        <CurrentGoal profileId={profileId} goal={goal} {...formToggle} />
+      ) : (
+        month !== 12 && <GoalInvitation profileId={profileId} year={year} {...formToggle} />
+      )}
+      <VisuallyHidden role="status">{announcement}</VisuallyHidden>
+    </>
+  );
 }

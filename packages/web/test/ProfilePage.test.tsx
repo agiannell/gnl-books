@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { UNREACHABLE } from '../src/errors.ts';
 import ProfilePage from '../src/ProfilePage.tsx';
@@ -320,5 +320,93 @@ describe('setting and changing a goal on the reader’s page', () => {
     await user.click(screen.getByRole('button', { name: 'Change goal' }));
     expect(box().value).toBe('12');
     expect(operations(api)).toEqual(['ProfilePage']);
+  });
+});
+
+describe('where focus goes when the goal form closes', () => {
+  const button = (name: string) => screen.getByRole('button', { name });
+  const announced = () => screen.getByRole('status').textContent;
+
+  const open = async (name: string, over: Record<string, unknown> = {}, handlers: Parameters<typeof fakeApi>[0] = {}) => {
+    renderAt('/p/p-2', { ProfilePage: newYear(over), LastYearGoal: lastYear(null), ...handlers });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name }));
+    return user;
+  };
+
+  const save = async (user: ReturnType<typeof userEvent.setup>, target: string) => {
+    await user.clear(box());
+    await user.type(box(), target);
+    await user.click(button('Save goal'));
+    await screen.findByRole('button', { name: 'Change goal' });
+  };
+
+  it.each([
+    ['Set a goal', {}],
+    ['Change goal', { goal: goal(2027, 12) }],
+  ])('returns to “%s” after Cancel, announcing nothing', async (name, over) => {
+    const user = await open(name, over);
+    await user.click(button('Cancel'));
+    expect(document.activeElement).toBe(button(name));
+    expect(announced()).toBe('');
+  });
+
+  it.each([
+    ['Set a goal', {}],
+    ['Change goal', { goal: goal(2027, 12) }],
+  ])('moves to “Change goal” and announces the goal after a save from “%s”', async (name, over) => {
+    const user = await open(name, over, { SetGoal: { data: { setGoal: goal(2027, 24) } } });
+    const region = screen.getByRole('status');
+    expect(region.textContent).toBe('');
+    await save(user, '24');
+    expect(document.activeElement).toBe(button('Change goal'));
+    expect(screen.getByRole('status')).toBe(region);
+    expect(region.textContent).toBe('Goal saved: 24 books in 2027.');
+  });
+
+  it('moves focus without scrolling the page', async () => {
+    const user = await open('Set a goal');
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    await user.click(button('Cancel'));
+    expect(focus.mock.contexts.at(-1)).toBe(button('Set a goal'));
+    expect(focus.mock.lastCall).toEqual([{ preventScroll: true }]);
+    focus.mockRestore();
+  });
+
+  it('empties the announcement when the form is opened again', async () => {
+    const user = await open('Change goal', { goal: goal(2027, 12) }, { SetGoal: { data: { setGoal: goal(2027, 12) } } });
+    await save(user, '12');
+    await user.click(button('Change goal'));
+    expect(announced()).toBe('');
+    await save(user, '12');
+    expect(announced()).toBe('Goal saved: 12 books in 2027.');
+  });
+
+  it('takes no focus and announces nothing when the page loads with a goal', async () => {
+    renderAt('/p/p-2', { ProfilePage: newYear({ goal: goal(2027, 12) }) });
+    await screen.findByRole('button', { name: 'Change goal' });
+    expect(document.activeElement).toBe(document.body);
+    expect(announced()).toBe('');
+  });
+
+  it('takes no focus and announces nothing when the page loads without a goal', async () => {
+    renderAt('/p/p-2', { ProfilePage: newYear(), LastYearGoal: lastYear(null) });
+    await screen.findByRole('button', { name: 'Set a goal' });
+    expect(document.activeElement).toBe(document.body);
+    expect(announced()).toBe('');
+  });
+
+  it('saves on a second try after a refusal, then moves to “Change goal”', async () => {
+    const user = await open('Set a goal', {}, {
+      SetGoal: [refusal('Try later'), { data: { setGoal: goal(2027, 12) } }],
+    });
+    await user.type(box(), '12');
+    await user.click(button('Save goal'));
+    await screen.findByRole('alert');
+    expect(box().value).toBe('12');
+    expect(announced()).toBe('');
+    await user.click(button('Save goal'));
+    await screen.findByRole('button', { name: 'Change goal' });
+    expect(document.activeElement).toBe(button('Change goal'));
   });
 });
