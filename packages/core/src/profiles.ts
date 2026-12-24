@@ -111,6 +111,39 @@ export async function deleteProfile(db: Db, familyId: string, profileId: string)
   });
 }
 
+export interface ProfileLook {
+  emoji: string | null;
+  color: string | null;
+}
+
+async function updateProfile(
+  db: Db,
+  familyId: string,
+  profileId: string,
+  changes: ProfileLook | { name: string },
+): Promise<Profile | undefined> {
+  if (!isUuid(profileId)) return undefined;
+  return withTransaction(db, async (trx) => {
+    const row = await trx
+      .updateTable('profiles')
+      .set(changes)
+      .where('id', '=', profileId)
+      .where('family_id', '=', familyId)
+      .returning(columns)
+      .executeTakeFirst();
+    return row && toProfile(row);
+  });
+}
+
+export function updateProfileLook(db: Db, familyId: string, profileId: string, { emoji, color }: ProfileLook) {
+  // Named one by one, so nothing else on the caller's object reaches the row.
+  return updateProfile(db, familyId, profileId, { emoji, color });
+}
+
+export function renameProfile(db: Db, familyId: string, profileId: string, name: string) {
+  return updateProfile(db, familyId, profileId, { name });
+}
+
 /**
  * Adds a profile to the family. The limit is checked and the row written in one
  * transaction, but DSQL only detects conflicting writes, so two simultaneous

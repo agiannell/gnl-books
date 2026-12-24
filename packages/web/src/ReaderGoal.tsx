@@ -1,6 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
+import { focusWithoutScrolling } from './focus.ts';
 import GoalProgress from './GoalProgress.tsx';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
 import { type GoalSummary, LAST_YEAR_GOAL, type LastYearGoalData, PROFILE, type ProfileData, SET_GOAL } from './queries.ts';
@@ -14,10 +15,6 @@ function lastYearSummary({ year, target, booksRead }: GoalSummary): string {
   if (booksRead > 0) return `You read ${books(booksRead)} toward your goal of ${target} in ${year}. Every book counts!`;
   return `You set a goal of ${books(target)} in ${year}. This year is a fresh start!`;
 }
-
-const focusWithoutScrolling = (element: HTMLElement | null) => {
-  element?.focus({ preventScroll: true });
-};
 
 type FormToggle = {
   openButtonRef?: typeof focusWithoutScrolling;
