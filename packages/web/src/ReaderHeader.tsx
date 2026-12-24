@@ -93,7 +93,12 @@ function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onS
           {/* Above the buttons, so it is on screen when they are at the bottom edge. */}
           {problem && <Alert>{problem}</Alert>}
           <Flex gap="3" align="center">
-            <span className="reader-avatar reader-avatar-sm" role="img" aria-label="Preview" style={readerColor(color)}>
+            <span
+              className="reader-avatar reader-avatar-sm look-preview"
+              role="img"
+              aria-label={`Preview: ${chosen || 'none'}`}
+              style={readerColor(color)}
+            >
               {chosen || <PersonIcon />}
             </span>
             {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
@@ -114,6 +119,7 @@ export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
   const [open, setOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const openButton = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLDivElement>(null);
 
   function toggle() {
     setAnnouncement('');
@@ -124,12 +130,14 @@ export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
     setOpen(false);
     setAnnouncement(message);
     openButton.current?.focus({ preventScroll: true });
+    // Not left to `focus()`, to which what the sticky header covers still counts as on screen.
+    title.current?.scrollIntoView({ block: 'nearest' });
   }
 
   return (
     <Flex direction="column" gap="3">
       <Flex align="center" justify="between" gap="4" wrap="wrap">
-        <div className="page-title" style={readerColor(profile.color)}>
+        <div ref={title} className="page-title" style={readerColor(profile.color)}>
           <span className="reader-avatar" aria-hidden="true">
             {profile.emoji ?? <PersonIcon width={28} height={28} />}
           </span>
@@ -137,7 +145,7 @@ export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
             <Heading as="h1" size={{ initial: '7', sm: '8' }}>
               {profile.name}
             </Heading>
-            <Button ref={openButton} type="button" variant="ghost" size="2" aria-expanded={open} onClick={toggle}>
+            <Button ref={openButton} type="button" variant="ghost" size="2" highContrast aria-expanded={open} onClick={toggle}>
               Change my look
             </Button>
           </Flex>

@@ -195,8 +195,15 @@ function Reader({
             </Badge>
           )}
           <Flex gap="2" wrap="wrap" ml="auto">
-            <Button ref={renameButton} type="button" variant="soft" aria-expanded={renaming} onClick={toggleRename}>
-              Rename {profile.name}
+            <Button
+              ref={renameButton}
+              type="button"
+              variant="soft"
+              aria-label={`Rename ${profile.name}`}
+              aria-expanded={renaming}
+              onClick={toggleRename}
+            >
+              Rename
             </Button>
             {!confirming && (
               <Button

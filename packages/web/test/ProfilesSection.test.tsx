@@ -92,9 +92,11 @@ describe('the readers section of the settings', () => {
     expect(items.map((li) => li.querySelector('strong')?.textContent)).toEqual(['Pat', 'Sam']);
     expect(items.map((li) => within(li).queryByText('Parent') !== null)).toEqual([true, false]);
     expect(items.map((li) => within(li).getAllByRole('button').map((b) => b.textContent))).toEqual([
-      ['Rename Pat', 'Delete Pat'],
-      ['Rename Sam', 'Delete Sam'],
+      ['Rename', 'Delete Pat'],
+      ['Rename', 'Delete Sam'],
     ]);
+    // The word alone is shown; the name a screen reader hears says whose.
+    expect(within(items[1]!).getByRole('button', { name: 'Rename Sam' })).toBeTruthy();
     // The emoji is a picture beside the name, hidden from screen readers; a reader without one has none.
     expect(items[1]!.querySelector('.reader-avatar')?.textContent).toBe('🦊');
     expect(items[0]!.querySelector('.reader-avatar')?.textContent).toBe('');

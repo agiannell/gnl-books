@@ -157,6 +157,8 @@ body {
 
 /* The page's own heading with the reader's face beside it. */
 .page-title {
+  /* Clears the sticky header when scrolled into view. */
+  scroll-margin-top: 4rem;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -164,6 +166,10 @@ body {
 
 .look-panel {
   max-width: 34rem;
+}
+.look-preview {
+  overflow: hidden;
+  white-space: nowrap;
 }
 .emoji-grid {
   display: grid;

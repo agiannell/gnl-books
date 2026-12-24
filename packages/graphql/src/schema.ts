@@ -563,7 +563,7 @@ builder.mutationType({
       },
     }),
 
-    // No PIN, because it is only decoration. It sets both: one left out is removed.
+    // No PIN, because it is only decoration.
     updateProfileLook: t.field({
       type: ProfileRef,
       authScopes: { inFamily: true },

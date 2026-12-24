@@ -157,7 +157,7 @@ const lookSaved = (emoji: string | null, color: string | null) => ({
 });
 
 const lookButton = () => screen.getByRole('button', { name: 'Change my look' });
-const preview = () => screen.getByRole('img', { name: 'Preview' });
+const preview = () => screen.getByRole('img', { name: /^Preview/ });
 const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
 const otherEmoji = () => screen.getByLabelText('Other emoji') as HTMLInputElement;
 const colorChoice = () => screen.getByLabelText('Color') as HTMLSelectElement;
@@ -189,6 +189,26 @@ describe('changing a reader’s look', () => {
     expect(pressed('Fox')).toBe('false');
     expect(headerEmoji()).toBe('🦊');
     expect(api.calls).toHaveLength(1);
+  });
+
+  it('says in the preview’s name which emoji is chosen', async () => {
+    const { user } = await openLook();
+    expect(preview().getAttribute('aria-label')).toBe('Preview: 🦊');
+    await user.click(screen.getByRole('button', { name: 'None' }));
+    expect(preview().getAttribute('aria-label')).toBe('Preview: none');
+  });
+
+  it.each(['Save', 'Cancel'])('brings the reader’s name and face into view on %s', async (action) => {
+    const scrolled: [Element, unknown][] = [];
+    const spy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (this: Element, options) {
+      scrolled.push([this, options]);
+    });
+    const { user } = await openLook({}, { UpdateProfileLook: lookSaved('🦊', '#3366cc') });
+    await user.click(screen.getByRole('button', { name: action }));
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Change my look' })).toBeNull());
+    const title = screen.getByRole('heading', { level: 1 }).closest('.page-title');
+    expect(scrolled).toEqual([[title, { block: 'nearest' }]]);
+    spy.mockRestore();
   });
 
   it('saves the pick, shows it at once, and returns focus to the button', async () => {

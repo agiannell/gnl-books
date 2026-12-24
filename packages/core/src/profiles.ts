@@ -116,7 +116,6 @@ export interface ProfileLook {
   color: string | null;
 }
 
-/** Undefined when the profile is not in this family. */
 async function updateProfile(
   db: Db,
   familyId: string,
