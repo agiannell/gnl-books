@@ -72,7 +72,6 @@ function Goal({ profileId, name, year, goal, edit, busy }: {
 
 /** Each reader's reading goal for one year at a time: set it, change it, or take it away. */
 export default function GoalsSection() {
-  // Null until an arrow is pressed: the API then answers for the family's current year.
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   const { data, loading, error, refetch } = useQuery<SettingsGoalsData>(SETTINGS_GOALS, {
     variables: { year: pickedYear },

@@ -198,6 +198,12 @@ describe('the invitation to set a goal', () => {
     expect(screen.queryByText(QUESTION)).toBeNull();
   });
 
+  it('takes no focus when it appears', async () => {
+    renderAt('/p/p-2', { ProfilePage: newYear(), LastYearGoal: lastYear(null) });
+    await screen.findByRole('button', { name: 'Set a goal' });
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('is not shown in December', async () => {
     const api = renderAt('/p/p-2', { ProfilePage: profile({}, '2026-12-31') });
     await screen.findByText('Want to read (0)');
@@ -225,6 +231,17 @@ describe('setting and changing a goal on the reader’s page', () => {
     await user.click(await screen.findByRole('button', { name: 'Set a goal' }));
     return { api, user };
   };
+
+  it('puts the cursor in the box when “Set a goal” is pressed', async () => {
+    await openInvitation();
+    expect(document.activeElement).toBe(box());
+  });
+
+  it('puts the cursor in the box when “Change goal” is pressed', async () => {
+    renderAt('/p/p-2', { ProfilePage: newYear({ goal: goal(2027, 12) }) });
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Change goal' }));
+    expect(document.activeElement).toBe(box());
+  });
 
   it('sets this year’s goal without asking for a PIN, and shows it at once', async () => {
     const { api, user } = await openInvitation({ SetGoal: { data: { setGoal: goal(2027, 24, 2) } } });

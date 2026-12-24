@@ -51,7 +51,7 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 10rem' }}>
             <Field label={`Books to read in ${year}`}>
-              <TextField.Root size="3" value={text} inputMode="numeric" onChange={(event) => setText(event.target.value)} />
+              <TextField.Root autoFocus size="3" value={text} inputMode="numeric" onChange={(event) => setText(event.target.value)} />
             </Field>
           </div>
           <Button type="submit" size="3" disabled={busy}>
@@ -92,7 +92,6 @@ function GoalInvitation({ profileId, year }: { profileId: string; year: number }
   });
 
   if (loading) return null;
-  // A failed request leaves no data, and the invitation then says nothing about last year.
   const lastYear = data?.profile?.goal;
   return (
     <Card size="3">
