@@ -14,7 +14,6 @@ import { denyJoinRequest } from '../src/joinRequests';
 const familyId = '00000000-0000-4000-8000-000000000001';
 const requestId = '00000000-0000-4000-8000-000000000002';
 
-/** A database that throws `failures` in turn, one per statement, then reports `updatedRows` changed. */
 function fakeDb({ failures = [], updatedRows = 1n }: { failures?: Error[]; updatedRows?: bigint } = {}) {
   const log: string[] = [];
   const connection: DatabaseConnection = {
