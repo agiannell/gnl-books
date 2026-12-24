@@ -22,7 +22,7 @@ describe('describeError', () => {
   it('hides the detail of a fault on the server', () => {
     expect(describeError(graphqlError('Internal server error', 'INTERNAL_SERVER_ERROR'))).toBe(SERVER_FAULT);
     expect(describeError(graphqlError('Cannot query field "x"', 'GRAPHQL_VALIDATION_FAILED'))).toBe(SERVER_FAULT);
-    expect(describeError(graphqlError('Family not found'))).toBe(SERVER_FAULT);
+    expect(describeError(graphqlError('Something broke'))).toBe(SERVER_FAULT);
     expect(describeError(serverError(502))).toBe(SERVER_FAULT);
   });
 

@@ -335,7 +335,7 @@ builder.queryType({
       // The id comes from the context, never from an argument.
       resolve: async (_root, _args, ctx) => {
         const family = await getFamily(ctx.db, ctx.familyId!);
-        if (!family) throw new GraphQLError('Family not found');
+        if (!family) throw new GraphQLError('Family not found', { extensions: { code: 'NOT_FOUND' } });
         return family;
       },
     }),
@@ -705,7 +705,7 @@ builder.mutationType({
           throw error;
         }
         const family = await getFamily(ctx.db, ctx.familyId!);
-        if (!family) throw new GraphQLError('Family not found');
+        if (!family) throw new GraphQLError('Family not found', { extensions: { code: 'NOT_FOUND' } });
         return family;
       },
     }),

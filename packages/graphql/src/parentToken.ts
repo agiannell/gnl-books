@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql';
 import { jwtVerify, SignJWT } from 'jose';
 
 // A signed-in kid holds the same Cognito session as a parent, and the API is
@@ -34,7 +35,11 @@ export function createParentTokens(secret: string, now: () => Date = () => new D
       const at = Math.floor(now().getTime() / 1000);
       const start = startedAt ? Math.floor(startedAt.getTime() / 1000) : at;
       const expires = Math.min(at + IDLE_TTL_SECONDS, start + MAX_LIFETIME_SECONDS);
-      if (expires <= at) throw new Error('The parent unlock has reached its maximum lifetime');
+      if (expires <= at) {
+        throw new GraphQLError('Parent unlock expired. Enter the PIN again.', {
+          extensions: { code: 'UNLOCK_EXPIRED' },
+        });
+      }
 
       const token = await new SignJWT({ fam: familyId, st: start })
         .setProtectedHeader({ alg: 'HS256' })

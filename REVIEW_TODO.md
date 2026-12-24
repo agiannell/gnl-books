@@ -38,8 +38,8 @@ Size: **S** is under an hour, **M** is a session, **L** is several sessions. **(
   - Accepted: a review starting with "- " shows the `'` after a Goodreads import.
 - [ ] **Retry the single-statement writes** (S) [6]
   - Wrap `setFamilyTimezone` (`core/src/families.ts`) and `denyJoinRequest` (`core/src/joinRequests.ts`) in `withTransaction`.
-- [ ] **Renew-at-cap error** (S) [6]
-  - Return a coded error (`UNLOCK_EXPIRED`), not a plain `Error` (`graphql/src/parentToken.ts:37`), and give "Family not found" a code.
+- [x] **Renew-at-cap error** (S) [6]
+  - `issue()` in `graphql/src/parentToken.ts` throws `UNLOCK_EXPIRED` when the cap passes during a renewal, and "Family not found" is `NOT_FOUND`. A renewal sent after the cap is still `FORBIDDEN`.
 - [x] **Duplicate `addToShelf` race** (S) [6]
   - On `23505` from an attempt that inserted, `addToShelf` (`core/src/shelf.ts`) runs its transaction once more, finds the entry and returns it, moving it if the other shelf was asked for. How DSQL itself reports this race has not been checked against the cluster.
 

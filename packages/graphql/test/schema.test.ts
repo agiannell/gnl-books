@@ -112,6 +112,7 @@ import {
 } from '@gnl-books/core';
 
 import type { Context } from '../src/context';
+import { createParentTokens, MAX_LIFETIME_SECONDS } from '../src/parentToken';
 import { schema } from '../src/schema';
 
 const db = {} as Db;
@@ -225,6 +226,11 @@ describe('family', () => {
     const result = await run('{ family { id name } }', { familyId: 'family-1' });
     expect(getFamily).toHaveBeenCalledWith(db, 'family-1');
     expect(result).toEqual({ data: { family: { id: 'family-1', name: 'Giannell' } } });
+  });
+
+  it('is NOT_FOUND when the family is missing', async () => {
+    getFamily.mockResolvedValue(undefined);
+    expect(codeOf(await run('{ family { name } }', { familyId: 'family-1' }))).toBe('NOT_FOUND');
   });
 
   it('takes no arguments, so an id cannot be passed', async () => {
@@ -382,6 +388,17 @@ describe('renewParentUnlock', () => {
     });
     expect(result.data).toEqual({ renewParentUnlock: { token: 'new-token', expiresAt: '2026-11-08T12:02:00.000Z' } });
     expect(parentTokens.issue).toHaveBeenCalledWith({ sub: 'sub-123', familyId: 'family-1', startedAt });
+  });
+
+  it('is UNLOCK_EXPIRED when the cap is reached during the renewal', async () => {
+    const result = await run(renew, {
+      familyId: 'family-1',
+      isParent: true,
+      parentUnlockStartedAt: new Date(Date.now() - MAX_LIFETIME_SECONDS * 1000),
+      parentTokens: createParentTokens('a'.repeat(48)),
+    });
+    expect(codeOf(result)).toBe('UNLOCK_EXPIRED');
+    expect(result.errors?.[0]?.message).toBe('Parent unlock expired. Enter the PIN again.');
   });
 });
 
@@ -1156,6 +1173,12 @@ describe('setTimezone', () => {
     expect(codeOf(await run(set('Asia/Tokyo'), { familyId: 'family-1', isParent: false }))).toBe('FORBIDDEN');
     expect(codeOf(await run(set('Asia/Tokyo')))).toBe('FORBIDDEN');
     expect(setFamilyTimezone).not.toHaveBeenCalled();
+  });
+
+  it('is NOT_FOUND when the family is missing', async () => {
+    getFamily.mockResolvedValue(undefined);
+    const result = await run(set('Asia/Tokyo'), { familyId: 'family-1', isParent: true });
+    expect(codeOf(result)).toBe('NOT_FOUND');
   });
 
   it('is BAD_USER_INPUT for a zone that is not recognised', async () => {

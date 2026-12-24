@@ -303,6 +303,22 @@ describe('keeping the unlock short', () => {
     expect(session.getToken()).toBeUndefined();
   });
 
+  it('asks for the PIN again, with no error, when the unlock has expired', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { session } = renderSettings({
+      UnlockParent: unlockReply('first'),
+      RenewParentUnlock: failure('UNLOCK_EXPIRED', 'Parent unlock expired. Enter the PIN again.'),
+    });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await enterPin(user, '1234');
+    await screen.findByRole('heading', { name: 'Settings' });
+    act(() => void vi.advanceTimersByTime(31_000));
+    await user.click(document.body);
+    await screen.findByRole('heading', { name: 'Parents only' });
+    expect(session.getToken()).toBeUndefined();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('stays locked when the lock comes while a renewal is still out', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let release: (value: unknown) => void = () => {};
