@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOOK_PAGE,
   FAMILY,
+  FINISH_DAY,
   PROFILE,
   SEARCH_BOOKS,
   SETTINGS_GOALS,
@@ -57,6 +58,7 @@ describe('the queries that read the family', () => {
     ['SettingsGoals', SETTINGS_GOALS],
     ['SettingsTimezone', SETTINGS_TIMEZONE],
     ['SettingsJoinRequests', SETTINGS_JOIN_REQUESTS],
+    ['FinishDay', FINISH_DAY],
   ])('%s asks for the family’s id', (_name, doc) => {
     expect(familyFields(doc)).toContain('id');
   });

@@ -376,11 +376,48 @@ export const ADD_TO_SHELF = gql`
     addToShelf(profileId: $profileId, bookId: $bookId, shelf: $shelf, dateRead: $dateRead, dateUnknown: $dateUnknown) {
       id
       shelf
+      rating
       dateRead
       currentPage
     }
   }
 `;
+
+// Apart from the goal, so that a goal that cannot be read does not take the day with it.
+export const FINISH_DAY = gql`
+  query FinishDay($profileId: ID!) {
+    family {
+      id
+      today
+    }
+    profile(id: $profileId) {
+      id
+      color
+    }
+  }
+`;
+
+export const FINISH_GOAL = gql`
+  query FinishGoal($profileId: ID!) {
+    profile(id: $profileId) {
+      id
+      goal {
+        year
+        target
+        booksRead
+      }
+    }
+  }
+`;
+
+export interface FinishDayData {
+  family: { id: string; today: string };
+  profile: { id: string; color: string | null } | null;
+}
+
+export interface FinishGoalData {
+  profile: { id: string; goal: GoalSummary | null } | null;
+}
 
 export interface MeData {
   me: { familyId: string | null };

@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
+import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
 import { seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
@@ -20,6 +21,7 @@ import {
 import { moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
+import { type SavedEntry, useCelebration } from './useCelebration.ts';
 
 // Matches the API's limit on a search.
 const MAX_QUERY_LENGTH = 200;
@@ -58,6 +60,8 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const [pending, setPending] = useState<Pending | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLDivElement>(null);
+  const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const shelfButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
   const current = added ?? shelved;
   const currentShelf = current?.shelf;
@@ -102,12 +106,15 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       });
       const bookId = imported.data?.importBook.id;
       if (!bookId) throw new Error('The book could not be saved');
-      const saved = await client.mutate<{ addToShelf: Shelved }>({
-        mutation: ADD_TO_SHELF,
-        variables: { profileId, bookId, shelf, ...finishedOn },
+      const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
+        const saved = await client.mutate<{ addToShelf: SavedEntry }>({
+          mutation: ADD_TO_SHELF,
+          variables: { profileId, bookId, shelf, ...finishedOn },
+        });
+        setAdded({ shelf, dateRead: saved.data!.addToShelf.dateRead });
+        return saved.data!.addToShelf;
       });
-      setAdded({ shelf, dateRead: saved.data?.addToShelf.dateRead ?? null });
-      setOutcome({ kind: 'added', text: done });
+      setOutcome(celebrating ? null : { kind: 'added', text: done });
     } catch (error) {
       setOutcome({ kind: 'failed', message: describeError(error) });
       // The save may have reached the server even though the reply did not.
@@ -122,7 +129,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
           <Cover url={hit.coverUrl} />
           <div className="book-body">
             <Flex direction="column" gap="1">
-              <Text as="div" size="4">
+              <Text as="div" size="4" ref={title} tabIndex={-1} className="below-header">
                 <Strong>{hit.title}</Strong>
               </Text>
               <Text as="div" size="2" color="gray">
@@ -188,6 +195,20 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
             </Flex>
           </div>
         </div>
+        {/* Below the row, not beside the cover, where a phone leaves it too narrow. */}
+        {celebration && (
+          <Flex direction="column" mt="3">
+            <FinishedCard
+              title={hit.title}
+              celebration={celebration}
+              onClose={() => {
+                closeCelebration();
+                title.current?.focus({ preventScroll: true });
+                title.current?.scrollIntoView({ block: 'nearest' });
+              }}
+            />
+          </Flex>
+        )}
       </Card>
     </li>
   );

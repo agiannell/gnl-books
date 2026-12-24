@@ -3,10 +3,12 @@ import { Button, Card, Flex, Grid, Heading, Text, TextField } from '@radix-ui/th
 import { type FormEvent, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
+import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
 import { ADD_MANUAL_BOOK, ADD_TO_SHELF, type ShelfName } from './queries.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
+import { type SavedEntry, useCelebration } from './useCelebration.ts';
 
 const SHELVES: { shelf: ShelfName; label: string }[] = [
   { shelf: 'TO_READ', label: 'Want to read' },
@@ -37,6 +39,10 @@ export default function ManualAddPage() {
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
   const card = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
+  // The form is emptied once the book is saved, and the card still has to name it.
+  const [finishedTitle, setFinishedTitle] = useState('');
   // The book is saved before it is shelved. If shelving fails, trying again with the same
   // details must reuse that book: manual books are not matched up, so a second save would be a duplicate.
   const saved = useRef<{ key: string; bookId: string } | null>(null);
@@ -59,6 +65,7 @@ export default function ManualAddPage() {
     event.preventDefault();
     if (busy) return;
     setAdded(null);
+    closeCelebration();
     const input = typedBook();
     if (typeof input === 'string') {
       setAsking(false);
@@ -99,9 +106,14 @@ export default function ManualAddPage() {
         if (!bookId) throw new Error('The book could not be saved');
         saved.current = { key, bookId };
       }
-      await client.mutate({ mutation: ADD_TO_SHELF, variables: { profileId, bookId, shelf, ...finishedOn } });
+      const variables = { profileId, bookId, shelf, ...finishedOn };
+      const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
+        const result = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
+        return result.data!.addToShelf;
+      });
       const label = SHELVES.find((s) => s.shelf === shelf)!.label;
-      setAdded(`Added “${input.title}” to ${label}`);
+      if (celebrating) setFinishedTitle(input.title);
+      else setAdded(`Added “${input.title}” to ${label}`);
       saved.current = null;
       setTitle('');
       setAuthors('');
@@ -125,7 +137,7 @@ export default function ManualAddPage() {
           <form onSubmit={submit}>
             <Flex direction="column" gap="4">
               <Field label="Title">
-                <TextField.Root size="3" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
+                <TextField.Root ref={titleInput} size="3" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
               </Field>
               <Field label="Authors, separated by commas">
                 <TextField.Root size="3" value={authors} onChange={(e) => setAuthors(e.target.value)} />
@@ -164,6 +176,16 @@ export default function ManualAddPage() {
           {asking && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
           {busy && <Loading>Adding…</Loading>}
           {added && <Status>{added}</Status>}
+          {celebration && (
+            <FinishedCard
+              title={finishedTitle}
+              celebration={celebration}
+              onClose={() => {
+                closeCelebration();
+                titleInput.current?.focus();
+              }}
+            />
+          )}
           {error && <Alert>{error}</Alert>}
         </Flex>
       </Card>

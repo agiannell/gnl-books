@@ -225,3 +225,85 @@ input[type='checkbox'] {
   max-width: 26rem;
   margin: var(--space-6) auto;
 }
+
+.below-header {
+  scroll-margin-top: 4.5rem;
+}
+
+.finished-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.goal-track {
+  height: 0.75rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--gray-a4);
+}
+.goal-fill {
+  width: var(--goal-to);
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-9);
+}
+
+/* Each piece is a lane as tall as the card, so that sliding it by its own height crosses the card. */
+.confetti {
+  display: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.confetti i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+.confetti i::before {
+  content: '';
+  position: absolute;
+  top: -1rem;
+  width: 0.5rem;
+  height: 0.75rem;
+  background: var(--confetti-color, var(--accent-9));
+  transform: rotate(25deg);
+}
+.confetti i:nth-child(3n + 1)::before {
+  background: var(--confetti-color, var(--amber-9));
+  transform: rotate(-40deg);
+}
+.confetti i:nth-child(3n + 2)::before {
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--confetti-color, var(--teal-9));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goal-fill {
+    animation: goal-grow 0.8s ease-out 0.3s both;
+  }
+  .confetti {
+    display: block;
+  }
+  .confetti i {
+    animation: confetti-fall 1.5s ease-in both;
+  }
+}
+
+@keyframes goal-grow {
+  from {
+    width: var(--goal-from);
+  }
+}
+@keyframes confetti-fall {
+  80% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(calc(100% + 1rem));
+    opacity: 0;
+  }
+}

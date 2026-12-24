@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
+import { finishReads } from './finishReads.ts';
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
-  const api = fakeApi(handlers);
+  const api = fakeApi({ ...finishReads, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
@@ -20,7 +21,9 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
 };
 
 const made = { data: { addManualBook: { __typename: 'Book', id: 'book-9' } } };
-const shelved = { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ' } } };
+const shelved = {
+  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', rating: null, dateRead: null, currentPage: null } },
+};
 
 const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 const fill = async (user: ReturnType<typeof userEvent.setup>, values: Record<string, string>) => {
@@ -160,7 +163,12 @@ describe('ManualAddPage', () => {
       await user.click(screen.getByRole('button', { name: 'Pick a date' }));
       await user.type(screen.getByLabelText('Date finished'), '2004-06-01{Enter}');
       await screen.findByRole('status');
-      expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'READ', dateRead: '2004-06-01' });
+      expect(api.variables[names(api).indexOf('AddToShelf')]).toEqual({
+        profileId: 'p-2',
+        bookId: 'book-9',
+        shelf: 'READ',
+        dateRead: '2004-06-01',
+      });
     });
 
     it('keeps what was typed on cancel, with focus back on the button', async () => {

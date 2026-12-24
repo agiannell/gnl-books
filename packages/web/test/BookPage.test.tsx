@@ -10,6 +10,7 @@ import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
+import { finishReads } from './finishReads.ts';
 
 // Locked by default, as a child at the computer finds it; `unlocked` starts a parent's session. The first
 // click in an unlocked session asks for a fresh token (that has its own tests), so it is answered here.
@@ -17,7 +18,7 @@ const renewed = () => ({
   data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
 });
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0], options: { unlocked?: boolean } = {}) => {
-  const api = fakeApi({ RenewParentUnlock: renewed, ...handlers });
+  const api = fakeApi({ RenewParentUnlock: renewed, ...finishReads, ...handlers });
   const session = createParentSession();
   if (options.unlocked) session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
   const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
@@ -387,7 +388,7 @@ describe('BookPage', () => {
     it('moves the book for the reader in the address and shows the new shelf', async () => {
       const api = renderAt(PATH, {
         BookPage: bookPage(),
-        AddToShelf: { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', dateRead: null, currentPage: null } } },
+        AddToShelf: { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, dateRead: null, currentPage: null } } },
       });
       const user = userEvent.setup();
       await screen.findByRole('heading', { name: 'Dog Man' });
@@ -399,7 +400,7 @@ describe('BookPage', () => {
     it('moves a read book back, and the date it was finished stays out of the way', async () => {
       renderAt(PATH, {
         BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14' }),
-        AddToShelf: { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', dateRead: '2026-02-14', currentPage: null } } },
+        AddToShelf: { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', rating: null, dateRead: '2026-02-14', currentPage: null } } },
       });
       const user = userEvent.setup();
       await screen.findByText(/Finished Feb 14, 2026/);
@@ -410,7 +411,7 @@ describe('BookPage', () => {
 
   describe('moving a book to Read', () => {
     const movedTo = (dateRead: string | null) => ({
-      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', dateRead, currentPage: null } },
+      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateRead, currentPage: null } },
     });
     const open = async (entry: Record<string, unknown> = {}) => {
       const api = renderAt(PATH, { BookPage: bookPage(entry), AddToShelf: movedTo(null) });
