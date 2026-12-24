@@ -1,6 +1,6 @@
 # App review — summary
 
-> A snapshot as of 2026-11-12; file names in it may have moved since (for example `test.yml`/`deploy.yml`, `CONTEXT.md` and `TODO.md`). [`REVIEW_TODO.md`](REVIEW_TODO.md) tracks what has been done.
+> A snapshot as of 2026-11-12, not a list of open work. Much has changed since, including file names (for example `test.yml`/`deploy.yml`, `CONTEXT.md` and `TODO.md`). Open work is in [GitHub issues](https://github.com/agiannell/gnl-books/issues).
 
 Reviewed 2026-11-12, at the point where the web app, API, open sign-up and join requests are deployed and
 working. Scope: hardcoded configuration, UX (seamless for a family on a shared tablet, nothing confusing,
@@ -9,7 +9,7 @@ features a user would expect), and code structure, bloat, design and best practi
 
 Findings come from three read-only passes (web UX, API and core, infra/CI/config). The high-severity claims
 were checked against the code. Items marked **(verify)** are inferences that need confirming before acting
-on them. The task list is in [`REVIEW_TODO.md`](REVIEW_TODO.md).
+on them.
 
 ## 1. Overall
 
@@ -140,12 +140,8 @@ The debts are of four kinds:
 - **Possible orphan rows:** `deleteProfile` can race with `addToShelf` or `setGoal`. Whether that leaves orphan rows depends on whether DSQL enforces the `references` clauses **(verify)**.
 - **Duplicate-entry race:** two simultaneous adds of the same book hit the unique index with `23505`, which isn't retryable, so the caller sees a server error.
 
-**Security and abuse**
-- **Introspection:** it isn't explicitly disabled in production.
-- **PIN lockout:** it never escalates (the counter resets after each lock), allowing about 480 guesses a day.
-- **Join-request spam:** after a denial, the same person can ask again at once. A few Cognito accounts can also fill a family's 5-request cap for 7 days.
-- **Email lookup:** a request matches any member's email, not only a parent's, and the email index isn't unique, so a duplicate email picks a family nondeterministically.
-- **Timing:** an unknown email does less work than a known one, so response time could hint at which emails have families. This is low risk.
+**Security**
+- Security work is tracked privately.
 
 **Observability**
 - Logs are plain `console.*` with no request id, operation name or structure, and there are no metrics for search failures or retry counts.
@@ -182,11 +178,6 @@ The debts are of four kinds:
 **Linting and formatting**
 - **Lint:** only `packages/web` has a lint script (oxlint), and CI never runs it.
 - **Formatting:** there is no formatter (Prettier/Biome) or `.editorconfig`, and the style already varies.
-
-**Network edge**
-- **API bypass:** the API Gateway `execute-api` URL is public and skips CloudFront.
-- **Throttle:** it applies to the whole stage, so one noisy caller can use it all up.
-- **Open sign-up protections:** there is no WAF, CAPTCHA or SES. Cognito's built-in email (about 50 a day) is easy to exhaust.
 
 **Migrations**
 - **Forward only:** applied DDL stays if the deploy rolls back.

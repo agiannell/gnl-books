@@ -62,11 +62,13 @@ Every push to `main` deploys from GitHub Actions once the checks pass for that c
 
 ## Documentation
 
+Open work is in [GitHub issues](https://github.com/agiannell/gnl-books/issues).
+
 | File | Contents |
 |---|---|
 | [`HANDOFF.md`](HANDOFF.md) | Current state, decisions already made, access, deploy and verify runbook. Start here when picking the project up. |
 | [`PLAN.md`](PLAN.md) | The original design: schema, API, auth, build order. The Alexa and Echo Show parts are shelved. |
-| [`REVIEW_SUMMARY.md`](REVIEW_SUMMARY.md), [`REVIEW_TODO.md`](REVIEW_TODO.md) | The latest whole-app review and the tasks it produced. |
+| [`REVIEW_SUMMARY.md`](REVIEW_SUMMARY.md) | A whole-app review, as of 2026-11-12. |
 | [`CLAUDE.md`](CLAUDE.md) | Conventions and traps for AI coding assistants; also a dense reference for people. Each workspace has one too. |
 
 ## Status
