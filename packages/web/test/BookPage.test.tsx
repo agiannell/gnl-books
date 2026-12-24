@@ -1,13 +1,14 @@
 import { gql } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { UNREACHABLE } from '../src/errors.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
+import { BOOK_PAGE } from '../src/queries.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
@@ -30,7 +31,7 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0], options
       </ParentSessionProvider>
     </ApolloProvider>,
   );
-  return api;
+  return Object.assign(api, { client, router });
 };
 
 const entryFields = (over: Record<string, unknown> = {}) => ({
@@ -237,18 +238,20 @@ describe('BookPage', () => {
       });
       const user = userEvent.setup();
       const box = (await screen.findByLabelText(/what did you think/i)) as HTMLTextAreaElement;
-      const save = screen.getByRole('button', { name: 'Save review' }) as HTMLButtonElement;
+      const save = screen.getByRole('button', { name: 'Save review' });
       expect(box.value).toBe('Fun');
-      expect(save.disabled).toBe(true);
+      expect(save.getAttribute('aria-disabled')).toBe('true');
       await user.type(box, ' ');
-      expect(save.disabled).toBe(true);
+      expect(save.getAttribute('aria-disabled')).toBe('true');
+      await user.click(save);
+      expect(names(api)).toEqual(['BookPage']);
       await user.clear(box);
       await user.type(box, '  Very fun ');
-      expect(save.disabled).toBe(false);
+      expect(save.getAttribute('aria-disabled')).toBe('false');
       await user.click(save);
-      await waitFor(() => expect((screen.getByRole('button', { name: 'Save review' }) as HTMLButtonElement).disabled).toBe(true));
+      await waitFor(() => expect(box.value).toBe('Very fun'));
+      expect(save.getAttribute('aria-disabled')).toBe('true');
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', review: 'Very fun' });
-      expect((screen.getByLabelText(/what did you think/i) as HTMLTextAreaElement).value).toBe('Very fun');
     });
 
     it('clears a review by saving it empty', async () => {
@@ -270,6 +273,180 @@ describe('BookPage', () => {
       await user.click(screen.getByRole('button', { name: 'Save review' }));
       expect((await screen.findByRole('alert')).textContent).toContain('Review must be at most 5000');
       expect((screen.getByLabelText(/what did you think/i) as HTMLTextAreaElement).value).toBe('Good');
+    });
+
+    const open = async (handlers: Parameters<typeof fakeApi>[0]) => {
+      const api = renderAt(PATH, handlers);
+      const user = userEvent.setup();
+      const box = (await screen.findByLabelText(/what did you think/i)) as HTMLTextAreaElement;
+      const save = screen.getByRole('button', { name: 'Save review' });
+      return { api, user, box, save };
+    };
+    const reviewShown = () => (screen.getByLabelText(/what did you think/i) as HTMLTextAreaElement).value;
+    const savedAs = (review: string | null) => reply('reviewBook', { review });
+    const held = () => {
+      let release: (value: unknown) => void = () => {};
+      const answer = new Promise((resolve) => (release = resolve));
+      return { handler: () => answer, release };
+    };
+    const changedElsewhere = () => [bookPage({ review: 'Fun' }), bookPage({ review: 'From elsewhere', rating: 3 })];
+    const startSaving = async (first: string) => {
+      const saving = held();
+      const page = await open({
+        BookPage: changedElsewhere(),
+        ReviewBook: saving.handler,
+      });
+      await page.user.clear(page.box);
+      await page.user.type(page.box, first);
+      await page.user.click(page.save);
+      return { ...page, release: () => saving.release(savedAs(first.trim())) };
+    };
+    const refresh = async (api: ReturnType<typeof renderAt>) => {
+      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+      // The cache has the new page before React has rendered it.
+      await screen.findByText('3 out of 5 stars');
+    };
+    const settled = () => waitFor(() => expect(screen.getByRole('button', { name: '1 star' }).hasAttribute('disabled')).toBe(false));
+
+    it('keeps focus on the button after a save from the keyboard', async () => {
+      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: savedAs('Good') });
+      await user.type(box, 'Good');
+      await user.tab();
+      await user.keyboard('{Enter}');
+      await settled();
+      expect(save.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(save);
+    });
+
+    it('keeps what is typed while a save is running, and offers to save it', async () => {
+      const { user, box, save, release } = await startSaving('Very fun');
+      await user.type(box, '!');
+      release();
+      await settled();
+      expect(reviewShown()).toBe('Very fun!');
+      expect(save.getAttribute('aria-disabled')).toBe('false');
+      expect(document.activeElement).toBe(box);
+    });
+
+    it('keeps the old review typed back while a save is running', async () => {
+      const { user, box, release } = await startSaving('Very fun');
+      await user.clear(box);
+      await user.type(box, 'Fun');
+      release();
+      await settled();
+      expect(reviewShown()).toBe('Fun');
+    });
+
+    it('sends one save however often the button is pressed while it runs', async () => {
+      const { api, user, save, release } = await startSaving('Very fun');
+      await user.click(save);
+      expect(names(api)).toEqual(['BookPage', 'ReviewBook']);
+      release();
+      await settled();
+    });
+
+    it('keeps newer typing when a refresh lands during a save', async () => {
+      const { api, user, box, release } = await startSaving('Very fun');
+      await user.clear(box);
+      await user.type(box, 'Fun');
+      await refresh(api);
+      expect(reviewShown()).toBe('Fun');
+      release();
+      await settled();
+      expect(reviewShown()).toBe('Fun');
+    });
+
+    it('keeps newer typing when a refresh lands after a save', async () => {
+      const { api, user, box, release } = await startSaving('Very fun');
+      await user.type(box, '!');
+      release();
+      await settled();
+      await refresh(api);
+      expect(reviewShown()).toBe('Very fun!');
+    });
+
+    it('shows a review changed elsewhere when nothing typed is unsaved', async () => {
+      const { api, user, box } = await open({ BookPage: changedElsewhere() });
+      await user.type(box, '!{Backspace}');
+      await refresh(api);
+      await waitFor(() => expect(reviewShown()).toBe('From elsewhere'));
+    });
+
+    it('shows a review changed elsewhere after a refused save, once nothing typed is unsaved', async () => {
+      const { api, user, box, save } = await open({ BookPage: changedElsewhere(), ReviewBook: failure('Too long') });
+      await user.type(box, '!');
+      await user.click(save);
+      await screen.findByRole('alert');
+      await user.type(box, '{Backspace}');
+      await refresh(api);
+      await waitFor(() => expect(reviewShown()).toBe('From elsewhere'));
+    });
+
+    it('keeps unsaved typing when the review changed elsewhere', async () => {
+      const { api, user, box, save } = await open({ BookPage: changedElsewhere() });
+      await user.type(box, '!');
+      await refresh(api);
+      expect(reviewShown()).toBe('Fun!');
+      expect(save.getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('shows a review changed elsewhere after its own save, once nothing typed is unsaved', async () => {
+      const { api, user, box, save } = await open({ BookPage: changedElsewhere(), ReviewBook: savedAs('Good') });
+      await user.clear(box);
+      await user.type(box, 'Good');
+      await user.click(save);
+      await settled();
+      await user.type(box, '!{Backspace}');
+      await refresh(api);
+      expect(reviewShown()).toBe('From elsewhere');
+    });
+
+    it('drops the refusal once the reader types', async () => {
+      const { user, box, save } = await open({ BookPage: bookPage({ review: 'Fun' }), ReviewBook: failure('Too long') });
+      await user.type(box, '!');
+      await user.click(save);
+      await screen.findByRole('alert');
+      await user.type(box, '{Backspace}');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('says why a save was refused inside its own panel, keeping focus in place', async () => {
+      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: failure('Too long') });
+      await user.type(box, 'Good');
+      await user.click(save);
+      const panel = within(screen.getByRole('region', { name: 'Review' }));
+      expect((await panel.findByRole('alert')).textContent).toContain('Too long');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(document.activeElement).toBe(save);
+    });
+
+    it('scrolls a refusal onto the screen, no further than needed', async () => {
+      const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: failure('Too long') });
+      await user.type(box, 'Good');
+      await user.click(save);
+      const alert = await screen.findByRole('alert');
+      expect((scroll.mock.contexts[0] as HTMLElement).contains(alert)).toBe(true);
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+      scroll.mockRestore();
+    });
+
+    it('drops the refusal on the next try', async () => {
+      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: [failure('Too long'), savedAs('Good')] });
+      await user.type(box, 'Good');
+      await user.click(save);
+      await screen.findByRole('alert');
+      await user.click(save);
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+
+    it('shows the other book’s review when going straight to another book', async () => {
+      const page = bookPage({ review: 'Fun' });
+      page.data.profile.shelf.push(...bookPage({ id: 'e-2', review: 'Scary' }, { id: 'b-2' }).data.profile.shelf);
+      const { api, user, box } = await open({ BookPage: page });
+      await user.type(box, ' unsaved');
+      await act(() => api.router.navigate('/p/p-2/book/b-2'));
+      await waitFor(() => expect(reviewShown()).toBe('Scary'));
     });
   });
 

@@ -58,18 +58,37 @@ function Rating({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
   );
 }
 
+const scrollOntoScreen = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' });
+
 function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy: boolean }) {
   const saved = entry.review ?? '';
-  const [text, setText] = useState(saved);
-  const changed = text.trim() !== saved;
+  const [typed, setTyped] = useState<string | null>(null);
+  const [beingSaved, setBeingSaved] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const text = typed ?? saved;
+  const unavailable = busy || text.trim() === saved;
+
+  const [savedBefore, setSavedBefore] = useState(saved);
+  if (saved !== savedBefore) {
+    setSavedBefore(saved);
+    const ownSaveLanded = saved === beingSaved?.trim();
+    const nothingUnsaved = beingSaved === null && typed?.trim() === savedBefore;
+    if (ownSaveLanded ? typed === beingSaved : nothingUnsaved) setTyped(null);
+    if (ownSaveLanded) setBeingSaved(null);
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (unavailable) return;
+    setProblem(null);
+    setBeingSaved(text);
+    const variables = { shelfEntryId: entry.id, review: text.trim() };
+    if (!(await edit({ mutation: REVIEW_BOOK, variables }, setProblem))) setBeingSaved(null);
+  }
+
   return (
     <Panel id="review-heading" title="Review">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void edit({ mutation: REVIEW_BOOK, variables: { shelfEntryId: entry.id, review: text.trim() } });
-        }}
-      >
+      <form onSubmit={(event) => void save(event)}>
         <Flex direction="column" gap="3" align="start">
           <div style={{ width: '100%' }}>
             <Field label="What did you think?">
@@ -78,15 +97,24 @@ function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
                 rows={5}
                 value={text}
                 maxLength={MAX_REVIEW_CHARACTERS}
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => {
+                  setTyped(event.target.value);
+                  setProblem(null);
+                }}
               />
             </Field>
           </div>
-          <Button type="submit" disabled={busy || !changed}>
+          {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
+          <Button type="submit" aria-disabled={unavailable} data-disabled={unavailable || undefined}>
             Save review
           </Button>
         </Flex>
       </form>
+      {problem && (
+        <div ref={scrollOntoScreen}>
+          <Alert>{problem}</Alert>
+        </div>
+      )}
     </Panel>
   );
 }
@@ -412,7 +440,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           />
         )}
         <Rating entry={entry} edit={edit} busy={busy} />
-        <Review key={`review-${entry.id}-${entry.review ?? ''}`} entry={entry} edit={edit} busy={busy} />
+        <Review key={`review-${entry.id}`} entry={entry} edit={edit} busy={busy} />
         <Move key={`move-${entry.id}`} entry={entry} move={move} busy={busy} />
         {/* After "Move to", so that moving a book to Read does not push that panel down. */}
         {entry.shelf === 'READ' && (
