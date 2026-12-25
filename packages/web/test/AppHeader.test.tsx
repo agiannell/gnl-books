@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,14 +13,27 @@ vi.mock('react-oidc-context', () => ({ useAuth }));
 // The pages are tested on their own; the reader's page is real, so a change of look can be made there.
 vi.mock('../src/Home.tsx', () => ({ default: () => <p>picker page</p> }));
 vi.mock('../src/BookPage.tsx', () => ({ default: () => <p>book page</p> }));
-vi.mock('../src/SearchPage.tsx', () => ({
-  default: () => (
-    <>
-      <p>search page</p>
-      <button type="button">in the page</button>
-    </>
-  ),
-}));
+vi.mock('../src/SearchPage.tsx', async () => {
+  const { useState } = await import('react');
+  return {
+    default: function SearchPage() {
+      const [formOpen, setFormOpen] = useState(false);
+      return (
+        <>
+          <p>search page</p>
+          <input aria-label="text field" />
+          <select aria-label="dropdown">
+            <option>one</option>
+          </select>
+          <button type="button" onClick={() => setFormOpen(true)}>
+            open a form
+          </button>
+          {formOpen && <input aria-label="form field" autoFocus />}
+        </>
+      );
+    },
+  };
+});
 vi.mock('../src/ManualAddPage.tsx', () => ({ default: () => <p>add page</p> }));
 vi.mock('../src/SettingsPage.tsx', () => ({ default: () => <p>settings page</p> }));
 vi.mock('../src/FamilyReading.tsx', () => ({ default: () => null }));
@@ -228,46 +241,85 @@ describe('signing out', () => {
   const askOnSearchPage = async () => {
     renderAt('/p/p-2/search');
     await switchSam();
-    await userEvent.click(signOutButton());
-    return screen.getByRole('button', { name: 'in the page' });
+    const user = userEvent.setup();
+    await user.click(signOutButton());
+    return user;
   };
 
-  it('closes when the keyboard moves into the page, leaving the focus there', async () => {
-    const inPage = await askOnSearchPage();
-    act(() => inPage.focus());
-    expect(question()).toBeNull();
-    expect(document.activeElement).toBe(inPage);
+  const textField = () => screen.getByRole('textbox', { name: 'text field' });
+  const dropdown = () => screen.getByRole('combobox', { name: 'dropdown' });
+  const openFormButton = () => screen.getByRole('button', { name: 'open a form' });
+
+  it.each([
+    ['a text field', textField],
+    ['a dropdown', dropdown],
+    ['a button', openFormButton],
+    ['text', () => screen.getByText('search page')],
+  ])('stays open on a click on %s in the page', async (_, target) => {
+    const user = await askOnSearchPage();
+    await user.click(target());
+    expect(question()).toBeTruthy();
   });
 
-  it('scrolls what the keyboard moved to out from under the header', async () => {
+  it('stays open while typing in the page', async () => {
+    const user = await askOnSearchPage();
+    await user.type(textField(), 'owl');
+    expect(question()).toBeTruthy();
+  });
+
+  it('closes when Tab moves into the page, leaving the focus there', async () => {
+    const user = await askOnSearchPage();
+    // Past the question's two buttons.
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(question()).toBeNull();
+    expect(document.activeElement).toBe(textField());
+  });
+
+  it('closes when Shift+Tab moves to something in the page, leaving the focus there', async () => {
+    const user = await askOnSearchPage();
+    await user.click(dropdown());
+    await user.tab({ shift: true });
+    expect(question()).toBeNull();
+    expect(document.activeElement).toBe(textField());
+  });
+
+  it('scrolls what Tab moved to out from under the header', async () => {
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
-    const inPage = await askOnSearchPage();
+    const user = await askOnSearchPage();
+    await user.click(textField());
     vi.spyOn(document.querySelector('header')!, 'getBoundingClientRect').mockReturnValue({ bottom: 63 } as DOMRect);
-    vi.spyOn(inPage, 'getBoundingClientRect').mockReturnValue({ top: 20 } as DOMRect);
-    act(() => inPage.focus());
+    vi.spyOn(dropdown(), 'getBoundingClientRect').mockReturnValue({ top: 20 } as DOMRect);
+    await user.tab();
     await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, -51));
     scrollBy.mockRestore();
   });
 
-  it('stays open when a click focuses something in the page', async () => {
-    const inPage = await askOnSearchPage();
-    // What a browser answers for focus that came from the mouse; happy-dom always says yes.
-    vi.spyOn(inPage, 'matches').mockReturnValue(false);
-    act(() => inPage.focus());
+  it('stays open when Tab moves within the header', async () => {
+    const user = await askOnSearchPage();
+    await user.tab();
+    expect(document.activeElement).toBe(within(question()!).getByRole('button', { name: 'Sign out' }));
     expect(question()).toBeTruthy();
   });
 
-  it('stays open when focus moves within the header', async () => {
-    await askOnSearchPage();
-    act(() => gear()!.focus());
-    expect(question()).toBeTruthy();
-  });
-
-  it('stays open when focus goes nowhere, as on a click that focuses nothing', async () => {
-    await askOnSearchPage();
-    act(() => (document.activeElement as HTMLElement).blur());
+  it('stays open when Tab leaves the document', async () => {
+    const user = await askOnSearchPage();
+    await user.click(openFormButton());
+    await user.click(screen.getByRole('textbox', { name: 'form field' }));
+    await user.tab();
     expect(document.activeElement).toBe(document.body);
     expect(question()).toBeTruthy();
+  });
+
+  it('stays open, with no React warning, when a form that opens takes the focus', async () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const user = await askOnSearchPage();
+    await user.click(openFormButton());
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'form field' }));
+    expect(question()).toBeTruthy();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it('forgets the question when the page changes', async () => {

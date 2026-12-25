@@ -2,7 +2,6 @@ import { useQuery } from '@apollo/client/react';
 import { GearIcon, PersonIcon, ReaderIcon } from '@radix-ui/react-icons';
 import { Button, Container, Flex, IconButton, Text } from '@radix-ui/themes';
 import { useEffect, useId, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { useAuth } from 'react-oidc-context';
 import { Link, useLocation, useParams } from 'react-router';
 import { logoutUrl } from './config.ts';
@@ -59,16 +58,17 @@ function SignedInHeader() {
   // The open question makes the header tall enough to hide what the keyboard moves to in the page.
   useEffect(() => {
     if (!asking) return;
-    function closeForKeyboardFocus({ target }: FocusEvent) {
+    // The Tab key, not focus: a clicked text field takes focus too, and closing then moves it from under the pointer.
+    function closeForTabIntoPage({ key }: KeyboardEvent) {
       const header = headerRef.current!;
-      // Not for a click: closing on mouse down would move the page out from under it.
-      if (!(target instanceof Element) || header.contains(target) || !target.matches(':focus-visible')) return;
-      flushSync(() => setAsking(false));
-      // After the browser's own scrolling, which counts what the header covers as on screen.
-      requestAnimationFrame(() => scrollClearOf(header, target));
+      const focused = document.activeElement;
+      if (key !== 'Tab' || !focused || focused === document.body || header.contains(focused)) return;
+      setAsking(false);
+      // By the next frame the question is gone, so the header has its new height.
+      requestAnimationFrame(() => scrollClearOf(header, focused));
     }
-    document.addEventListener('focusin', closeForKeyboardFocus);
-    return () => document.removeEventListener('focusin', closeForKeyboardFocus);
+    document.addEventListener('keyup', closeForTabIntoPage);
+    return () => document.removeEventListener('keyup', closeForTabIntoPage);
   }, [asking]);
 
   function staySignedIn() {
