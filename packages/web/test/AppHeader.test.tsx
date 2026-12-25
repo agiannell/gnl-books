@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,14 @@ vi.mock('react-oidc-context', () => ({ useAuth }));
 // The pages are tested on their own; the reader's page is real, so a change of look can be made there.
 vi.mock('../src/Home.tsx', () => ({ default: () => <p>picker page</p> }));
 vi.mock('../src/BookPage.tsx', () => ({ default: () => <p>book page</p> }));
-vi.mock('../src/SearchPage.tsx', () => ({ default: () => <p>search page</p> }));
+vi.mock('../src/SearchPage.tsx', () => ({
+  default: () => (
+    <>
+      <p>search page</p>
+      <button type="button">in the page</button>
+    </>
+  ),
+}));
 vi.mock('../src/ManualAddPage.tsx', () => ({ default: () => <p>add page</p> }));
 vi.mock('../src/SettingsPage.tsx', () => ({ default: () => <p>settings page</p> }));
 vi.mock('../src/FamilyReading.tsx', () => ({ default: () => null }));
@@ -124,6 +131,18 @@ describe('the reader in the header', () => {
     expect(readerLink()).toBeNull();
   });
 
+  it('is still known after a visit to who’s reading, without asking again', async () => {
+    const { router, operations } = renderAt('/p/p-2/search');
+    await switchSam();
+    await router.navigate('/');
+    await screen.findByText('picker page');
+    await router.navigate('/p/p-2/search');
+    await switchSam();
+    // Gives a wrongly sent request time to leave.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(operations().filter((name) => name === 'Family')).toHaveLength(1);
+  });
+
   it('shows a new look at once', async () => {
     renderAt('/p/p-2', {
       ProfilePage: {
@@ -192,6 +211,63 @@ describe('signing out', () => {
     expect(question()).toBeNull();
     expect(document.activeElement).toBe(signOutButton());
     expect(removeUser).not.toHaveBeenCalled();
+  });
+
+  it('closes on a second press of the header’s button, which says whether it is open', async () => {
+    renderAt('/');
+    const user = userEvent.setup();
+    const button = signOutButton();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    await user.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    await user.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(question()).toBeNull();
+  });
+
+  const askOnSearchPage = async () => {
+    renderAt('/p/p-2/search');
+    await switchSam();
+    await userEvent.click(signOutButton());
+    return screen.getByRole('button', { name: 'in the page' });
+  };
+
+  it('closes when the keyboard moves into the page, leaving the focus there', async () => {
+    const inPage = await askOnSearchPage();
+    act(() => inPage.focus());
+    expect(question()).toBeNull();
+    expect(document.activeElement).toBe(inPage);
+  });
+
+  it('scrolls what the keyboard moved to out from under the header', async () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const inPage = await askOnSearchPage();
+    vi.spyOn(document.querySelector('header')!, 'getBoundingClientRect').mockReturnValue({ bottom: 63 } as DOMRect);
+    vi.spyOn(inPage, 'getBoundingClientRect').mockReturnValue({ top: 20 } as DOMRect);
+    act(() => inPage.focus());
+    await waitFor(() => expect(scrollBy).toHaveBeenCalledWith(0, -51));
+    scrollBy.mockRestore();
+  });
+
+  it('stays open when a click focuses something in the page', async () => {
+    const inPage = await askOnSearchPage();
+    // What a browser answers for focus that came from the mouse; happy-dom always says yes.
+    vi.spyOn(inPage, 'matches').mockReturnValue(false);
+    act(() => inPage.focus());
+    expect(question()).toBeTruthy();
+  });
+
+  it('stays open when focus moves within the header', async () => {
+    await askOnSearchPage();
+    act(() => gear()!.focus());
+    expect(question()).toBeTruthy();
+  });
+
+  it('stays open when focus goes nowhere, as on a click that focuses nothing', async () => {
+    await askOnSearchPage();
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    expect(question()).toBeTruthy();
   });
 
   it('forgets the question when the page changes', async () => {

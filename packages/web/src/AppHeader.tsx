@@ -1,7 +1,8 @@
 import { useQuery } from '@apollo/client/react';
 import { GearIcon, PersonIcon, ReaderIcon } from '@radix-ui/react-icons';
 import { Button, Container, Flex, IconButton, Text } from '@radix-ui/themes';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useAuth } from 'react-oidc-context';
 import { Link, useLocation, useParams } from 'react-router';
 import { logoutUrl } from './config.ts';
@@ -9,7 +10,6 @@ import { focusWithoutScrolling } from './focus.ts';
 import { FAMILY, type FamilyData, ME, type MeData, type ProfileSummary } from './queries.ts';
 import { readerColor } from './readerLook.ts';
 
-/** The bar across the top of every page. */
 export default function AppHeader() {
   const auth = useAuth();
   if (auth.isAuthenticated) return <SignedInHeader />;
@@ -33,7 +33,6 @@ function Brand({ besideReader = false }: { besideReader?: boolean }) {
   );
 }
 
-// Neither query is waited for: what is not known yet, or could not be loaded, is left out.
 function useHeaderFamily() {
   const { profileId } = useParams();
   const familyId = useQuery<MeData>(ME).data?.me.familyId;
@@ -48,6 +47,7 @@ function SignedInHeader() {
   const auth = useAuth();
   const { pathname } = useLocation();
   const { hasFamily, reader } = useHeaderFamily();
+  const headerRef = useRef<HTMLElement>(null);
   const signOutButton = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   const [shownPath, setShownPath] = useState(pathname);
@@ -55,6 +55,21 @@ function SignedInHeader() {
     setShownPath(pathname);
     setAsking(false);
   }
+
+  // The open question makes the header tall enough to hide what the keyboard moves to in the page.
+  useEffect(() => {
+    if (!asking) return;
+    function closeForKeyboardFocus({ target }: FocusEvent) {
+      const header = headerRef.current!;
+      // Not for a click: closing on mouse down would move the page out from under it.
+      if (!(target instanceof Element) || header.contains(target) || !target.matches(':focus-visible')) return;
+      flushSync(() => setAsking(false));
+      // After the browser's own scrolling, which counts what the header covers as on screen.
+      requestAnimationFrame(() => scrollClearOf(header, target));
+    }
+    document.addEventListener('focusin', closeForKeyboardFocus);
+    return () => document.removeEventListener('focusin', closeForKeyboardFocus);
+  }, [asking]);
 
   function staySignedIn() {
     setAsking(false);
@@ -70,6 +85,7 @@ function SignedInHeader() {
 
   return (
     <header
+      ref={headerRef}
       className="app-header"
       onKeyDown={(event) => {
         if (asking && event.key === 'Escape') staySignedIn();
@@ -103,6 +119,13 @@ function SignedInHeader() {
       </Container>
     </header>
   );
+}
+
+function scrollClearOf(header: Element, element: Element) {
+  element.scrollIntoView({ block: 'nearest' });
+  const covered = header.getBoundingClientRect().bottom - element.getBoundingClientRect().top;
+  // A few pixels more, for the focus ring.
+  if (covered > 0) window.scrollBy(0, -(covered + 8));
 }
 
 function CurrentReader({ reader }: { reader: ProfileSummary }) {

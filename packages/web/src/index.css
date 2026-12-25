@@ -71,7 +71,6 @@ body {
   padding-bottom: var(--space-3);
   overflow-wrap: anywhere;
 }
-/* Under the button that asked, where there is room to. */
 @media (min-width: 520px) {
   .sign-out-question {
     align-items: flex-end;
