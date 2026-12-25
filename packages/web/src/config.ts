@@ -7,8 +7,15 @@ export const COGNITO = {
   hostedUi: 'https://gnl-books.auth.us-west-2.amazoncognito.com',
 };
 
-/** Where the OIDC metadata lives; the Hosted UI's own endpoints are listed in it. */
+/** The token issuer. The stored session is filed under it, so changing it signs everyone out. */
 export const authority = `https://cognito-idp.${COGNITO.region}.amazonaws.com/${COGNITO.userPoolId}`;
+
+// Not discovered: once the pool has its own domain, Cognito's discovery document lists only that one.
+export const oidcMetadata = {
+  issuer: authority,
+  authorization_endpoint: `${COGNITO.hostedUi}/oauth2/authorize`,
+  token_endpoint: `${COGNITO.hostedUi}/oauth2/token`,
+};
 
 /**
  * Cognito has no OIDC end-session endpoint: its own `/logout` ends the Hosted UI

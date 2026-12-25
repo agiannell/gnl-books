@@ -346,11 +346,12 @@ describe('web hosting', () => {
       expect(headers().SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy).not.toMatch(/(^|\s)\*(\s|;|$)/);
     });
 
-    it('lets the page call the API and the two Cognito hosts the sign-in uses, and nothing else', () => {
+    it('lets the page call the API, Cognito and both sign-in addresses, and nothing else', () => {
       expect(csp().get('connect-src')).toEqual([
         "'self'",
         'https://cognito-idp.us-west-2.amazonaws.com',
         'https://gnl-books.auth.us-west-2.amazoncognito.com',
+        'https://books-auth.gnlfamily.com',
       ]);
     });
 

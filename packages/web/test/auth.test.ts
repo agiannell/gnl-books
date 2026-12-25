@@ -1,5 +1,5 @@
 import { ErrorResponse } from 'oidc-client-ts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Auth = typeof import('../src/auth.ts');
 
@@ -207,6 +207,88 @@ describe('sessionExpired', () => {
     auth.subscribeSessionExpired(listener)();
     await auth.sessionExpired();
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('sign-in addresses', () => {
+  const hostedUi = 'https://gnl-books.auth.us-west-2.amazoncognito.com';
+  const issuer = 'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_4TQuvImgw';
+  // Spelled out: a session is found again only if this key never changes.
+  const sessionKey = `oidc.user:${issuer}:1l3hn5l1gsngb3qvvckpogstvc`;
+
+  const idToken = `header.${btoa(JSON.stringify({ sub: 'reader' }))}.signature`;
+  const storedSession = {
+    access_token: 'old',
+    refresh_token: 'refresh',
+    id_token: idToken,
+    token_type: 'Bearer',
+    scope: 'openid email profile',
+    profile: { sub: 'reader' },
+    expires_at: 0,
+  };
+
+  // Answers discovery with other addresses, as Cognito's would once the pool has its own domain.
+  function fakeCognito() {
+    const requested: string[] = [];
+    vi.stubGlobal('fetch', async (input: string) => {
+      requested.push(input);
+      const elsewhere = {
+        issuer,
+        authorization_endpoint: 'https://elsewhere.example/oauth2/authorize',
+        token_endpoint: 'https://elsewhere.example/oauth2/token',
+      };
+      const tokens = { access_token: 'new', id_token: idToken, token_type: 'Bearer', expires_in: 3600 };
+      return Response.json(input.includes('openid-configuration') ? elsewhere : tokens);
+    });
+    return requested;
+  }
+
+  async function freshUserManager() {
+    vi.resetModules();
+    return (await import('../src/auth.ts')).userManager;
+  }
+
+  async function signInAddress(userManager: Awaited<ReturnType<typeof freshUserManager>>) {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { origin: window.location.origin, assign });
+    // It only settles when the page unloads, so wait for the navigation instead.
+    void userManager.signinRedirect();
+    await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+    return new URL(assign.mock.calls[0]![0] as string);
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+  });
+
+  it('keeps a session stored before the addresses were written down', async () => {
+    window.localStorage.setItem(sessionKey, JSON.stringify(storedSession));
+    const userManager = await freshUserManager();
+    await expect(userManager.getUser()).resolves.toMatchObject({ refresh_token: 'refresh' });
+  });
+
+  it('goes to config’s address to sign in, without asking for Cognito’s list', async () => {
+    const requested = fakeCognito();
+    const url = await signInAddress(await freshUserManager());
+    expect(url.origin + url.pathname).toBe(`${hostedUi}/oauth2/authorize`);
+    expect(requested).toEqual([]);
+  });
+
+  it('exchanges the code at config’s token endpoint, and asks nothing else', async () => {
+    const requested = fakeCognito();
+    const userManager = await freshUserManager();
+    const state = (await signInAddress(userManager)).searchParams.get('state');
+    await userManager.signinCallback(`${window.location.origin}/?code=abc&state=${state}`);
+    expect(requested).toEqual([`${hostedUi}/oauth2/token`]);
+  });
+
+  it('renews at config’s token endpoint, and asks nothing else', async () => {
+    window.localStorage.setItem(sessionKey, JSON.stringify(storedSession));
+    const requested = fakeCognito();
+    const userManager = await freshUserManager();
+    await expect(userManager.signinSilent()).resolves.toMatchObject({ access_token: 'new' });
+    expect(requested).toEqual([`${hostedUi}/oauth2/token`]);
   });
 });
 
