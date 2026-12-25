@@ -39,9 +39,9 @@ export async function sessionExpired(): Promise<void> {
   await userManager.removeUser();
 }
 
-// Cognito answering with an OAuth error (invalid_grant) means the refresh token is dead.
-// Anything else (offline, a timeout, a 5xx) leaves a good session that a later try can renew.
-const sessionWasRefused = (error: unknown) => error instanceof ErrorResponse;
+// Only invalid_grant means the refresh token is dead. Anything else (offline, a timeout, a 5xx or
+// 429, whatever its body says) leaves a good session that a later try can renew.
+const sessionWasRefused = (error: unknown) => error instanceof ErrorResponse && error.error === 'invalid_grant';
 
 export function handleSilentRenewError(error: Error): void {
   if (sessionWasRefused(error)) void sessionExpired();
@@ -52,7 +52,9 @@ userManager.events.addSilentRenewError(handleSilentRenewError);
 let renewal: ReturnType<typeof userManager.signinSilent> | undefined;
 
 function renewOnce() {
-  renewal ??= userManager.signinSilent().finally(() => {
+  // Unless passed, oidc-client-ts gives a refresh-token renewal no timeout at all.
+  const { silentRequestTimeoutInSeconds } = userManager.settings;
+  renewal ??= userManager.signinSilent({ silentRequestTimeoutInSeconds }).finally(() => {
     renewal = undefined;
   });
   return renewal;
@@ -68,6 +70,31 @@ export async function handleUnauthenticated(): Promise<void> {
     await renewOnce();
   } catch (error) {
     if (sessionWasRefused(error)) await sessionExpired();
+  }
+}
+
+export type Renewal = 'renewed' | 'signed-out' | 'unreachable';
+
+export async function renewEndedSession(): Promise<Renewal> {
+  const user = await userManager.getUser();
+  if (!user) {
+    // Another tab signed out, and react-oidc-context here still holds the old user.
+    await userManager.removeUser();
+    return 'signed-out';
+  }
+  if (!user.expired) {
+    // Another tab renewed it, and react-oidc-context here still holds the ended one.
+    await userManager.getUser(true);
+    return 'renewed';
+  }
+
+  try {
+    await renewOnce();
+    return 'renewed';
+  } catch (error) {
+    if (!sessionWasRefused(error)) return 'unreachable';
+    await sessionExpired();
+    return 'signed-out';
   }
 }
 

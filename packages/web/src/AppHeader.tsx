@@ -5,13 +5,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { Link, useLocation, useParams } from 'react-router';
 import { logoutUrl } from './config.ts';
+import { hasEndedSession } from './endedSession.ts';
 import { focusWithoutScrolling } from './focus.ts';
 import { FAMILY, type FamilyData, ME, type MeData, type ProfileSummary } from './queries.ts';
 import { readerColor } from './readerLook.ts';
 
 export default function AppHeader() {
   const auth = useAuth();
-  if (auth.isAuthenticated) return <SignedInHeader />;
+  if (auth.isAuthenticated || hasEndedSession(auth)) return <SignedInHeader />;
   return (
     <header className="app-header">
       <Container size="4" px="4">
@@ -32,9 +33,9 @@ function Brand({ besideReader = false }: { besideReader?: boolean }) {
   );
 }
 
-function useHeaderFamily() {
+function useHeaderFamily({ skip }: { skip: boolean }) {
   const { profileId } = useParams();
-  const familyId = useQuery<MeData>(ME).data?.me.familyId;
+  const familyId = useQuery<MeData>(ME, { skip }).data?.me.familyId;
   const family = useQuery<FamilyData>(FAMILY, { skip: !familyId || !profileId });
   return {
     hasFamily: Boolean(familyId),
@@ -45,7 +46,8 @@ function useHeaderFamily() {
 function SignedInHeader() {
   const auth = useAuth();
   const { pathname } = useLocation();
-  const { hasFamily, reader } = useHeaderFamily();
+  const { isAuthenticated } = auth;
+  const { hasFamily, reader } = useHeaderFamily({ skip: !isAuthenticated });
   const headerRef = useRef<HTMLElement>(null);
   const signOutButton = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
@@ -108,6 +110,8 @@ function SignedInHeader() {
               type="button"
               variant="soft"
               color="gray"
+              // Signing out mid-renewal would be undone, and the header can't tell whether one is running.
+              disabled={!isAuthenticated}
               aria-expanded={asking}
               onClick={() => (asking ? staySignedIn() : setAsking(true))}
             >

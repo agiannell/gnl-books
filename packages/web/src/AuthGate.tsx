@@ -1,8 +1,9 @@
 import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useLocation } from 'react-router';
-import { isSessionExpired, subscribeSessionExpired } from './auth.ts';
+import { isSessionExpired, type Renewal, renewEndedSession, subscribeSessionExpired } from './auth.ts';
+import { hasEndedSession } from './endedSession.ts';
 import { SESSION_EXPIRED } from './errors.ts';
 import { Alert, Loading } from './ui.tsx';
 
@@ -12,11 +13,31 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const location = useLocation();
   const expired = useSyncExternalStore(subscribeSessionExpired, isSessionExpired);
 
-  if (auth.isLoading) return <Loading>Signing in…</Loading>;
-  if (auth.isAuthenticated) return children;
+  const ended = hasEndedSession(auth);
+  const [renewal, setRenewal] = useState<Renewal>();
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (ended && !renewal) void renewEndedSession().then(setRenewal);
+  }, [ended, renewal]);
+
+  async function retry() {
+    if (retrying) return;
+    setRetrying(true);
+    setRenewal(await renewEndedSession());
+    setRetrying(false);
+  }
 
   // Remember where the person was going; the sign-in callback returns them there.
   const signIn = () => auth.signinRedirect({ state: { returnTo: location.pathname + location.search } });
+
+  if (auth.isLoading) return <Loading>Signing in…</Loading>;
+  if (auth.isAuthenticated) return children;
+  if (ended && renewal !== 'signed-out') {
+    if (!renewal) return <Loading>Signing in…</Loading>;
+    // Also 'renewed': a token that arrives already ended must not be renewed in a loop.
+    return <Unreachable retrying={retrying} onRetry={() => void retry()} onSignIn={() => void signIn()} />;
+  }
+
   return (
     <Card size="4" className="centered-card">
       <Flex direction="column" gap="4" align="start">
@@ -37,6 +58,34 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <Button type="button" size="3" onClick={() => void signIn()}>
           Sign in
         </Button>
+      </Flex>
+    </Card>
+  );
+}
+
+function Unreachable({ retrying, onRetry, onSignIn }: {
+  retrying: boolean;
+  onRetry: () => void;
+  onSignIn: () => void;
+}) {
+  return (
+    <Card size="4" className="centered-card">
+      <Flex direction="column" gap="4" align="start">
+        <Heading as="h1" size="6">
+          Couldn’t reach sign-in
+        </Heading>
+        <Text size="3" role="alert">
+          {retrying ? 'Trying again…' : 'Check your connection.'}
+        </Text>
+        <Flex gap="3" wrap="wrap">
+          {/* Not `disabled`, which would drop the focus. */}
+          <Button type="button" size="3" aria-disabled={retrying} data-disabled={retrying || undefined} onClick={onRetry}>
+            Try again
+          </Button>
+          <Button type="button" size="3" variant="soft" color="gray" onClick={onSignIn}>
+            Sign in again
+          </Button>
+        </Flex>
       </Flex>
     </Card>
   );

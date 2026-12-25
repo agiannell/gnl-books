@@ -191,6 +191,92 @@ describe('sharing a renewal', () => {
   });
 });
 
+describe('renewEndedSession', () => {
+  it('renews an ended session', async () => {
+    const auth = await loadAuth(expiredUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockResolvedValue(renewedUser as never);
+    await expect(auth.renewEndedSession()).resolves.toBe('renewed');
+  });
+
+  it('reports expiry when Cognito refuses', async () => {
+    const auth = await loadAuth(expiredUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockRejectedValue(new ErrorResponse({ error: 'invalid_grant' }));
+    await expect(auth.renewEndedSession()).resolves.toBe('signed-out');
+    expect(auth.isSessionExpired()).toBe(true);
+    expect(auth.userManager.removeUser).toHaveBeenCalled();
+  });
+
+  it('keeps the session when Cognito cannot be reached', async () => {
+    const auth = await loadAuth(expiredUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(auth.renewEndedSession()).resolves.toBe('unreachable');
+    expect(auth.userManager.removeUser).not.toHaveBeenCalled();
+    expect(auth.isSessionExpired()).toBe(false);
+  });
+
+  it('shares one renewal with a request that needs it at the same time', async () => {
+    const auth = await loadAuth(expiredUser);
+    const { renew, answer } = holdRenewal(auth);
+    const waiting = Promise.all([auth.renewEndedSession(), auth.renewEndedSession(), auth.getAccessToken()]);
+    await letCallersReachRenewal();
+    answer(renewedUser);
+    await expect(waiting).resolves.toEqual(['renewed', 'renewed', 'new']);
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces a session another tab already renewed, without renewing it', async () => {
+    const auth = await loadAuth(renewedUser);
+    const renew = vi.spyOn(auth.userManager, 'signinSilent');
+    await expect(auth.renewEndedSession()).resolves.toBe('renewed');
+    expect(auth.userManager.getUser).toHaveBeenLastCalledWith(true);
+    expect(renew).not.toHaveBeenCalled();
+  });
+
+  it('announces a sign-out from another tab, without calling it expired', async () => {
+    const auth = await loadAuth(null);
+    await expect(auth.renewEndedSession()).resolves.toBe('signed-out');
+    expect(auth.userManager.removeUser).toHaveBeenCalled();
+    expect(auth.isSessionExpired()).toBe(false);
+  });
+});
+
+describe.each(['server_error', 'too_many_requests'])('an OAuth error other than invalid_grant (%s)', (code) => {
+  async function loadRefusing() {
+    const auth = await loadAuth(expiredUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockRejectedValue(new ErrorResponse({ error: code }));
+    return auth;
+  }
+
+  function expectSessionKept(auth: Auth) {
+    expect(auth.userManager.removeUser).not.toHaveBeenCalled();
+    expect(auth.isSessionExpired()).toBe(false);
+  }
+
+  it('leaves a request with a network error', async () => {
+    const auth = await loadRefusing();
+    await expect(auth.getAccessToken()).rejects.toHaveProperty('name', 'NetworkError');
+    expectSessionKept(auth);
+  });
+
+  it('keeps the session after a 401', async () => {
+    const auth = await loadRefusing();
+    await auth.handleUnauthenticated();
+    expectSessionKept(auth);
+  });
+
+  it('counts as unreachable when the app opens', async () => {
+    const auth = await loadRefusing();
+    await expect(auth.renewEndedSession()).resolves.toBe('unreachable');
+    expectSessionKept(auth);
+  });
+
+  it('keeps the session when the background renewal gets it', async () => {
+    const auth = await loadRefusing();
+    auth.handleSilentRenewError(new ErrorResponse({ error: code }));
+    expectSessionKept(auth);
+  });
+});
+
 describe('sessionExpired', () => {
   it('tells subscribers once, however many times expiry is reported', async () => {
     const auth = await loadAuth(null);
