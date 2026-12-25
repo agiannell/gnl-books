@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # "/" covers every Yarn workspace, which share the root yarn.lock
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      aws-cdk:
+        patterns:
+          - aws-cdk
+          - aws-cdk-lib
+          - '@aws-cdk/*'
+      # majors match no group, so each gets its own PR
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # tools have proven incompatible with TypeScript 7; the ~6.0 pin is deliberate
+      - dependency-name: typescript
+        versions: ['>=6.1']
+      # matches the Node 24 Lambda runtime
+      - dependency-name: '@types/node'
+        versions: ['>=25']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - minor
+          - patch
