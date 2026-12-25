@@ -1,6 +1,13 @@
+import type { ApolloCache } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { useState } from 'react';
 import { describeError } from './errors.ts';
+
+// Pages show their saved copy at once, so what was deleted has to be gone before the next refresh answers.
+export const dropFromCache = (__typename: string, id: string) => (cache: ApolloCache) => {
+  cache.evict({ id: cache.identify({ __typename, id })! });
+  cache.gc();
+};
 
 /**
  * Runs one change at a time and keeps what the reader needs to see: that it is running, or why

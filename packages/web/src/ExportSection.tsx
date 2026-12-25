@@ -10,7 +10,7 @@ import { Alert, ErrorAlert, Loading, Panel, Status } from './ui.tsx';
 /** A reader's whole shelf as a file Goodreads can import: for a child who grows up and gets their own account. */
 export default function ExportSection() {
   const client = useApolloClient();
-  const { data, loading, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   // The reader being exported, so only that one waits and the others stay ready.
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'done' | 'failed'; text: string } | null>(null);
@@ -40,8 +40,8 @@ export default function ExportSection() {
     <Panel id="export-heading" title="Export books">
       <Text color="gray">Save a reader’s books as a file that Goodreads can import.</Text>
       {error && <ErrorAlert error={error} onRetry={refetch} />}
-      {!error && (loading || !data) && <Loading />}
-      {!error && data && (
+      {!error && !data && <Loading />}
+      {data && (
         <ul className="card-list">
           {data.family.profiles.map((profile) => (
             <li key={profile.id}>

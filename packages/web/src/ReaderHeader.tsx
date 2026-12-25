@@ -8,11 +8,11 @@ import { Alert, Field } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onSaved: () => void; onCancel: () => void }) {
-  const [emoji, setEmoji] = useState(profile.emoji ?? '');
-  const [fromTypingBox, setFromTypingBox] = useState(
-    () => !!profile.emoji && !EMOJI_CHOICES.some((c) => c.emoji === profile.emoji),
-  );
-  const [color, setColor] = useState(profile.color ?? '');
+  const [pickedEmoji, setPickedEmoji] = useState<{ emoji: string; fromTypingBox: boolean } | null>(null);
+  const [pickedColor, setPickedColor] = useState<string | null>(null);
+  const emoji = pickedEmoji?.emoji ?? profile.emoji ?? '';
+  const fromTypingBox = pickedEmoji?.fromTypingBox ?? (!!emoji && !EMOJI_CHOICES.some((c) => c.emoji === emoji));
+  const color = pickedColor ?? profile.color ?? '';
   const [problem, setProblem] = useState<string | null>(null);
   const { edit, busy } = useEdit();
 
@@ -23,10 +23,7 @@ function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onS
       ? COLORS
       : [...COLORS, { value: profile.color, label: 'Current color' }];
 
-  function choose(picked: string) {
-    setEmoji(picked);
-    setFromTypingBox(false);
-  }
+  const choose = (picked: string) => setPickedEmoji({ emoji: picked, fromTypingBox: false });
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -68,16 +65,13 @@ function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onS
               <TextField.Root
                 size="3"
                 value={fromTypingBox ? emoji : ''}
-                onChange={(event) => {
-                  setEmoji(event.target.value);
-                  setFromTypingBox(true);
-                }}
+                onChange={(event) => setPickedEmoji({ emoji: event.target.value, fromTypingBox: true })}
                 style={{ width: '7rem' }}
               />
             </Field>
             <div style={{ flex: 1 }}>
               <Field label="Color">
-                <select className="native" value={color} onChange={(event) => setColor(event.target.value)}>
+                <select className="native" value={color} onChange={(event) => setPickedColor(event.target.value)}>
                   {colors.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}

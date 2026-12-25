@@ -443,6 +443,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const title = useRef<HTMLHeadingElement>(null);
   const startedHere = useRef(false);
   const [finishedWithoutCard, setFinishedWithoutCard] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const cardPlace = useRef<HTMLDivElement>(null);
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
 
@@ -453,12 +454,15 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     if (document.activeElement === document.body) focusBelowHeader(title.current);
   }, [finishedWithoutCard]);
 
-  if (error) return <ErrorAlert error={error} onRetry={refetch} />;
-  if (loading || !data) return <Loading />;
+  if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
   if (!data.profile) return <NotFound />;
 
   const entry = data.profile.shelf.find((e) => e.book.id === bookId);
   if (!entry) {
+    if (removing) return null;
+    // A saved shelf can be older than the book, so only an answer can say it is not there.
+    if (error) return <ErrorAlert error={error} onRetry={refetch} />;
+    if (loading) return <Loading />;
     return (
       <Card size="4" className="centered-card">
         <Flex direction="column" gap="3" align="start">
@@ -527,6 +531,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   return (
     <Flex direction="column" gap="5">
+      {error && <ErrorAlert error={error} onRetry={refetch} />}
       <div className="book-row">
         <Cover url={book.coverUrl} size="lg" />
         <div className="book-body">
@@ -611,8 +616,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         entryId={entry.id}
         title={book.title}
         readerName={data.profile.name}
-        // The shelves ask the API again on every visit and show "Loading…" until it answers, so the book
-        // is not on them for a moment after it is gone, and this page's own copy is never touched.
+        onLeavingCache={() => setRemoving(true)}
         onRemoved={() => navigate(`/p/${profileId}`)}
       />
 

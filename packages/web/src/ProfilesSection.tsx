@@ -13,7 +13,7 @@ import {
 } from './queries.ts';
 import { COLORS, emojiProblem } from './readerLook.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
-import { type Edit, useEdit } from './useEdit.ts';
+import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
 
 // Matches the API's limit on a name.
 const MAX_NAME_CHARACTERS = 60;
@@ -181,6 +181,7 @@ function Reader({
     const gone = await edit({
       mutation: DELETE_PROFILE,
       variables: { profileId: profile.id },
+      update: dropFromCache('Profile', profile.id),
       refetchQueries: [SETTINGS_PROFILES],
     });
     if (gone) setConfirming(false);
@@ -258,18 +259,17 @@ function Reader({
 
 /** The family's readers: who is in the app, adding one, and removing one with all their books. */
 export default function ProfilesSection() {
-  const { data, loading, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   const { edit, busy, error: editError } = useEdit();
   // Only one confirmation is open at a time.
   const [confirming, setConfirming] = useState<string | null>(null);
 
-  if (error) return <ErrorAlert error={error} onRetry={refetch} />;
-  if (loading && !data) return <Loading />;
-  if (!data) return <Loading />;
+  if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
 
   const { profiles } = data.family;
   return (
     <Panel id="profiles-heading" title="Readers">
+      {error && <ErrorAlert error={error} onRetry={refetch} />}
       <ul className="card-list">
         {profiles.map((profile) => (
           <Reader
