@@ -368,9 +368,6 @@ input[type='checkbox'] {
 .find-result {
   margin: var(--space-3) 0 0;
 }
-.shelves-in-use {
-  min-height: 100vh;
-}
 
 .year > summary {
   min-height: 2.75rem;

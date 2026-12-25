@@ -8,7 +8,7 @@ const SORT_NAMES: Record<SortOrder, string> = { date: 'Date', title: 'Title', au
 
 const TYPING_PAUSE_MS = 700;
 
-export function SearchBox({ search, onSearch }: { search: string; onSearch: (search: string) => void }) {
+export function SearchBox({ search, onSearch }: { search: string; onSearch: (search: string, box: Element) => void }) {
   return (
     <div className="find-search">
       <Field label="Find on your shelves">
@@ -17,7 +17,7 @@ export function SearchBox({ search, onSearch }: { search: string; onSearch: (sea
           size="3"
           value={search}
           autoComplete="off"
-          onChange={(event) => onSearch(event.target.value)}
+          onChange={(event) => onSearch(event.target.value, event.target)}
         >
           <TextField.Slot>
             <MagnifyingGlassIcon />
@@ -28,11 +28,11 @@ export function SearchBox({ search, onSearch }: { search: string; onSearch: (sea
   );
 }
 
-export function SortChoice({ order, onSort }: { order: SortOrder; onSort: (order: SortOrder) => void }) {
+export function SortChoice({ order, onSort }: { order: SortOrder; onSort: (order: SortOrder, select: Element) => void }) {
   return (
     <div className="find-sort">
       <Field label="Sort">
-        <select className="native" value={order} onChange={(event) => onSort(event.target.value as SortOrder)}>
+        <select className="native" value={order} onChange={(event) => onSort(event.target.value as SortOrder, event.target)}>
           {Object.entries(SORT_NAMES).map(([value, name]) => (
             <option key={value} value={value}>
               {name}

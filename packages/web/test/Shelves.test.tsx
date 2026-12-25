@@ -227,20 +227,6 @@ describe('the Read shelf by year', () => {
     expect(readTitles()).toEqual(['Cherry', 'Banana']);
   });
 
-  it('holds a year where it was when closing it would move it', () => {
-    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
-    render(<Shelves items={library()} />);
-    const summary = yearSummary('2026 (2)');
-    vi.spyOn(summary, 'getBoundingClientRect')
-      .mockReturnValueOnce({ top: 100 } as DOMRect)
-      .mockReturnValueOnce({ top: 300 } as DOMRect);
-    fireEvent.click(summary);
-    expect(scrollBy).toHaveBeenCalledWith(0, 200);
-    // Without the room the page is too short to scroll that far.
-    expect(summary.closest<HTMLElement>('.shelves-in-use')!.style.paddingBottom).toBe('200px');
-    scrollBy.mockRestore();
-  });
-
   it('closes the first year', () => {
     render(<Shelves items={library()} />);
     fireEvent.click(yearSummary('2026 (2)'));
@@ -287,6 +273,14 @@ describe('finding a book on the shelves', () => {
     expect(yearSummary('2025 (1)').getAttribute('aria-disabled')).toBe('true');
     type('');
     expect(readTitles()).toContain('Damson');
+  });
+
+  it('takes the years out of the tab order while searching', () => {
+    render(<Shelves items={library()} />);
+    type('apple');
+    expect(yearSummary('2025 (1)').getAttribute('tabindex')).toBe('-1');
+    type('');
+    expect(yearSummary('2025 (2)').getAttribute('tabindex')).toBeNull();
   });
 
   it('puts the years back as they were when the search is cleared', () => {
@@ -336,6 +330,54 @@ describe('sorting the shelves', () => {
   it('offers no sorting when no shelf has two books to put in order', () => {
     render(<Shelves items={[read('Cherry', '2026-04-01'), waiting('Mango')]} />);
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+});
+
+describe('a control whose change moves it', () => {
+  // There is no layout here, so the control says where it is: at 100px, then wherever the change left it.
+  const moving = (control: Element, to: number) =>
+    vi
+      .spyOn(control, 'getBoundingClientRect')
+      .mockReturnValue({ top: to } as DOMRect)
+      .mockReturnValueOnce({ top: 100 } as DOMRect);
+  const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  beforeEach(() => scrollBy.mockClear());
+
+  // The test's own box stands for the page that holds the shelves.
+  const renderPage = () => render(<Shelves items={library()} />).container;
+
+  it.each([
+    ['a year', () => yearSummary('2026 (2)'), (control: Element) => fireEvent.click(control)],
+    ['the search box', searchBox, (control: Element) => fireEvent.change(control, { target: { value: 'apple' } })],
+    ['the sort', sortBox, (control: Element) => fireEvent.change(control, { target: { value: 'title' } })],
+  ])('keeps %s where it was, on a page made just tall enough', (_what, find, use) => {
+    const page = renderPage();
+    moving(find(), 300);
+    use(find());
+    expect(scrollBy).toHaveBeenCalledWith(0, 200);
+    expect(page.style.minHeight).toBe(`${200 + window.innerHeight}px`);
+  });
+
+  it('keeps the search box where it was when the results are drawn after the typed letter', () => {
+    renderPage();
+    moving(searchBox(), 300).mockReturnValueOnce({ top: 100 } as DOMRect);
+    fireEvent.change(searchBox(), { target: { value: 'apple' } });
+    expect(scrollBy).toHaveBeenCalledWith(0, 200);
+  });
+
+  it('adds no room when nothing moved', () => {
+    const page = renderPage();
+    fireEvent.click(yearSummary('2026 (2)'));
+    expect(page.style.minHeight).toBe('');
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('lets the room go when the next change does not need it', () => {
+    const page = renderPage();
+    moving(yearSummary('2026 (2)'), 300);
+    fireEvent.click(yearSummary('2026 (2)'));
+    fireEvent.click(yearSummary('2025 (2)'));
+    expect(page.style.minHeight).toBe('');
   });
 });
 

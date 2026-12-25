@@ -31,7 +31,6 @@ export function matchingBooks(items: ShelfItem[], search: string): ShelfItem[] {
 
 const titleKey = (item: ShelfItem) => item.book.title.replace(/^(the|an|a)\s+/i, '');
 
-// By surname, taken to be the last word that is not a suffix.
 function authorKey(item: ShelfItem): string | null {
   const words = item.book.authors[0]?.trim().split(/\s+/) ?? [];
   while (words.length > 1 && /^(jr|sr|ii|iii|iv)\.?$/i.test(words.at(-1)!)) words.pop();

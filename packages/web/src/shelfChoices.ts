@@ -8,7 +8,7 @@ export interface ShelfChoices {
   openYears: Record<string, boolean>;
 }
 
-export const UNTOUCHED: ShelfChoices = { search: '', order: 'date', openYears: {} };
+const UNTOUCHED: ShelfChoices = { search: '', order: 'date', openYears: {} };
 
 // In memory only: it outlives the page, so going back from a book finds it, and a reload clears it.
 const choicesByReader = new Map<string, ShelfChoices>();

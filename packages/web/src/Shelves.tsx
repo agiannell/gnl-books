@@ -1,14 +1,14 @@
 import { Card, Flex, Heading, Text } from '@radix-ui/themes';
-import { memo, useDeferredValue, useMemo, useRef } from 'react';
+import { memo, useDeferredValue, useMemo } from 'react';
 import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { formatDate, seriesLabel, stars } from './format.ts';
-import { keepInPlace } from './keepInPlace.ts';
 import type { ShelfItem, ShelfName } from './queries.ts';
-import { UNTOUCHED, useShelfChoices } from './shelfChoices.ts';
+import { useShelfChoices } from './shelfChoices.ts';
 import { SearchBox, SearchResult, SortChoice } from './ShelfControls.tsx';
 import { SHELF_NAMES } from './shelfMoves.ts';
-import { groupByYear, matchingBooks, sortBooks, type SortOrder, type YearGroup } from './shelfView.ts';
+import { groupByYear, matchingBooks, sortBooks, type YearGroup } from './shelfView.ts';
+import { useHeldControl } from './useHeldControl.ts';
 
 // In the order a reader cares about: what they are in the middle of first.
 const SECTIONS: { shelf: ShelfName; empty: string }[] = [
@@ -94,6 +94,7 @@ function Year({ group, open, locked, onToggle, profileId }: YearProps) {
     <details className="year" open={open}>
       <summary
         aria-disabled={locked || undefined}
+        tabIndex={locked ? -1 : undefined}
         onClick={(event) => {
           event.preventDefault();
           if (!locked) onToggle(event.currentTarget);
@@ -112,7 +113,7 @@ interface ShelvesProps {
   readerName: string;
 }
 
-/** A reader's books in three lists. Key it by the reader. */
+/** A reader's books in three lists, each book with its cover. */
 export default function Shelves({ items, profileId, readerName }: ShelvesProps) {
   const [choices, choose] = useShelfChoices(profileId);
   const searchable = items.length > MOST_BOOKS_WITHOUT_SEARCH;
@@ -136,23 +137,19 @@ export default function Shelves({ items, profileId, readerName }: ShelvesProps) 
     result = found === 0 ? `Nothing on ${readerName}’s shelves matches` : `${found} ${found === 1 ? 'book' : 'books'} found`;
   }
 
-  const container = useRef<HTMLDivElement>(null);
-  // Room kept for a year that was closed would be a gap in the next list.
-  function find(change: { search: string } | { order: SortOrder }) {
-    container.current!.style.paddingBottom = '';
+  const { container, hold } = useHeldControl<HTMLDivElement>(search !== (searchable ? choices.search : ''));
+  function chooseFrom(control: Element, change: Parameters<typeof choose>[0]) {
+    hold(control);
     choose(change);
   }
-  const setYearOpen = (year: string, open: boolean, summary: HTMLElement) =>
-    keepInPlace(summary, container.current!, () => choose({ openYears: { ...choices.openYears, [year]: open } }));
 
   return (
-    // Once a control is used, a shorter list must not let the page scroll the control away from the pointer.
-    <Flex ref={container} direction="column" gap="6" className={choices === UNTOUCHED ? undefined : 'shelves-in-use'}>
+    <Flex ref={container} direction="column" gap="6">
       {(searchable || sortable) && (
         <div>
           <div className="find-row">
-            {searchable && <SearchBox search={choices.search} onSearch={(text) => find({ search: text })} />}
-            {sortable && <SortChoice order={choices.order} onSort={(next) => find({ order: next })} />}
+            {searchable && <SearchBox search={choices.search} onSearch={(text, box) => chooseFrom(box, { search: text })} />}
+            {sortable && <SortChoice order={choices.order} onSort={(next, select) => chooseFrom(select, { order: next })} />}
           </div>
           {searchable && <SearchResult search={search} message={result} />}
         </div>
@@ -180,7 +177,7 @@ export default function Shelves({ items, profileId, readerName }: ShelvesProps) 
                       group={group}
                       open={open}
                       locked={searching}
-                      onToggle={(summary) => setYearOpen(year, !open, summary)}
+                      onToggle={(summary) => chooseFrom(summary, { openYears: { ...choices.openYears, [year]: !open } })}
                       profileId={profileId}
                     />
                   );
