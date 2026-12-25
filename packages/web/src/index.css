@@ -396,6 +396,11 @@ input[type='checkbox'] {
   scroll-margin-top: 4.5rem;
 }
 
+/* Gives the card a row to itself, so that closing it moves no panel to the other column. */
+.finished-place + * {
+  grid-column-start: 1;
+}
+
 .finished-title {
   flex: 1 1 12rem;
   min-width: 0;

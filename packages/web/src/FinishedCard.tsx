@@ -36,10 +36,10 @@ function Confetti({ color }: { color: string | null }) {
   );
 }
 
-function GoalMove({ goal: { year, target, from, to, reached } }: { goal: GoalStep }) {
+function GoalMove({ goal: { year, target, from, to, reached }, hidden }: { goal: GoalStep; hidden: boolean }) {
   const width = (count: number) => `${Math.min(100, (count / target) * 100)}%`;
   return (
-    <Flex direction="column" gap="2">
+    <Flex direction="column" gap="2" style={hidden ? { visibility: 'hidden' } : undefined}>
       <Text as="p" size="3" weight="bold">
         {year} goal: up from {from} to {to} of {target} {target === 1 ? 'book' : 'books'}
       </Text>
@@ -184,7 +184,10 @@ export default function FinishedCard({ title, celebration, next, onClose }: {
               Close
             </Button>
           </Flex>
-          {celebration.goal && <GoalMove goal={celebration.goal} />}
+          {celebration.goal && (
+            // Keyed, so that the bar grows when the numbers arrive and not while they are still hidden.
+            <GoalMove key={String(celebration.goalArrived)} goal={celebration.goal} hidden={!celebration.goalArrived} />
+          )}
           {celebration.offerStars && <CardStars entryId={celebration.entryId} />}
           {next && <NextBooks profileId={next.profileId} books={next.books} />}
         </Flex>
