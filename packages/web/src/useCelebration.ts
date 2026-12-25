@@ -24,6 +24,10 @@ const LONGEST_WAIT_MS = 1000;
 const giveUpAfter = <Answer>(milliseconds: number, read: Promise<Answer | null>) =>
   Promise.race([read, new Promise<null>((resolve) => setTimeout(resolve, milliseconds, null))]);
 
+// A failed read answers null, so neither one may win the race with that while the other can still answer.
+const firstAnswer = <Answer>(one: Promise<Answer | null>, other: Promise<Answer | null>) =>
+  Promise.race([one.then((answer) => answer ?? other), other.then((answer) => answer ?? one)]);
+
 export function useCelebration(profileId: string) {
   const client = useApolloClient();
   const [celebration, setCelebration] = useState<Celebration | null>(null);
@@ -52,12 +56,13 @@ export function useCelebration(profileId: string) {
       return false;
     }
 
+    const firstDayRead = readDay();
     const [dayBefore, goalBefore] = await Promise.all([
-      giveUpAfter(LONGEST_WAIT_MS, readDay()),
+      giveUpAfter(LONGEST_WAIT_MS, firstDayRead),
       giveUpAfter(LONGEST_WAIT_MS, readGoal()),
     ]);
     const saved = await save();
-    const day = dayBefore ?? (await giveUpAfter(LONGEST_WAIT_MS, readDay()));
+    const day = dayBefore ?? (await giveUpAfter(LONGEST_WAIT_MS, firstAnswer(firstDayRead, readDay())));
     if (!day || !isJustFinished(saved, day.family.today)) return false;
 
     const expected = goalBefore && goalStep(goalBefore, { ...goalBefore, booksRead: goalBefore.booksRead + 1 });
@@ -73,7 +78,8 @@ export function useCelebration(profileId: string) {
         const step = goalStep(goalBefore, goalAfter);
         // Any other numbers could make a line that does not fit the place kept for it.
         if (step?.to !== expected.to || step.target !== expected.target) return;
-        setCelebration((shown) => (shown?.entryId === saved.id ? { ...shown, goal: step, goalArrived: true } : shown));
+        // Not by entry id, which is the same when the same book is finished again.
+        setCelebration((shown) => (shown?.goal === expected ? { ...shown, goal: step, goalArrived: true } : shown));
       });
     }
     return true;

@@ -282,6 +282,35 @@ describe('the card for a finished book', () => {
     });
   });
 
+  describe('a goal read still unanswered when the same book is finished again', () => {
+    const finishTwice = async (...secondFinishReads: unknown[]) => {
+      let answer = () => {};
+      const late = () => new Promise((resolve) => void (answer = () => resolve(finishGoal(4))));
+      const { user } = await finished({
+        FinishGoal: [finishGoal(3), late, ...secondFinishReads],
+        AddToShelf: moving({ shelf: 'CURRENTLY_READING', dateRead: null }),
+      });
+      await user.click(panel('Move to').getByRole('button', { name: 'Reading now' }));
+      await finishIt(user);
+      await screen.findByRole('heading', { name: /you finished/i }, { timeout: 2000 });
+
+      await act(async () => {
+        answer();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    };
+
+    it('adds no goal to a card that kept no place for one', async () => {
+      await finishTwice(never);
+      expect(screen.queryByText(/goal:/)).toBeNull();
+    });
+
+    it('leaves the place kept in the new card as it is', async () => {
+      await finishTwice(finishGoal(5), never);
+      expect(isHidden(screen.getByText('2026 goal: up from 5 to 6 of 10 books'))).toBe(true);
+    });
+  });
+
   describe('when a read before the save stalls', () => {
     afterEach(() => void vi.useRealTimers());
 
@@ -319,6 +348,28 @@ describe('the card for a finished book', () => {
       expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
       expect(screen.queryByText(/goal:/)).toBeNull();
       expect(sent(api, 'FinishGoal')).toHaveLength(1);
+    });
+
+    it('shows the card when every request takes a little over a second', async () => {
+      await press({
+        FinishDay: after(1200, finishDay()),
+        FinishGoal: after(1200, finishGoal(3)),
+        FinishBook: after(1200, finishing()),
+      });
+      await wait(2300);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+    });
+
+    it('uses a late first answer for the date when reading it again stalls', async () => {
+      await press({ FinishDay: [after(1500, finishDay()), never] });
+      await wait(1600);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+    });
+
+    it('waits for the second read of the date when the first fails late', async () => {
+      await press({ FinishDay: [after(1300, refused), after(600, finishDay())] });
+      await wait(1700);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
     });
 
     it('gives up on the card when the date cannot be read after the save either', async () => {
