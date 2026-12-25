@@ -17,6 +17,7 @@ import {
   listJoinRequests,
   requestToJoin,
   TooManyFamiliesError,
+  TooManyJoinRequestsError,
   wasJoinRequestDenied,
   type JoinRequest,
   setFamilyTimezone,
@@ -964,7 +965,14 @@ builder.mutationType({
         const parentEmail = requireEmail(args.parentEmail);
         const email = await ctx.verifiedEmail();
         if (!email) throw badInput('Verify your email address before asking to join a family');
-        await requestToJoin(ctx.db, { cognitoSub: ctx.cognitoSub, email, parentEmail });
+        try {
+          await requestToJoin(ctx.db, { cognitoSub: ctx.cognitoSub, email, parentEmail });
+        } catch (error) {
+          if (error instanceof TooManyJoinRequestsError) {
+            throw new GraphQLError(error.message, { extensions: { code: 'LIMIT_REACHED' } });
+          }
+          throw error;
+        }
         return true;
       },
     }),

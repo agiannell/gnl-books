@@ -30,7 +30,10 @@ export default function NoFamily() {
             Request declined
           </Heading>
           <Text>A parent of that family declined your request to join.</Text>
-          <Text color="gray">You can ask a different parent, or set up a family of your own.</Text>
+          <Text color="gray">
+            You can ask that family again after a week. Until then, you can ask another family, or set up a family of
+            your own.
+          </Text>
           <Flex gap="3" wrap="wrap">
             <Button
               type="button"
@@ -40,7 +43,7 @@ export default function NoFamily() {
                 setJoining(true);
               }}
             >
-              Ask a different parent
+              Ask another family
             </Button>
             <Button
               type="button"

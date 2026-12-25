@@ -60,6 +60,14 @@ export interface Families {
   timezone: string | null;
 }
 
+export interface JoinAttempts {
+  cognito_sub: string;
+  created_at: Generated<Timestamp>;
+  denied_at: Timestamp | null;
+  family_id: string | null;
+  id: string;
+}
+
 export interface JoinRequests {
   cognito_sub: string;
   created_at: Generated<Timestamp>;
@@ -123,6 +131,7 @@ export interface DB {
   alexa_devices: AlexaDevices;
   books: Books;
   families: Families;
+  join_attempts: JoinAttempts;
   join_requests: JoinRequests;
   profiles: Profiles;
   progress_events: ProgressEvents;
