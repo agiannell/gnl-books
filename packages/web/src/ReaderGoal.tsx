@@ -40,7 +40,6 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
     const saved = await edit({
       mutation: SET_GOAL,
       variables: { profileId, year, target },
-      // A refetch would swap the whole page for its spinner, so the reply goes straight into the cache.
       update: (cache, result) => {
         const { setGoal } = result.data as { setGoal: GoalSummary };
         cache.updateQuery<ProfileData>({ query: PROFILE, variables: { id: profileId } }, (page) =>

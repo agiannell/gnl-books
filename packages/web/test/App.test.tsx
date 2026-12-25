@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
@@ -18,12 +18,13 @@ const assign = vi.fn();
 const renderApp = () => {
   const api = fakeApi({ Me: { data: { me: { __typename: 'Account', familyId: null } } } });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
+  const router = createMemoryRouter(routes);
   render(
     <ApolloProvider client={client}>
-      <RouterProvider router={createMemoryRouter(routes)} />
+      <RouterProvider router={router} />
     </ApolloProvider>,
   );
-  return api;
+  return { ...api, router };
 };
 
 beforeEach(() => {
@@ -49,6 +50,30 @@ describe('App', () => {
     // Gives a wrongly sent request time to leave.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(api.calls).toEqual([]);
+  });
+
+  describe('where a page opens', () => {
+    async function moveAround() {
+      useAuth.mockReturnValue({ isLoading: false, isAuthenticated: true, removeUser });
+      const { router } = renderApp();
+      await act(() => router.navigate('/elsewhere'));
+      const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      return { router, scrollTo };
+    }
+
+    it('is at the top after following a link', async () => {
+      const { router, scrollTo } = await moveAround();
+      await act(() => router.navigate('/'));
+      expect(scrollTo).toHaveBeenCalledWith(0, 0);
+      scrollTo.mockRestore();
+    });
+
+    it('is left to the browser on Back', async () => {
+      const { router, scrollTo } = await moveAround();
+      await act(() => router.navigate(-1));
+      expect(scrollTo).not.toHaveBeenCalled();
+      scrollTo.mockRestore();
+    });
   });
 
   it('signs out of the app first, then of the Hosted UI', async () => {

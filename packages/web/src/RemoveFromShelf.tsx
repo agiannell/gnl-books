@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { useParentSession } from './ParentSessionProvider.tsx';
 import { REMOVE_FROM_SHELF } from './queries.ts';
 import { Alert, Panel } from './ui.tsx';
-import { useEdit } from './useEdit.ts';
+import { dropFromCache, useEdit } from './useEdit.ts';
 
 /**
  * Takes a book off a reader's shelf, which is parent-only because it deletes their rating, review and
@@ -16,11 +16,14 @@ export default function RemoveFromShelf({
   entryId,
   title,
   readerName,
+  onLeavingCache,
   onRemoved,
 }: {
   entryId: string;
   title: string;
   readerName: string;
+  /** Called before the entry leaves the cache, so that the page can stop showing it. */
+  onLeavingCache: () => void;
   onRemoved: () => void;
 }) {
   const { unlocked } = useParentSession();
@@ -36,7 +39,15 @@ export default function RemoveFromShelf({
   }
 
   const remove = async () => {
-    if (await edit({ mutation: REMOVE_FROM_SHELF, variables: { shelfEntryId: entryId } })) onRemoved();
+    const removed = await edit({
+      mutation: REMOVE_FROM_SHELF,
+      variables: { shelfEntryId: entryId },
+      update: (cache) => {
+        onLeavingCache();
+        dropFromCache('ShelfEntry', entryId)(cache);
+      },
+    });
+    if (removed) onRemoved();
   };
 
   return (

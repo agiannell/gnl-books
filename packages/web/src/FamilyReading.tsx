@@ -35,7 +35,6 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
   const { row, hold, release } = useHeldPosition<HTMLDivElement>(shelf !== undefined);
   const titleId = useId();
 
-  // Not a refetch, which would swap the page for its spinner.
   async function fetchShelfEntry() {
     const result = await client.query<ProfileData>({
       query: PROFILE,

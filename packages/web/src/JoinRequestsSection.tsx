@@ -7,7 +7,7 @@ import {
   type SettingsJoinRequestsData,
 } from './queries.ts';
 import { Alert, ErrorAlert, Loading, Panel } from './ui.tsx';
-import { useEdit } from './useEdit.ts';
+import { dropFromCache, useEdit } from './useEdit.ts';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -17,13 +17,18 @@ const when = (iso: string) =>
  * family, with the same access to every reader's books, so it says so.
  */
 export default function JoinRequestsSection() {
-  const { data, loading, error, refetch } = useQuery<SettingsJoinRequestsData>(SETTINGS_JOIN_REQUESTS, {
+  const { data, error, refetch } = useQuery<SettingsJoinRequestsData>(SETTINGS_JOIN_REQUESTS, {
     fetchPolicy: 'cache-and-network',
   });
   const { edit, busy, error: editError } = useEdit();
 
   const answer = (mutation: typeof APPROVE_JOIN_REQUEST, requestId: string) =>
-    void edit({ mutation, variables: { requestId }, refetchQueries: [SETTINGS_JOIN_REQUESTS] });
+    void edit({
+      mutation,
+      variables: { requestId },
+      update: dropFromCache('JoinRequest', requestId),
+      refetchQueries: [SETTINGS_JOIN_REQUESTS],
+    });
 
   const requests = data?.family.joinRequests ?? [];
   return (
@@ -33,9 +38,9 @@ export default function JoinRequestsSection() {
         they will see every reader’s books and ratings.
       </Text>
       {error && <ErrorAlert error={error} onRetry={refetch} />}
-      {!error && (loading || !data) && <Loading />}
-      {!error && data && requests.length === 0 && <Text color="gray">No one is waiting to join.</Text>}
-      {!error && requests.length > 0 && (
+      {!error && !data && <Loading />}
+      {data && requests.length === 0 && <Text color="gray">No one is waiting to join.</Text>}
+      {requests.length > 0 && (
         <ul className="card-list">
           {requests.map((request) => (
             <li key={request.id}>

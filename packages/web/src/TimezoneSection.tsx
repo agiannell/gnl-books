@@ -65,13 +65,13 @@ function Picker({ saved }: { saved: string }) {
 
 /** The family's time zone: which day a finished book lands on. */
 export default function TimezoneSection() {
-  const { data, loading, error, refetch } = useQuery<SettingsTimezoneData>(SETTINGS_TIMEZONE, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery<SettingsTimezoneData>(SETTINGS_TIMEZONE, { fetchPolicy: 'cache-and-network' });
   return (
     <Panel id="timezone-heading" title="Time zone">
       {error && <ErrorAlert error={error} onRetry={refetch} />}
-      {!error && (loading || !data) && <Loading />}
+      {!error && !data && <Loading />}
       {/* Rebuilt when the saved zone changes, so the picker starts on what is saved. */}
-      {!error && data && <Picker key={data.family.timezone} saved={data.family.timezone} />}
+      {data && <Picker key={data.family.timezone} saved={data.family.timezone} />}
     </Panel>
   );
 }

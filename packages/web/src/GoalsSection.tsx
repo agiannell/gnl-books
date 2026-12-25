@@ -73,7 +73,7 @@ function Goal({ profileId, name, year, goal, edit, busy }: {
 /** Each reader's reading goal for one year at a time: set it, change it, or take it away. */
 export default function GoalsSection() {
   const [pickedYear, setPickedYear] = useState<number | null>(null);
-  const { data, loading, error, refetch } = useQuery<SettingsGoalsData>(SETTINGS_GOALS, {
+  const { data, error, refetch } = useQuery<SettingsGoalsData>(SETTINGS_GOALS, {
     variables: { year: pickedYear },
     fetchPolicy: 'cache-and-network',
   });
@@ -94,8 +94,8 @@ export default function GoalsSection() {
         </Button>
       </Flex>
       {error && <ErrorAlert error={error} onRetry={refetch} />}
-      {!error && (loading || !data) && <Loading />}
-      {!error && data && year !== null && (
+      {!error && !data && <Loading />}
+      {data && year !== null && (
         <ul className="card-list">
           {data.family.profiles.flatMap((profile, index) => [
             index > 0 ? <Separator key={`sep-${profile.id}`} size="4" /> : null,

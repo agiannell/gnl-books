@@ -3,6 +3,8 @@ import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { SetContextLink } from '@apollo/client/link/context';
 import { ErrorLink } from '@apollo/client/link/error';
 import { HttpLink } from '@apollo/client/link/http';
+import { OperationTypeNode } from 'graphql';
+import { concatMap, defer, of, tap } from 'rxjs';
 
 export interface ClientOptions {
   /** The Cognito access token, or undefined when signed out. */
@@ -20,6 +22,32 @@ export interface ClientOptions {
 function isUnauthenticated(error: unknown): boolean {
   if (ServerError.is(error)) return error.statusCode === 401;
   return CombinedGraphQLErrors.is(error) && error.errors.some((e) => e.extensions?.code === 'UNAUTHENTICATED');
+}
+
+const WATCHED = 'watched';
+
+// Saved pages stay usable during a refresh, so a query can be answered from before a change just made.
+// Such an answer would undo the change in the cache, and a refetch after the change joins that same request.
+function rereadAfterChange() {
+  let changesAnswered = 0;
+  const countChange = () => void changesAnswered++;
+
+  return new ApolloLink((operation, forward) => {
+    // Renewing the unlock changes nothing a query reads, and it happens on almost any click in Settings.
+    if (operation.operationType === OperationTypeNode.MUTATION && operation.operationName !== 'RenewParentUnlock') {
+      return forward(operation).pipe(tap({ next: countChange, error: countChange }));
+    }
+    // Only a page's own query: it stays in the cache, and a one-off read may want the answer from before.
+    if (!operation.getContext()[WATCHED]) return forward(operation);
+    const ask = (): ReturnType<typeof forward> =>
+      defer(() => {
+        const changesWhenAsked = changesAnswered;
+        return forward(operation).pipe(
+          concatMap((result) => (changesAnswered === changesWhenAsked ? of(result) : ask())),
+        );
+      });
+    return ask();
+  });
 }
 
 /**
@@ -43,7 +71,8 @@ export function createApolloClient({ getAccessToken, getParentToken, onUnauthent
     };
   });
   return new ApolloClient({
-    link: ApolloLink.from([expiry, authorization, new HttpLink({ uri: '/graphql', ...(fetch && { fetch }) })]),
+    link: ApolloLink.from([rereadAfterChange(), expiry, authorization, new HttpLink({ uri: '/graphql', ...(fetch && { fetch }) })]),
     cache: new InMemoryCache(),
+    defaultOptions: { watchQuery: { context: { [WATCHED]: true } } },
   });
 }
