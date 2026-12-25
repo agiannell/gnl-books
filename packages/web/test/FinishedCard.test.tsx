@@ -31,6 +31,7 @@ const saved = (over: Record<string, unknown> = {}) => ({
   shelf: 'READ',
   rating: null,
   review: null,
+  dateStarted: null,
   dateRead: TODAY,
   currentPage: null,
   ...over,
@@ -147,14 +148,14 @@ describe('the card for a finished book', () => {
       noCard();
     });
 
-    it('after a change in the “Finish date” panel', async () => {
+    it('after a change in the “Edit dates” panel', async () => {
       const { api, user } = renderAt(PATH, {
         BookPage: bookPage({ shelf: 'READ' }),
-        SetDateRead: { data: { setDateRead: saved() } },
+        SetReadingDates: { data: { setReadingDates: saved() } },
       });
       await user.type(await screen.findByLabelText('Date finished'), TODAY);
-      await user.click(screen.getByRole('button', { name: 'Save date' }));
-      await settled(api, 'SetDateRead');
+      await user.click(screen.getByRole('button', { name: 'Save dates' }));
+      await settled(api, 'SetReadingDates');
       noCard();
     });
 
@@ -174,7 +175,7 @@ describe('the card for a finished book', () => {
       await waitFor(noCard);
       await waitFor(() => expect((panel('Move to').getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(false));
       await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
-      await screen.findByRole('region', { name: 'Finish date' });
+      await screen.findByLabelText('Date finished');
       noCard();
     });
   });

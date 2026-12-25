@@ -56,7 +56,7 @@ const results = (...books: unknown[]) => ({ data: { searchBooks: books } });
 const imported = { data: { importBook: { __typename: 'Book', id: 'book-1' } } };
 /** The API's reply to AddToShelf: the entry, on the shelf it was asked to go to. */
 const addedAs = (shelf: string, dateRead: string | null = null) => ({
-  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf, rating: null, dateRead, currentPage: null } },
+  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf, rating: null, dateStarted: null, dateRead, currentPage: null } },
 });
 const added = addedAs('TO_READ');
 

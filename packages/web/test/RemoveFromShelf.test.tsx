@@ -58,6 +58,7 @@ const entry = (id = 'e-1', over: Record<string, unknown> = {}) => ({
   shelf: 'TO_READ',
   rating: null,
   review: null,
+  dateStarted: null,
   dateRead: null,
   currentPage: null,
   book: book(),

@@ -40,6 +40,7 @@ const entryFields = (over: Record<string, unknown> = {}) => ({
   shelf: 'TO_READ',
   rating: null,
   review: null,
+  dateStarted: null,
   dateRead: null,
   currentPage: null,
   ...over,
@@ -670,7 +671,7 @@ describe('BookPage', () => {
       const box = screen.getByLabelText(/what did you think/i);
       await user.click(box);
       await act(async () => release(reply('finishBook', { shelf: 'READ', dateRead: '2026-02-14' })));
-      await screen.findByRole('region', { name: 'Finish date' });
+      await screen.findByLabelText('Date finished');
       await waitFor(() => expect(screen.getByRole('button', { name: '1 star' }).hasAttribute('disabled')).toBe(false));
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
       expect(document.activeElement).toBe(box);
@@ -749,7 +750,7 @@ describe('BookPage', () => {
     it('moves a read book back, and the date it was finished stays out of the way', async () => {
       renderAt(PATH, {
         BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14' }),
-        AddToShelf: { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', rating: null, dateRead: '2026-02-14', currentPage: null } } },
+        AddToShelf: { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', rating: null, dateStarted: null, dateRead: '2026-02-14', currentPage: null } } },
       });
       const user = userEvent.setup();
       await screen.findByText(/Finished Feb 14, 2026/);
@@ -760,7 +761,7 @@ describe('BookPage', () => {
 
   describe('moving a book to Read', () => {
     const movedTo = (dateRead: string | null) => ({
-      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateRead, currentPage: null } },
+      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, currentPage: null } },
     });
     const open = async (entry: Record<string, unknown> = {}) => {
       const api = renderAt(PATH, { BookPage: bookPage(entry), AddToShelf: movedTo(null) });
@@ -839,13 +840,13 @@ describe('BookPage', () => {
 
   describe('the finish date of a read book', () => {
     const open = async (dateRead: string | null, saved: unknown) => {
-      const api = renderAt(PATH, { BookPage: bookPage({ shelf: 'READ', dateRead }), SetDateRead: saved });
+      const api = renderAt(PATH, { BookPage: bookPage({ shelf: 'READ', dateRead }), SetReadingDates: saved });
       const user = userEvent.setup();
       const input = (await screen.findByLabelText('Date finished')) as HTMLInputElement;
-      const save = screen.getByRole('button', { name: 'Save date' }) as HTMLButtonElement;
+      const save = screen.getByRole('button', { name: 'Save dates' }) as HTMLButtonElement;
       return { api, user, input, save };
     };
-    const savedAs = (dateRead: string | null) => reply('setDateRead', { shelf: 'READ', dateRead });
+    const savedAs = (dateRead: string | null) => reply('setReadingDates', { shelf: 'READ', dateRead });
 
     it('can be added', async () => {
       const { api, user, input, save } = await open(null, savedAs('2004-06-01'));
@@ -861,7 +862,7 @@ describe('BookPage', () => {
     it('can be changed, and is offered for saving only once it differs', async () => {
       const { user, input, save } = await open('2026-02-14', savedAs('2004-06-01'));
       expect(input.value).toBe('2026-02-14');
-      expect(save.disabled).toBe(true);
+      expect(save.getAttribute('aria-disabled')).toBe('true');
       await user.clear(input);
       await user.type(input, '2004-06-01');
       await user.click(save);
@@ -893,7 +894,7 @@ describe('BookPage', () => {
 
     it('says why it was refused inside its own panel, and nowhere else', async () => {
       await refuseFutureDate();
-      const panel = within(screen.getByRole('region', { name: 'Finish date' }));
+      const panel = within(screen.getByRole('region', { name: 'Edit dates' }));
       expect(panel.getByRole('alert').textContent).toContain('has not happened yet');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
@@ -916,7 +917,7 @@ describe('BookPage', () => {
   it('drops the reader’s cached goals when a finish date changes', async () => {
     const api = fakeApi({
       BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14' }),
-      SetDateRead: reply('setDateRead', { shelf: 'READ', dateRead: null }),
+      SetReadingDates: reply('setReadingDates', { shelf: 'READ', dateRead: null }),
     });
     const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
     const goal = gql`
@@ -946,6 +947,239 @@ describe('BookPage', () => {
     await screen.findByText('Finish date cleared');
     const cachedProfile = client.cache.extract() as Record<string, Record<string, unknown>>;
     expect(Object.keys(cachedProfile['Profile:p-2']!).filter((field) => field.startsWith('goal'))).toEqual([]);
+  });
+
+  describe('the start date', () => {
+    const reading = (dateStarted: string | null) => bookPage({ shelf: 'CURRENTLY_READING', dateStarted });
+    const read = (dateStarted: string | null, dateRead: string | null) => bookPage({ shelf: 'READ', dateStarted, dateRead });
+    const savedAs = (over: Record<string, unknown>) => reply('setReadingDates', { shelf: 'CURRENTLY_READING', ...over });
+    const open = async (page: unknown, saved: unknown = savedAs({})) => {
+      const api = renderAt(PATH, { BookPage: page, SetReadingDates: saved });
+      const user = userEvent.setup();
+      const started = (await screen.findByLabelText('Date started')) as HTMLInputElement;
+      const save = screen.getByRole('button', { name: /^Save dates?$/ });
+      const forgetStart = () =>
+        within(screen.getByRole('group', { name: 'Start date' })).getByRole('button', { name: 'I don’t remember' });
+      return { api, user, started, save, forgetStart };
+    };
+    const summary = () => screen.getByText(/On Sam’s shelf:/).textContent;
+    const retype = async (user: ReturnType<typeof userEvent.setup>, input: HTMLInputElement, date: string) => {
+      await user.clear(input);
+      await user.type(input, date);
+    };
+
+    it('shows under the title on a book being read, where the finish date is not offered', async () => {
+      const { started } = await open(reading('2026-02-01'));
+      expect(summary()).toBe('On Sam’s shelf: Reading now · Started Feb 1, 2026');
+      expect(started.value).toBe('2026-02-01');
+      expect(screen.queryByLabelText('Date finished')).toBeNull();
+    });
+
+    it('shows beside the finish date on a read book', async () => {
+      await open(read('2026-02-01', '2026-02-14'));
+      expect(summary()).toBe('On Sam’s shelf: Read · Started Feb 1, 2026 · Finished Feb 14, 2026');
+    });
+
+    it('is not shown or offered on a book on Want to read', async () => {
+      renderAt(PATH, { BookPage: bookPage({ dateStarted: '2026-02-01' }) });
+      await screen.findByRole('heading', { name: 'Dog Man' });
+      expect(summary()).toBe('On Sam’s shelf: Want to read');
+      expect(screen.queryByRole('region', { name: 'Edit dates' })).toBeNull();
+    });
+
+    it('shows as soon as a book is started', async () => {
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, currentPage: null };
+      renderAt(PATH, {
+        BookPage: bookPage(),
+        AddToShelf: { data: { addToShelf: { ...moved, dateStarted: '2026-02-01', dateRead: null } } },
+      });
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Start reading' }));
+      expect(await screen.findByText(/Started Feb 1, 2026/)).toBeTruthy();
+    });
+
+    it('can be added, sending no other date', async () => {
+      const { api, user, started, save } = await open(reading(null), savedAs({ dateStarted: '2026-02-01' }));
+      await user.type(started, '2026-02-01');
+      await user.click(save);
+      expect(await screen.findByText(/Started Feb 1, 2026/)).toBeTruthy();
+      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-02-01' });
+      expect(screen.getByRole('status').textContent).toBe('Start date saved');
+    });
+
+    it('is sent alone when the finish date is unchanged', async () => {
+      const { api, user, started, save } = await open(
+        read('2026-02-01', '2026-02-14'),
+        savedAs({ shelf: 'READ', dateStarted: '2026-02-03', dateRead: '2026-02-14' }),
+      );
+      await retype(user, started, '2026-02-03');
+      await user.click(save);
+      await screen.findByText(/Started Feb 3, 2026/);
+      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-02-03' });
+    });
+
+    it('is sent together with the finish date when both changed', async () => {
+      const { api, user, started, save } = await open(
+        read('2026-02-01', '2026-02-14'),
+        savedAs({ shelf: 'READ', dateStarted: '2026-03-01', dateRead: '2026-03-09' }),
+      );
+      await retype(user, started, '2026-03-01');
+      await retype(user, screen.getByLabelText('Date finished') as HTMLInputElement, '2026-03-09');
+      await user.click(save);
+      await screen.findByText(/Started Mar 1, 2026 · Finished Mar 9, 2026/);
+      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-03-01', dateRead: '2026-03-09' });
+      expect(screen.getByRole('status').textContent).toBe('Dates saved');
+    });
+
+    it('can be cleared, leaving the finish date alone', async () => {
+      const { api, user, started, forgetStart } = await open(
+        read('2026-02-01', '2026-02-14'),
+        savedAs({ shelf: 'READ', dateStarted: null, dateRead: '2026-02-14' }),
+      );
+      await user.click(forgetStart());
+      await waitFor(() => expect(summary()).toBe('On Sam’s shelf: Read · Finished Feb 14, 2026'));
+      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: null });
+      expect(started.value).toBe('');
+      expect(screen.getByRole('status').textContent).toBe('Start date cleared');
+      expect(document.activeElement).toBe(started);
+    });
+
+    it('keeps a date typed but not saved when the other one is cleared', async () => {
+      const { user, forgetStart } = await open(
+        read('2026-02-01', '2026-02-14'),
+        savedAs({ shelf: 'READ', dateStarted: null, dateRead: '2026-02-14' }),
+      );
+      const finished = screen.getByLabelText('Date finished') as HTMLInputElement;
+      await retype(user, finished, '2026-02-20');
+      await user.click(forgetStart());
+      await screen.findByText('Start date cleared');
+      expect(finished.value).toBe('2026-02-20');
+    });
+
+    it('is not sent from a box that was emptied', async () => {
+      const { api, user, started, save } = await open(reading('2026-02-01'));
+      await user.clear(started);
+      await user.click(save);
+      expect(names(api)).toEqual(['BookPage']);
+    });
+
+    const refusal = failure('This book was finished on Feb 14, 2026, so it cannot be started after that');
+    const refused = async (saved: unknown = refusal) => {
+      const page = await open(read('2026-02-01', '2026-02-14'), saved);
+      await retype(page.user, page.started, '2026-03-01');
+      await page.user.click(page.save);
+      return page;
+    };
+
+    it('says why a save was refused and keeps what was typed, with focus on its box', async () => {
+      const { started } = await refused();
+      expect((await screen.findByRole('alert')).textContent).toContain('finished on Feb 14, 2026');
+      expect(started.value).toBe('2026-03-01');
+      expect(document.activeElement).toBe(started);
+    });
+
+    it.each([
+      ['saves', savedAs({ shelf: 'READ', dateStarted: '2026-02-01' }), 'status'],
+      ['is refused', refusal, 'alert'],
+    ])('leaves focus with someone who has moved on while it %s', async (_name, answer, role) => {
+      let release: (value: unknown) => void = () => {};
+      await refused(() => new Promise((resolve) => (release = resolve)));
+      const review = screen.getByLabelText(/what did you think/i);
+      review.focus();
+      await act(async () => release(answer));
+      await waitFor(() => expect(screen.getByRole(role).textContent).not.toBe(''));
+      expect(document.activeElement).toBe(review);
+    });
+
+    it('keeps focus in the box when it is saved with the Enter key', async () => {
+      const { user, started } = await open(reading(null), savedAs({ dateStarted: '2026-02-01' }));
+      await user.type(started, '2026-02-01{Enter}');
+      await screen.findByText('Start date saved');
+      expect(document.activeElement).toBe(started);
+    });
+
+    it('keeps what is typed while a save is running', async () => {
+      let release: (value: unknown) => void = () => {};
+      const { user, started, save } = await open(reading(null), () => new Promise((resolve) => (release = resolve)));
+      await user.type(started, '2026-02-01');
+      await user.click(save);
+      await retype(user, started, '2026-02-05');
+      await act(async () => release(savedAs({ dateStarted: '2026-02-01' })));
+      await screen.findByText(/Started Feb 1, 2026/);
+      expect(started.value).toBe('2026-02-05');
+    });
+
+    it('is sent once however often Save is pressed while it runs', async () => {
+      const { api, user, started, save } = await open(reading(null), () => new Promise(() => {}));
+      await user.type(started, '2026-02-01');
+      await user.click(save);
+      await user.click(save);
+      await user.type(started, '{Enter}');
+      expect(names(api)).toEqual(['BookPage', 'SetReadingDates']);
+    });
+
+    it('holds the Save button where it was when the line above grows', async () => {
+      let top = 500;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const { user, started, save } = await open(reading(null), () => {
+        top = 524;
+        return savedAs({ dateStarted: '2026-02-01' });
+      });
+      await user.type(started, '2026-02-01');
+      await user.click(save);
+      await waitFor(() => expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 24));
+      vi.restoreAllMocks();
+    });
+
+    it('keeps the reader’s cached goals when only it changes', async () => {
+      const api = renderAt(PATH, { BookPage: read(null, '2026-02-14'), SetReadingDates: savedAs({ shelf: 'READ' }) });
+      const user = userEvent.setup();
+      const started = await screen.findByLabelText('Date started');
+      const query = gql`
+        query CachedGoal($id: ID!) {
+          profile(id: $id) {
+            id
+            goal {
+              booksRead
+            }
+          }
+        }
+      `;
+      const profile = { __typename: 'Profile', id: 'p-2', goal: { __typename: 'ReadingGoal', booksRead: 1 } };
+      api.client.writeQuery({ query, variables: { id: 'p-2' }, data: { profile } });
+      await user.type(started, '2026-02-01');
+      await user.click(screen.getByRole('button', { name: 'Save dates' }));
+      await screen.findByText('Start date saved');
+      expect(api.client.readQuery({ query, variables: { id: 'p-2' } })).not.toBeNull();
+    });
+  });
+
+  describe('a finish date refused from “I finished it”', () => {
+    const refusal = failure('This book was started on Feb 1, 2026, so it cannot be finished before that');
+    const press = async (saved: unknown) => {
+      renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING', dateStarted: '2026-02-01' }), FinishBook: saved });
+      const user = userEvent.setup();
+      const date = await screen.findByLabelText('Date finished (optional)');
+      await user.type(date, '2026-01-01');
+      await user.click(screen.getByRole('button', { name: 'I finished it' }));
+      return date;
+    };
+
+    it('returns focus to its date box', async () => {
+      const date = await press(refusal);
+      await screen.findByRole('alert');
+      await waitFor(() => expect(document.activeElement).toBe(date));
+    });
+
+    it('leaves focus with someone who has moved on while it saved', async () => {
+      let release: (value: unknown) => void = () => {};
+      await press(() => new Promise((resolve) => (release = resolve)));
+      const review = screen.getByLabelText(/what did you think/i);
+      review.focus();
+      await act(async () => release(refusal));
+      await screen.findByRole('alert');
+      expect(document.activeElement).toBe(review);
+    });
   });
 
   it('goes from the shelves to the book and back with the change showing', async () => {

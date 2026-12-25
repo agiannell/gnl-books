@@ -22,6 +22,7 @@ const {
   reviewEntry,
   finishEntry,
   setDateRead,
+  setReadingDates,
   logProgress,
   getGoal,
   setGoal,
@@ -37,6 +38,7 @@ const {
   denyJoinRequest,
   wasJoinRequestDenied,
 } = vi.hoisted(() => ({
+  setReadingDates: vi.fn(),
   updateProfileLook: vi.fn(),
   renameProfile: vi.fn(),
   getFamily: vi.fn(),
@@ -96,6 +98,7 @@ vi.mock('@gnl-books/core', async () => {
     reviewEntry,
     finishEntry,
     setDateRead,
+    setReadingDates,
     logProgress,
     getGoal,
     setGoal,
@@ -118,7 +121,9 @@ import {
   DateInFutureError,
   InvalidTimezoneError,
   NotOnReadShelfError,
+  NotStartedError,
   ProgressRejectedError,
+  StartAfterFinishError,
   LastProfileError,
   TooManyFamiliesError,
   TooManyProfilesError,
@@ -169,6 +174,7 @@ beforeEach(() => {
   reviewEntry.mockReset();
   finishEntry.mockReset();
   setDateRead.mockReset();
+  setReadingDates.mockReset();
   logProgress.mockReset();
   getGoal.mockReset();
   setGoal.mockReset();
@@ -851,6 +857,80 @@ describe('setDateRead', () => {
     const result = await run(set());
     expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
     expect(setDateRead).not.toHaveBeenCalled();
+  });
+});
+
+describe('setReadingDates', () => {
+  const set = (args = '') => `mutation { setReadingDates(shelfEntryId: "e-1"${args}) { dateStarted dateRead } }`;
+  const family = { familyId: 'family-1' };
+  const codeOf = async (source: string) => (await run(source, family)).errors?.[0]?.extensions?.code;
+  const saved = { id: 'e-1', dateStarted: '2026-02-01', dateRead: null };
+  const sent = () => setReadingDates.mock.calls[0]![3];
+
+  it('saves both dates, trimmed, in the caller’s family', async () => {
+    setReadingDates.mockResolvedValue(saved);
+    const result = await run(set(', dateStarted: " 2026-02-01 ", dateRead: "2026-02-14"'), family);
+    expect(result.data).toEqual({ setReadingDates: { dateStarted: '2026-02-01', dateRead: null } });
+    expect(setReadingDates).toHaveBeenCalledWith(db, 'family-1', 'e-1', { dateStarted: '2026-02-01', dateRead: '2026-02-14' });
+  });
+
+  it('leaves a date that is left out as it is', async () => {
+    setReadingDates.mockResolvedValue(saved);
+    await run(set(', dateStarted: "2026-02-01"'), family);
+    expect(sent()).toEqual({ dateStarted: '2026-02-01', dateRead: undefined });
+  });
+
+  it.each(['null', '""', '" "'])('clears a date given as %s', async (empty) => {
+    setReadingDates.mockResolvedValue(saved);
+    await run(set(`, dateStarted: ${empty}, dateRead: ${empty}`), family);
+    expect(sent()).toEqual({ dateStarted: null, dateRead: null });
+  });
+
+  it.each(['dateStarted', 'dateRead'])('refuses a %s that is not a real date, without touching the database', async (name) => {
+    expect(await codeOf(set(`, ${name}: "2026-02-30"`))).toBe('BAD_USER_INPUT');
+    expect(setReadingDates).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a future date', new DateInFutureError('started')],
+    ['a finish date on a book not on Read', new NotOnReadShelfError()],
+    ['a book on Want to read', new NotStartedError()],
+    ['a start after the finish', new StartAfterFinishError('2026-02-15', '2026-02-14', 'start')],
+  ])('reports %s as BAD_USER_INPUT with its message', async (_name, error) => {
+    setReadingDates.mockRejectedValue(error);
+    const result = await run(set(', dateStarted: "2026-02-15"'), family);
+    expect(result.errors?.[0]).toMatchObject({ message: error.message, extensions: { code: 'BAD_USER_INPUT' } });
+  });
+
+  it('does not dress an unexpected failure up as a user error', async () => {
+    setReadingDates.mockRejectedValue(new Error('connection reset'));
+    expect(await codeOf(set())).not.toBe('BAD_USER_INPUT');
+  });
+
+  it('is NOT_FOUND for an entry outside the family', async () => {
+    setReadingDates.mockResolvedValue(undefined);
+    expect(await codeOf(set())).toBe('NOT_FOUND');
+  });
+
+  it('is FORBIDDEN before there is a family, without touching the database', async () => {
+    const result = await run(set());
+    expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(setReadingDates).not.toHaveBeenCalled();
+  });
+});
+
+describe('a start after the finish, from the other mutations', () => {
+  const family = { familyId: 'family-1' };
+  const refusal = new StartAfterFinishError('2026-02-15', '2026-02-14', 'finish');
+
+  it.each([
+    ['addToShelf', addToShelf, 'addToShelf(profileId: "p-1", bookId: "b-1", shelf: READ, dateRead: "2026-02-14")'],
+    ['finishBook', finishEntry, 'finishBook(shelfEntryId: "e-1", dateRead: "2026-02-14")'],
+    ['setDateRead', setDateRead, 'setDateRead(shelfEntryId: "e-1", dateRead: "2026-02-14")'],
+  ])('is BAD_USER_INPUT from %s', async (_name, core, call) => {
+    core.mockRejectedValue(refusal);
+    const result = await run(`mutation { ${call} { id } }`, family);
+    expect(result.errors?.[0]).toMatchObject({ message: refusal.message, extensions: { code: 'BAD_USER_INPUT' } });
   });
 });
 

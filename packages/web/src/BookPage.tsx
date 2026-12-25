@@ -6,7 +6,7 @@ import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
-import { focusBelowHeader } from './focus.ts';
+import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
 import { formatDate, seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
@@ -19,7 +19,7 @@ import {
   LOG_PROGRESS,
   RATE_BOOK,
   REVIEW_BOOK,
-  SET_DATE_READ,
+  SET_READING_DATES,
   type ShelfName,
 } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
@@ -192,6 +192,11 @@ function Progress({ entry, edit, busy, headingRef }: {
   );
 }
 
+// A button that was pressed may have lost focus. Anyone who has moved on keeps theirs.
+function refocus(target: HTMLElement | null, pressed: Element | null) {
+  if (document.activeElement === pressed || document.activeElement === document.body) focusWithoutScrolling(target);
+}
+
 function Finish({ finish, busy }: {
   finish: (dateRead: string | null, reportFailure: (message: string) => void) => Promise<boolean>;
   busy: boolean;
@@ -203,10 +208,10 @@ function Finish({ finish, busy }: {
   async function save(event: FormEvent) {
     event.preventDefault();
     setProblem(null);
+    const pressed = (event.nativeEvent as SubmitEvent).submitter;
     // No date means today, in the family's time zone: the API works that out.
     const worked = await finish(date || null, setProblem);
-    // The button that was pressed lost focus when it was disabled.
-    if (!worked) input.current?.focus();
+    if (!worked) refocus(input.current, pressed);
   }
 
   return (
@@ -228,57 +233,109 @@ function Finish({ finish, busy }: {
   );
 }
 
-function FinishDate({ entry, profileId, edit, busy }: { entry: BookPageEntry; profileId: string; edit: Edit; busy: boolean }) {
-  const saved = entry.dateRead ?? '';
-  // Null until the reader types, so that a date changed elsewhere still shows.
-  const [typed, setTyped] = useState<string | null>(null);
+const DATE_WORDS = {
+  dateStarted: { label: 'Date started', name: 'Start date' },
+  dateRead: { label: 'Date finished', name: 'Finish date' },
+};
+type DateField = keyof typeof DATE_WORDS;
+
+// Safari does not focus a button that is clicked. A click made by the Enter key has no `detail`.
+function focusClicked(event: MouseEvent<HTMLButtonElement>) {
+  if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
+}
+
+function EditDates({ entry, profileId, edit, busy }: { entry: BookPageEntry; profileId: string; edit: Edit; busy: boolean }) {
+  const fields: DateField[] = entry.shelf === 'READ' ? ['dateStarted', 'dateRead'] : ['dateStarted'];
+  // Holds a field only once the reader types in it, so that a date changed elsewhere still shows.
+  const [typed, setTyped] = useState<Partial<Record<DateField, string>>>({});
   const [announcement, setAnnouncement] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const date = typed ?? saved;
+  const inputs = useRef<Partial<Record<DateField, HTMLInputElement | null>>>({});
+  const { row: saveRow, hold } = useHeldPosition<HTMLDivElement>(!busy);
+  const saved = (field: DateField) => entry[field] ?? '';
+  const changed = fields.filter((field) => typed[field] && typed[field] !== saved(field));
+  const unavailable = busy || changed.length === 0;
 
-  async function save(dateRead: string | null) {
+  async function save(changes: Partial<Record<DateField, string | null>>, pressed: Element | null) {
+    const sent = fields.filter((field) => field in changes);
+    const typedAtPress = typed;
     setAnnouncement('');
     setProblem(null);
+    // The line under the title can grow or shrink by a line.
+    hold();
     const worked = await edit(
       {
-        mutation: SET_DATE_READ,
-        variables: { shelfEntryId: entry.id, dateRead },
-        // Every year's goal is dropped from the cache, as the date can leave one year for another.
-        update: (cache) => void cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' }),
+        mutation: SET_READING_DATES,
+        variables: { shelfEntryId: entry.id, ...changes },
+        // Every year's goal is dropped from the cache, as the finish date can leave one year for another.
+        ...('dateRead' in changes && {
+          update: (cache) => void cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' }),
+        }),
       },
       setProblem,
     );
-    // The button that was pressed lost focus when it was disabled, or is gone.
-    input.current?.focus();
+    refocus(inputs.current[sent[0]!] ?? null, pressed);
     if (!worked) return;
-    setTyped(null);
-    setAnnouncement(dateRead ? 'Finish date saved' : 'Finish date cleared');
+
+    setTyped((now) => {
+      const left = { ...now };
+      for (const field of sent) if (now[field] === typedAtPress[field]) delete left[field];
+      return left;
+    });
+    const what = sent.length > 1 ? 'Dates' : DATE_WORDS[sent[0]!].name;
+    setAnnouncement(`${what} ${changes[sent[0]!] ? 'saved' : 'cleared'}`);
   }
 
   return (
-    <Panel id="finish-date-heading" title="Finish date">
+    <Panel id="dates-heading" title="Edit dates">
       <form
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void save(date);
+          if (unavailable) return;
+          const changes = Object.fromEntries(changed.map((field) => [field, typed[field]!]));
+          void save(changes, (event.nativeEvent as SubmitEvent).submitter);
         }}
       >
-        <Flex gap="3" align="end" wrap="wrap">
-          <div style={{ flex: '1 1 10rem' }}>
-            <Field label="Date finished">
-              <TextField.Root ref={input} size="3" type="date" value={date} onChange={(event) => setTyped(event.target.value)} />
-            </Field>
-          </div>
-          <Button type="submit" size="3" disabled={busy || !date || date === saved}>
-            Save date
-          </Button>
-          {saved && (
-            <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => void save(null)}>
-              I don’t remember
+        <Flex direction="column" gap="3" align="start">
+          <Flex gap="3" wrap="wrap" width="100%">
+            {fields.map((field) => (
+              <Flex key={field} direction="column" gap="2" role="group" aria-label={DATE_WORDS[field].name} style={{ flex: '1 1 10rem' }}>
+                <Field label={DATE_WORDS[field].label}>
+                  <TextField.Root
+                    ref={(input) => void (inputs.current[field] = input)}
+                    size="3"
+                    type="date"
+                    value={typed[field] ?? saved(field)}
+                    onChange={(event) => setTyped({ ...typed, [field]: event.target.value })}
+                  />
+                </Field>
+                {/* Hidden, not removed, so that nothing below moves when a date comes or goes. */}
+                <Button
+                  type="button"
+                  size="3"
+                  variant="soft"
+                  color="gray"
+                  aria-disabled={busy}
+                  data-disabled={busy || undefined}
+                  style={{ alignSelf: 'flex-start', visibility: saved(field) ? undefined : 'hidden' }}
+                  onClick={(event) => {
+                    if (busy) return;
+                    focusClicked(event);
+                    void save({ [field]: null }, event.currentTarget);
+                  }}
+                >
+                  I don’t remember
+                </Button>
+              </Flex>
+            ))}
+          </Flex>
+          <Flex ref={saveRow}>
+            {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
+            <Button type="submit" size="3" aria-disabled={unavailable} data-disabled={unavailable || undefined} onClick={focusClicked}>
+              {fields.length > 1 ? 'Save dates' : 'Save date'}
             </Button>
-          )}
+          </Flex>
         </Flex>
       </form>
       {problem && <Alert>{problem}</Alert>}
@@ -469,6 +526,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
             )}
             <Text as="p" size="3">
               On {data.profile.name}’s shelf: <Strong>{SHELF_NAMES[entry.shelf]}</Strong>
+              {entry.shelf !== 'TO_READ' && entry.dateStarted && <> · Started {formatDate(entry.dateStarted)}</>}
               {entry.shelf === 'READ' && entry.dateRead && <> · Finished {formatDate(entry.dateRead)}</>}
             </Text>
           </Flex>
@@ -509,8 +567,9 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         <Review key={`review-${entry.id}`} entry={entry} edit={edit} busy={busy} />
         <Move key={`move-${entry.id}`} entry={entry} move={move} busy={busy} />
         {/* After "Move to", so that moving a book to Read does not push that panel down. */}
-        {entry.shelf === 'READ' && (
-          <FinishDate key={`date-${entry.id}`} entry={entry} profileId={profileId} edit={edit} busy={busy} />
+        {/* Keyed by the shelf too, so that nothing typed for a field that was hidden comes back. */}
+        {entry.shelf !== 'TO_READ' && (
+          <EditDates key={`dates-${entry.id}-${entry.shelf}`} entry={entry} profileId={profileId} edit={edit} busy={busy} />
         )}
       </Grid>
 
