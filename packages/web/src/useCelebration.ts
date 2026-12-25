@@ -14,22 +14,35 @@ export interface Celebration {
   entryId: string;
   color: string | null;
   offerStars: boolean;
+  // The step expected until `goalArrived`, so that the card can keep its place.
   goal: GoalStep | null;
+  goalArrived: boolean;
 }
+
+const LONGEST_WAIT_MS = 1000;
+
+const giveUpAfter = <Answer>(milliseconds: number, read: Promise<Answer | null>) =>
+  Promise.race([read, new Promise<null>((resolve) => setTimeout(resolve, milliseconds, null))]);
+
+// A failed read answers null, so neither one may win the race with that while the other can still answer.
+const firstAnswer = <Answer>(one: Promise<Answer | null>, other: Promise<Answer | null>) =>
+  Promise.race([one.then((answer) => answer ?? other), other.then((answer) => answer ?? one)]);
 
 export function useCelebration(profileId: string) {
   const client = useApolloClient();
   const [celebration, setCelebration] = useState<Celebration | null>(null);
+  // Without this, a read left hanging would be handed out again as the answer to the next one.
+  const readOptions = { variables: { profileId }, fetchPolicy: 'no-cache', context: { queryDeduplication: false } } as const;
 
   // Both reads answer null on failure: a card missing something must never stop or fail the save.
   const readDay = () =>
     client
-      .query<FinishDayData>({ query: FINISH_DAY, variables: { profileId }, fetchPolicy: 'no-cache' })
+      .query<FinishDayData>({ query: FINISH_DAY, ...readOptions })
       .then(({ data }) => data ?? null)
       .catch(() => null);
   const readGoal = () =>
     client
-      .query<FinishGoalData>({ query: FINISH_GOAL, variables: { profileId }, fetchPolicy: 'no-cache' })
+      .query<FinishGoalData>({ query: FINISH_GOAL, ...readOptions })
       .then(({ data }) => data?.profile?.goal ?? null)
       .catch(() => null);
 
@@ -43,18 +56,31 @@ export function useCelebration(profileId: string) {
       return false;
     }
 
-    const [dayBefore, goalBefore] = await Promise.all([readDay(), readGoal()]);
+    const firstDayRead = readDay();
+    const [dayBefore, goalBefore] = await Promise.all([
+      giveUpAfter(LONGEST_WAIT_MS, firstDayRead),
+      giveUpAfter(LONGEST_WAIT_MS, readGoal()),
+    ]);
     const saved = await save();
-    const day = dayBefore ?? (await readDay());
+    const day = dayBefore ?? (await giveUpAfter(LONGEST_WAIT_MS, firstAnswer(firstDayRead, readDay())));
     if (!day || !isJustFinished(saved, day.family.today)) return false;
 
-    setCelebration({ entryId: saved.id, color: day.profile?.color ?? null, offerStars: saved.rating === null, goal: null });
-    if (goalBefore) {
-      void readGoal().then((goalAfter) =>
-        setCelebration((shown) =>
-          shown?.entryId === saved.id ? { ...shown, goal: goalStep(goalBefore, goalAfter) } : shown,
-        ),
-      );
+    const expected = goalBefore && goalStep(goalBefore, { ...goalBefore, booksRead: goalBefore.booksRead + 1 });
+    setCelebration({
+      entryId: saved.id,
+      color: day.profile?.color ?? null,
+      offerStars: saved.rating === null,
+      goal: expected,
+      goalArrived: false,
+    });
+    if (goalBefore && expected) {
+      void readGoal().then((goalAfter) => {
+        const step = goalStep(goalBefore, goalAfter);
+        // Any other numbers could make a line that does not fit the place kept for it.
+        if (step?.to !== expected.to || step.target !== expected.target) return;
+        // Not by entry id, which is the same when the same book is finished again.
+        setCelebration((shown) => (shown?.goal === expected ? { ...shown, goal: step, goalArrived: true } : shown));
+      });
     }
     return true;
   }

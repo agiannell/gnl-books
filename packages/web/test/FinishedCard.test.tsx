@@ -1,8 +1,8 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
@@ -76,6 +76,11 @@ const heading = () => screen.findByRole('heading', { name: /^You finished Dog Ma
 const noCard = () => expect(screen.queryByRole('heading', { name: /you finished/i })).toBeNull();
 const card = async () => within((await heading()).closest('section')!);
 
+const never = () => new Promise<never>(() => {});
+const sent = (api: ReturnType<typeof fakeApi>, operationName: string) =>
+  api.calls.filter((call) => call.operationName === operationName);
+const isHidden = (element: HTMLElement) => element.closest('[style*="visibility: hidden"]') !== null;
+const shown = (text: string) => waitFor(() => expect(isHidden(screen.getByText(text))).toBe(false));
 const finishIt = async (user: ReturnType<typeof userEvent.setup>) =>
   user.click(await screen.findByRole('button', { name: 'I finished it' }));
 const panel = (name: string) => within(screen.getByRole('region', { name }));
@@ -225,18 +230,18 @@ describe('the card for a finished book', () => {
   describe('goal', () => {
     it('shows the count moving up', async () => {
       await finished({ FinishGoal: [finishGoal(3), finishGoal(4)] });
-      expect(await screen.findByText('2026 goal: up from 3 to 4 of 10 books')).toBeTruthy();
+      await shown('2026 goal: up from 3 to 4 of 10 books');
       expect(screen.queryByText('You reached your goal!')).toBeNull();
     });
 
     it('says when this book reached it', async () => {
       await finished({ FinishGoal: [finishGoal(9), finishGoal(10)] });
-      expect(await screen.findByText('You reached your goal!')).toBeTruthy();
+      await shown('You reached your goal!');
     });
 
     it('does not say so for a goal already passed', async () => {
       await finished({ FinishGoal: [finishGoal(10), finishGoal(11)] });
-      await screen.findByText('2026 goal: up from 10 to 11 of 10 books');
+      await shown('2026 goal: up from 10 to 11 of 10 books');
       expect(screen.queryByText('You reached your goal!')).toBeNull();
     });
 
@@ -245,10 +250,22 @@ describe('the card for a finished book', () => {
       expect((await card()).queryByText(/goal/i)).toBeNull();
     });
 
-    it('is left out when the book does not count toward it', async () => {
-      const { api } = await finished({ FinishGoal: finishGoal(3) });
-      await waitFor(() => expect(api.calls.filter((call) => call.operationName === 'FinishGoal')).toHaveLength(2));
-      expect((await card()).queryByText(/goal/i)).toBeNull();
+    it.each([
+      ['the book does not count toward it', finishGoal(3)],
+      ['the count moved by more than this book', finishGoal(5)],
+      ['the target changed meanwhile', finishGoal(4, 12)],
+      ['it cannot be read again', refused],
+    ])('keeps its place but shows nothing when %s', async (_when, after) => {
+      const { api } = await finished({ FinishGoal: [finishGoal(3), after] });
+      await waitFor(() => expect(sent(api, 'FinishGoal')).toHaveLength(2));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(isHidden(screen.getByText(/goal:/))).toBe(true);
+    });
+
+    it('keeps a hidden place for the expected line while the goal is being read', async () => {
+      await finished({ FinishGoal: [finishGoal(9), never] });
+      expect(isHidden(screen.getByText('2026 goal: up from 9 to 10 of 10 books'))).toBe(true);
+      expect(isHidden(screen.getByText('You reached your goal!'))).toBe(true);
     });
 
     it('is left out, and the card still appears, when the goal cannot be read', async () => {
@@ -262,6 +279,186 @@ describe('the card for a finished book', () => {
 
     it('still shows the card when today could not be read before the save', async () => {
       await finished({ FinishDay: [refused, finishDay()] });
+    });
+  });
+
+  describe('a goal read still unanswered when the same book is finished again', () => {
+    const finishTwice = async (...secondFinishReads: unknown[]) => {
+      let answer = () => {};
+      const late = () => new Promise((resolve) => void (answer = () => resolve(finishGoal(4))));
+      const { user } = await finished({
+        FinishGoal: [finishGoal(3), late, ...secondFinishReads],
+        AddToShelf: moving({ shelf: 'CURRENTLY_READING', dateRead: null }),
+      });
+      await user.click(panel('Move to').getByRole('button', { name: 'Reading now' }));
+      await finishIt(user);
+      await screen.findByRole('heading', { name: /you finished/i }, { timeout: 2000 });
+
+      await act(async () => {
+        answer();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    };
+
+    it('adds no goal to a card that kept no place for one', async () => {
+      await finishTwice(never);
+      expect(screen.queryByText(/goal:/)).toBeNull();
+    });
+
+    it('leaves the place kept in the new card as it is', async () => {
+      await finishTwice(finishGoal(5), never);
+      expect(isHidden(screen.getByText('2026 goal: up from 5 to 6 of 10 books'))).toBe(true);
+    });
+  });
+
+  describe('when a read before the save stalls', () => {
+    afterEach(() => void vi.useRealTimers());
+
+    const after = <Reply,>(milliseconds: number, reply: Reply) => () =>
+      new Promise<Reply>((resolve) => setTimeout(resolve, milliseconds, reply));
+    const wait = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+
+    const press = async (handlers: Parameters<typeof fakeApi>[0]) => {
+      const page = renderAt(PATH, { BookPage: bookPage(), FinishBook: finishing(), ...handlers });
+      const button = await screen.findByRole('button', { name: 'I finished it' });
+      vi.useFakeTimers();
+      fireEvent.click(button);
+      return { ...page, button };
+    };
+
+    it.each([
+      ['the date', { FinishDay: [never, finishDay()] }],
+      ['the goal', { FinishGoal: never }],
+      ['both', { FinishDay: [never, finishDay()], FinishGoal: never }],
+    ])('sends the save after a second when %s never answers', async (_which, handlers) => {
+      const { api } = await press(handlers);
+      await wait(999);
+      expect(sent(api, 'FinishBook')).toHaveLength(0);
+
+      await wait(1);
+      expect(sent(api, 'FinishBook')).toHaveLength(1);
+
+      await wait(0);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+    });
+
+    it('leaves out a goal that answers too late to be sure it is from before the save', async () => {
+      const { api } = await press({ FinishGoal: [after(1500, finishGoal(3)), finishGoal(4)] });
+      await wait(2000);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+      expect(screen.queryByText(/goal:/)).toBeNull();
+      expect(sent(api, 'FinishGoal')).toHaveLength(1);
+    });
+
+    it('shows the card when every request takes a little over a second', async () => {
+      await press({
+        FinishDay: after(1200, finishDay()),
+        FinishGoal: after(1200, finishGoal(3)),
+        FinishBook: after(1200, finishing()),
+      });
+      await wait(2300);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+    });
+
+    it('uses a late first answer for the date when reading it again stalls', async () => {
+      await press({ FinishDay: [after(1500, finishDay()), never] });
+      await wait(1600);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+    });
+
+    it('waits for the second read of the date when the first fails late', async () => {
+      await press({ FinishDay: [after(1300, refused), after(600, finishDay())] });
+      await wait(1700);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+    });
+
+    it('gives up on the card when the date cannot be read after the save either', async () => {
+      await press({ FinishDay: never });
+      await wait(2000);
+      noCard();
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dog Man' }));
+      expect((panel('Move to').getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('saves a press once', async () => {
+      const { api, button } = await press({ FinishDay: [never, finishDay()] });
+      fireEvent.click(button);
+      await wait(2000);
+      expect(sent(api, 'FinishBook')).toHaveLength(1);
+    });
+  });
+
+  describe('a change in “Edit dates”', () => {
+    const changed = (over: Record<string, unknown>) => ({ data: { setReadingDates: saved(over) } });
+
+    const changeDate = async (user: ReturnType<typeof userEvent.setup>, label: string, date: string) => {
+      await user.clear(panel('Edit dates').getByLabelText(label));
+      await user.type(panel('Edit dates').getByLabelText(label), date);
+      await user.click(panel('Edit dates').getByRole('button', { name: 'Save dates' }));
+    };
+
+    const clearFinishDate = async (user: ReturnType<typeof userEvent.setup>) => {
+      const group = within(panel('Edit dates').getByRole('group', { name: 'Finish date' }));
+      await user.click(group.getByRole('button', { name: 'I don’t remember' }));
+    };
+
+    const panelHoldsFocus = () => screen.getByRole('region', { name: 'Edit dates' }).contains(document.activeElement);
+
+    it('of the finish date closes the card and keeps focus in the panel', async () => {
+      const { user } = await finished({ SetReadingDates: changed({ dateRead: '2026-12-01' }) });
+      await changeDate(user, 'Date finished', '2026-12-01');
+      await waitFor(noCard);
+      expect(panelHoldsFocus()).toBe(true);
+    });
+
+    it('that clears the finish date closes the card and keeps focus in the panel', async () => {
+      const { user } = await finished({ SetReadingDates: changed({ dateRead: null }) });
+      await clearFinishDate(user);
+      await waitFor(noCard);
+      expect(panelHoldsFocus()).toBe(true);
+    });
+
+    it('that is refused leaves the card', async () => {
+      const { user } = await finished({ SetReadingDates: refused });
+      await clearFinishDate(user);
+      await panel('Edit dates').findByRole('alert');
+      expect(await heading()).toBeTruthy();
+    });
+
+    it('of only the start date leaves the card', async () => {
+      const { user } = await finished({ SetReadingDates: changed({ dateStarted: '2026-12-01' }) });
+      await changeDate(user, 'Date started', '2026-12-01');
+      await panel('Edit dates').findByText('Start date saved');
+      expect(await heading()).toBeTruthy();
+    });
+
+    const clearOnBarelyScrolledPage = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const page = await finished({ SetReadingDates: changed({ dateRead: null }), ...handlers });
+      const place = (await heading()).closest('section')!.parentElement!;
+      Object.defineProperty(place, 'offsetHeight', { value: 500 });
+      window.scrollTo(0, 100);
+      await clearFinishDate(page.user);
+      await waitFor(noCard);
+      return { ...page, place };
+    };
+
+    it('keeps the height of the card that the page cannot scroll up by', async () => {
+      const { place } = await clearOnBarelyScrolledPage();
+      expect(place.style.height).toBe('400px');
+    });
+
+    it('gives up the kept height when the book is moved, also once it is back on Read', async () => {
+      const { user, place } = await clearOnBarelyScrolledPage({
+        AddToShelf: [moving({ shelf: 'TO_READ', dateRead: null }), moving({ dateRead: null })],
+      });
+      await user.click(panel('Move to').getByRole('button', { name: 'Want to read' }));
+      await waitFor(() => expect(place.isConnected).toBe(false));
+
+      await waitFor(() => expect((panel('Move to').getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(false));
+      await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
+      await screen.findByLabelText('Date finished');
+      expect(document.querySelector('.finished-place')).toBeNull();
     });
   });
 

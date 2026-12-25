@@ -244,7 +244,13 @@ function focusClicked(event: MouseEvent<HTMLButtonElement>) {
   if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
 }
 
-function EditDates({ entry, profileId, edit, busy }: { entry: BookPageEntry; profileId: string; edit: Edit; busy: boolean }) {
+function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
+  entry: BookPageEntry;
+  profileId: string;
+  edit: Edit;
+  busy: boolean;
+  onFinishDateSaved: () => void;
+}) {
   const fields: DateField[] = entry.shelf === 'READ' ? ['dateStarted', 'dateRead'] : ['dateStarted'];
   // Holds a field only once the reader types in it, so that a date changed elsewhere still shows.
   const [typed, setTyped] = useState<Partial<Record<DateField, string>>>({});
@@ -269,7 +275,11 @@ function EditDates({ entry, profileId, edit, busy }: { entry: BookPageEntry; pro
         variables: { shelfEntryId: entry.id, ...changes },
         // Every year's goal is dropped from the cache, as the finish date can leave one year for another.
         ...('dateRead' in changes && {
-          update: (cache) => void cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' }),
+          update: (cache) => {
+            cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' });
+            // Not after the await: the card must be gone before `useHeldPosition` measures how far the row moved.
+            onFinishDateSaved();
+          },
         }),
       },
       setProblem,
@@ -433,6 +443,8 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const title = useRef<HTMLHeadingElement>(null);
   const startedHere = useRef(false);
   const [finishedWithoutCard, setFinishedWithoutCard] = useState(false);
+  const cardPlace = useRef<HTMLDivElement>(null);
+  const [keptHeight, setKeptHeight] = useState<number | null>(null);
 
   // An effect, because the finishing panel is only surely gone once React has rendered.
   useEffect(() => {
@@ -464,8 +476,9 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   const { book } = entry;
   const seriesText = seriesLabel(book);
-  const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) =>
-    run(
+  const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => {
+    setKeptHeight(null);
+    return run(
       () =>
         celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, async () => {
           const variables = { profileId, bookId: book.id, shelf, ...finishedOn };
@@ -474,6 +487,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         }),
       reportFailure,
     );
+  };
 
   async function startReading(reportFailure: (message: string) => void) {
     startedHere.current = true;
@@ -502,6 +516,13 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   function closeCard() {
     closeCelebration();
     focusBelowHeader(title.current);
+  }
+
+  // The page can be scrolled up only so far, so whatever height that cannot take up stays where the card was.
+  function closeCardInPlace() {
+    if (!cardPlace.current) return;
+    setKeptHeight(Math.max(0, cardPlace.current.offsetHeight - window.scrollY));
+    closeCelebration();
   }
 
   return (
@@ -550,20 +571,24 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           <Progress key={`progress-${entry.id}`} entry={entry} edit={edit} busy={busy} headingRef={focusStartedProgress} />
         )}
         {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
-        {celebration && entry.shelf === 'READ' && (
-          <FinishedCard
-            title={book.title}
-            celebration={celebration}
-            next={{
-              profileId,
-              // The shelf comes newest first.
-              books: data.profile.shelf
-                .filter((other) => other.shelf === 'TO_READ')
-                .slice(0, 3)
-                .map((other) => other.book),
-            }}
-            onClose={closeCard}
-          />
+        {(celebration || keptHeight !== null) && entry.shelf === 'READ' && (
+          <div ref={cardPlace} className="finished-place" style={{ height: keptHeight ?? undefined }}>
+            {celebration && (
+              <FinishedCard
+                title={book.title}
+                celebration={celebration}
+                next={{
+                  profileId,
+                  // The shelf comes newest first.
+                  books: data.profile.shelf
+                    .filter((other) => other.shelf === 'TO_READ')
+                    .slice(0, 3)
+                    .map((other) => other.book),
+                }}
+                onClose={closeCard}
+              />
+            )}
+          </div>
         )}
         <Rating entry={entry} edit={edit} busy={busy} />
         <Review key={`review-${entry.id}`} entry={entry} edit={edit} busy={busy} />
@@ -571,7 +596,14 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         {/* After "Move to", so that moving a book to Read does not push that panel down. */}
         {/* Keyed by the shelf too, so that nothing typed for a field that was hidden comes back. */}
         {entry.shelf !== 'TO_READ' && (
-          <EditDates key={`dates-${entry.id}-${entry.shelf}`} entry={entry} profileId={profileId} edit={edit} busy={busy} />
+          <EditDates
+            key={`dates-${entry.id}-${entry.shelf}`}
+            entry={entry}
+            profileId={profileId}
+            edit={edit}
+            busy={busy}
+            onFinishDateSaved={closeCardInPlace}
+          />
         )}
       </Grid>
 
