@@ -106,6 +106,12 @@ create table join_requests (
   denied_at timestamptz                 -- null = still open
 );
 
+-- One row per person who has asked, written first so their asks run one after another.
+create table join_askers (
+  cognito_sub text primary key,
+  turns integer not null
+);
+
 -- One row for each time someone asked to join, for the limits on asking again.
 create table join_attempts (
   id uuid primary key,                  -- same as the request's, when one was recorded

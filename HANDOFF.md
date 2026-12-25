@@ -153,7 +153,7 @@ Then copy rows back (step 3) or move the app (step 4).
 
 ### 3. Bring back one family's rows
 
-This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
+This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
 
 ```bash
 dsql_psql <NEW_ENDPOINT> -c 'select id, name, created_at from families'

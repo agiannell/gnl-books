@@ -60,6 +60,11 @@ export interface Families {
   timezone: string | null;
 }
 
+export interface JoinAskers {
+  cognito_sub: string;
+  turns: number;
+}
+
 export interface JoinAttempts {
   cognito_sub: string;
   created_at: Generated<Timestamp>;
@@ -131,6 +136,7 @@ export interface DB {
   alexa_devices: AlexaDevices;
   books: Books;
   families: Families;
+  join_askers: JoinAskers;
   join_attempts: JoinAttempts;
   join_requests: JoinRequests;
   profiles: Profiles;

@@ -13,7 +13,6 @@ import type { DB } from './schema';
 export const MAX_PENDING_REQUESTS = 5;
 /** A request nobody answered stops counting, and stops being shown, after this long. */
 export const REQUEST_LIFETIME_DAYS = 7;
-/** A day here is the last 24 hours, not a calendar day. */
 export const MAX_REQUESTS_PER_DAY = 5;
 export const DENIAL_WAIT_DAYS = 7;
 
@@ -36,6 +35,15 @@ export const normalizeEmail = (email: string): string => email.trim().toLowerCas
 // The cut-off is computed by the database, so it agrees with `created_at`'s clock.
 const daysAgo = (days: number) => sql<Date>`now() - ${sql.lit(`${days} days`)}::interval`;
 const alive = daysAgo(REQUEST_LIFETIME_DAYS);
+
+// The row has to change, so that this person's other transactions conflict with this one.
+async function takeTurn(trx: Transaction<DB>, cognitoSub: string) {
+  await trx
+    .insertInto('join_askers')
+    .values({ cognito_sub: cognitoSub, turns: 1 })
+    .onConflict((oc) => oc.column('cognito_sub').doUpdateSet((eb) => ({ turns: eb('join_askers.turns', '+', 1) })))
+    .execute();
+}
 
 async function removeSpentAttempts(trx: Transaction<DB>, column: 'cognito_sub' | 'family_id', value: string) {
   await trx
@@ -87,6 +95,7 @@ export async function requestToJoin(
   const parentEmail = normalizeEmail(input.parentEmail);
 
   await withTransaction(db, async (trx) => {
+    await takeTurn(trx, input.cognitoSub);
     await removeSpentAttempts(trx, 'cognito_sub', input.cognitoSub);
     if ((await countRequestsToday(trx, input.cognitoSub)) >= MAX_REQUESTS_PER_DAY) throw new TooManyJoinRequestsError();
 

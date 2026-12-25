@@ -39,6 +39,7 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
 
   afterAll(async () => {
     if (subs.length) {
+      await db.deleteFrom('join_askers').where('cognito_sub', 'in', subs).execute();
       await db.deleteFrom('join_attempts').where('cognito_sub', 'in', subs).execute();
       await db.deleteFrom('join_requests').where('cognito_sub', 'in', subs).execute();
       await db.deleteFrom('accounts').where('cognito_sub', 'in', subs).execute();
@@ -299,7 +300,7 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
         .set({ denied_at: sql<Date>`now() - interval '8 days'` })
         .where('cognito_sub', '=', stranger.sub)
         .execute();
-      await requestToJoin(db,{ cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
+      await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
       expect(await wasDenied(stranger.sub)).toBe(false);
       expect(await requestsFor(parent.familyId)).toHaveLength(1);
     });
@@ -394,7 +395,6 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
         .execute();
     }
 
-    /** Fails the first commit the way a write conflict does, so the transaction runs twice. */
     function conflictingOnce(): Db {
       let conflicted = false;
       return {
@@ -510,6 +510,37 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       await backdate(stranger, 'created_at', age);
       const refusal = await ask(stranger, unknownEmail()).then(() => null, (error: unknown) => error);
       expect(refusal === null).toBe(taken);
+    });
+
+    it('holds the daily limit for requests one person sends at the same moment', async () => {
+      const [parent, other] = [await newFamily(), await newFamily()];
+      const returning = newStranger();
+      await askAndDeny(returning, parent);
+      await backdate(returning, 'created_at', '2 days');
+
+      const outcomes = [];
+      for (const [who, email] of [
+        [newStranger(), unknownEmail()],
+        [newStranger(), other.email],
+        [returning, parent.email],
+      ] as const) {
+        const before = (await attemptsBy(who)).length;
+        const answers = await Promise.all(
+          Array.from({ length: MAX_REQUESTS_PER_DAY + 3 }, () =>
+            ask(who, email).then(
+              () => 'taken',
+              (error: unknown) => (error instanceof TooManyJoinRequestsError ? 'refused' : String(error)),
+            ),
+          ),
+        );
+        outcomes.push({ answers: answers.sort(), recorded: (await attemptsBy(who)).length - before });
+      }
+
+      const expected = {
+        answers: [...Array(3).fill('refused'), ...Array(MAX_REQUESTS_PER_DAY).fill('taken')],
+        recorded: MAX_REQUESTS_PER_DAY,
+      };
+      expect(outcomes).toEqual([expected, expected, expected]);
     });
 
     it('does not stop someone at the limit being approved, or making their own family', async () => {
