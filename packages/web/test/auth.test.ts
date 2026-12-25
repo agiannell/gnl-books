@@ -14,6 +14,21 @@ async function loadAuth(stored: { expired: boolean; access_token: string } | nul
 
 const expiredUser = { expired: true, access_token: 'old' };
 
+const renewedUser = { expired: false, access_token: 'new' };
+
+function holdRenewal(auth: Auth) {
+  let answer!: (user: typeof renewedUser) => void;
+  let fail!: (error: Error) => void;
+  const cognito = new Promise<typeof renewedUser>((resolve, reject) => {
+    answer = resolve;
+    fail = reject;
+  });
+  const renew = vi.spyOn(auth.userManager, 'signinSilent').mockReturnValue(cognito as never);
+  return { renew, answer, fail };
+}
+
+const letCallersReachRenewal = () => new Promise((resolve) => setTimeout(resolve));
+
 beforeEach(() => {
   vi.restoreAllMocks();
 });
@@ -94,6 +109,85 @@ describe('handleUnauthenticated', () => {
     await auth.handleUnauthenticated();
     expect(renew).not.toHaveBeenCalled();
     expect(auth.isSessionExpired()).toBe(true);
+  });
+});
+
+describe('sharing a renewal', () => {
+  it('renews once for requests that arrive together and gives them all the new token', async () => {
+    const auth = await loadAuth(expiredUser);
+    const { renew, answer } = holdRenewal(auth);
+    const tokens = Promise.all([auth.getAccessToken(), auth.getAccessToken(), auth.getAccessToken()]);
+    await letCallersReachRenewal();
+    answer(renewedUser);
+    await expect(tokens).resolves.toEqual(['new', 'new', 'new']);
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it('has a 401 join the renewal a request started', async () => {
+    const auth = await loadAuth(expiredUser);
+    const { renew, answer } = holdRenewal(auth);
+    const token = auth.getAccessToken();
+    await letCallersReachRenewal();
+    const afterRefusal = auth.handleUnauthenticated();
+    await letCallersReachRenewal();
+    answer(renewedUser);
+    await Promise.all([token, afterRefusal]);
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it('has a request join the renewal a 401 started', async () => {
+    const auth = await loadAuth(expiredUser);
+    const { renew, answer } = holdRenewal(auth);
+    const afterRefusal = auth.handleUnauthenticated();
+    await letCallersReachRenewal();
+    const token = auth.getAccessToken();
+    await letCallersReachRenewal();
+    answer(renewedUser);
+    await afterRefusal;
+    await expect(token).resolves.toBe('new');
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports expiry once to everyone waiting when Cognito refuses', async () => {
+    const auth = await loadAuth(expiredUser);
+    const { fail } = holdRenewal(auth);
+    const listener = vi.fn();
+    auth.subscribeSessionExpired(listener);
+    const waiting = Promise.all([auth.getAccessToken(), auth.getAccessToken(), auth.handleUnauthenticated()]);
+    await letCallersReachRenewal();
+    fail(new ErrorResponse({ error: 'invalid_grant' }));
+    await expect(waiting).resolves.toEqual([undefined, undefined, undefined]);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(auth.userManager.removeUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives everyone waiting the network error and keeps the session when the connection drops', async () => {
+    const auth = await loadAuth(expiredUser);
+    const { fail } = holdRenewal(auth);
+    const waiting = Promise.allSettled([auth.getAccessToken(), auth.getAccessToken()]);
+    await letCallersReachRenewal();
+    fail(new TypeError('Failed to fetch'));
+    const networkError = { status: 'rejected', reason: expect.objectContaining({ name: 'NetworkError' }) };
+    await expect(waiting).resolves.toEqual([networkError, networkError]);
+    expect(auth.userManager.removeUser).not.toHaveBeenCalled();
+    expect(auth.isSessionExpired()).toBe(false);
+  });
+
+  it('renews again for the next request after a dropped connection', async () => {
+    const auth = await loadAuth(expiredUser);
+    vi.spyOn(auth.userManager, 'signinSilent')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(renewedUser as never);
+    await expect(auth.getAccessToken()).rejects.toHaveProperty('name', 'NetworkError');
+    await expect(auth.getAccessToken()).resolves.toBe('new');
+  });
+
+  it('does not reuse a renewal that already succeeded', async () => {
+    const auth = await loadAuth(expiredUser);
+    const renew = vi.spyOn(auth.userManager, 'signinSilent').mockResolvedValue(renewedUser as never);
+    await auth.getAccessToken();
+    await auth.getAccessToken();
+    expect(renew).toHaveBeenCalledTimes(2);
   });
 });
 
