@@ -429,7 +429,6 @@ function requireCalendarDate(value: string): void {
   if (!isCalendarDate(value)) throw badInput('Date must look like 2026-11-08');
 }
 
-/** A date left out stays as it is (undefined); null or blank clears it. */
 function dateChange(value: string | null | undefined): string | null | undefined {
   if (value === undefined) return undefined;
   const date = value?.trim() || null;

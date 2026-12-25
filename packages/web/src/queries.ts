@@ -168,7 +168,6 @@ export const FINISH_BOOK = gql`
   }
 `;
 
-// A date whose variable is left out stays as it is; null clears it.
 export const SET_READING_DATES = gql`
   mutation SetReadingDates($shelfEntryId: ID!, $dateStarted: String, $dateRead: String) {
     setReadingDates(shelfEntryId: $shelfEntryId, dateStarted: $dateStarted, dateRead: $dateRead) {
