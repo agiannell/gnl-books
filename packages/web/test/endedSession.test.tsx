@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authority, COGNITO, oidcMetadata } from '../src/config.ts';
 import { fakeApi } from './fakeApi.ts';
 
-// The real sign-in library over a stored session, with only Cognito and the API faked.
 vi.mock('../src/Home.tsx', () => ({ default: () => <p>picker page</p> }));
 
 const sessionKey = `oidc.user:${authority}:${COGNITO.clientId}`;
@@ -122,6 +121,53 @@ describe('opening the app with an ended session', () => {
     expect([...headings]).toEqual(['Your session expired. Sign in again.']);
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(window.localStorage.getItem(sessionKey)).toBeNull();
+  });
+
+  it.each([
+    [500, 'server_error'],
+    [429, 'too_many_requests'],
+  ])('keeps the session on a %i that names an OAuth error', async (status, error) => {
+    storeEndedSession();
+    const cognito = fakeTokenEndpoint(() => Response.json({ error }, { status }));
+    await openApp();
+    await screen.findByRole('heading', { name: 'Couldn’t reach sign-in' });
+    expect(window.localStorage.getItem(sessionKey)).toContain('refresh');
+    expect(cognito).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops at the unreachable card when the new token has already ended', async () => {
+    storeEndedSession();
+    const cognito = fakeTokenEndpoint(() =>
+      Response.json({ access_token: 'new', id_token: idToken, token_type: 'Bearer', expires_in: 0 }),
+    );
+    await openApp();
+    await screen.findByRole('heading', { name: 'Couldn’t reach sign-in' });
+    expect(cognito).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the card and the focus through a retry, and announces each failure', async () => {
+    storeEndedSession();
+    let fail!: () => void;
+    const held = () => new Promise<Response>((_, reject) => (fail = () => reject(new TypeError('Failed to fetch'))));
+    const cognito = fakeTokenEndpoint(offline, held);
+    await openApp();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Check your connection.');
+
+    const tryAgain = screen.getByRole('button', { name: 'Try again' });
+    tryAgain.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(alert.textContent).toBe('Trying again…');
+    expect(tryAgain.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(tryAgain);
+    await userEvent.keyboard('{Enter}');
+    expect(cognito).toHaveBeenCalledTimes(2);
+
+    fail();
+    await waitFor(() => expect(alert.textContent).toBe('Check your connection.'));
+    expect(screen.getByRole('alert')).toBe(alert);
+    expect(document.activeElement).toBe(tryAgain);
+    expect(tryAgain.getAttribute('aria-disabled')).toBe('false');
   });
 
   it('keeps the session when Cognito cannot be reached, and renews on “Try again”', async () => {

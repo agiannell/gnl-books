@@ -49,8 +49,16 @@ describe('AuthGate with an ended session', () => {
     renderGate();
     expect((await screen.findByRole('heading')).textContent).toBe('Couldn’t reach sign-in');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(screen.getByText('Signing in…')).toBeTruthy();
+    expect(screen.getByRole('heading').textContent).toBe('Couldn’t reach sign-in');
     expect(renewEndedSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers to sign in again, returning to the page, when renewing keeps failing', async () => {
+    renewEndedSession.mockResolvedValue('unreachable');
+    useAuth.mockReturnValue(endedSession);
+    renderGate('/p/abc?tab=read');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in again' }));
+    expect(signinRedirect).toHaveBeenCalledWith({ state: { returnTo: '/p/abc?tab=read' } });
   });
 
   it('shows the card when the renewal ends signed out', async () => {

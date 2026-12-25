@@ -46,7 +46,6 @@ function useHeaderFamily({ skip }: { skip: boolean }) {
 function SignedInHeader() {
   const auth = useAuth();
   const { pathname } = useLocation();
-  // False while an ended session is renewed, which also shows this header.
   const { isAuthenticated } = auth;
   const { hasFamily, reader } = useHeaderFamily({ skip: !isAuthenticated });
   const headerRef = useRef<HTMLElement>(null);
@@ -111,7 +110,7 @@ function SignedInHeader() {
               type="button"
               variant="soft"
               color="gray"
-              // A renewal in flight would store the session again after signing out.
+              // Signing out mid-renewal would be undone, and the header can't tell whether one is running.
               disabled={!isAuthenticated}
               aria-expanded={asking}
               onClick={() => (asking ? staySignedIn() : setAsking(true))}

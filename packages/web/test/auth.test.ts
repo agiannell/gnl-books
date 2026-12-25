@@ -240,6 +240,43 @@ describe('renewEndedSession', () => {
   });
 });
 
+describe.each(['server_error', 'too_many_requests'])('an OAuth error other than invalid_grant (%s)', (code) => {
+  async function loadRefusing() {
+    const auth = await loadAuth(expiredUser);
+    vi.spyOn(auth.userManager, 'signinSilent').mockRejectedValue(new ErrorResponse({ error: code }));
+    return auth;
+  }
+
+  function expectSessionKept(auth: Auth) {
+    expect(auth.userManager.removeUser).not.toHaveBeenCalled();
+    expect(auth.isSessionExpired()).toBe(false);
+  }
+
+  it('leaves a request with a network error', async () => {
+    const auth = await loadRefusing();
+    await expect(auth.getAccessToken()).rejects.toHaveProperty('name', 'NetworkError');
+    expectSessionKept(auth);
+  });
+
+  it('keeps the session after a 401', async () => {
+    const auth = await loadRefusing();
+    await auth.handleUnauthenticated();
+    expectSessionKept(auth);
+  });
+
+  it('counts as unreachable when the app opens', async () => {
+    const auth = await loadRefusing();
+    await expect(auth.renewEndedSession()).resolves.toBe('unreachable');
+    expectSessionKept(auth);
+  });
+
+  it('keeps the session when the background renewal gets it', async () => {
+    const auth = await loadRefusing();
+    auth.handleSilentRenewError(new ErrorResponse({ error: code }));
+    expectSessionKept(auth);
+  });
+});
+
 describe('sessionExpired', () => {
   it('tells subscribers once, however many times expiry is reported', async () => {
     const auth = await loadAuth(null);

@@ -15,19 +15,29 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   const ended = hasEndedSession(auth);
   const [renewal, setRenewal] = useState<Renewal>();
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     if (ended && !renewal) void renewEndedSession().then(setRenewal);
   }, [ended, renewal]);
 
-  if (auth.isLoading) return <Loading>Signing in…</Loading>;
-  if (auth.isAuthenticated) return children;
-  if (ended && renewal !== 'signed-out') {
-    if (renewal !== 'unreachable') return <Loading>Signing in…</Loading>;
-    return <Unreachable onRetry={() => setRenewal(undefined)} />;
+  async function retry() {
+    if (retrying) return;
+    setRetrying(true);
+    setRenewal(await renewEndedSession());
+    setRetrying(false);
   }
 
   // Remember where the person was going; the sign-in callback returns them there.
   const signIn = () => auth.signinRedirect({ state: { returnTo: location.pathname + location.search } });
+
+  if (auth.isLoading) return <Loading>Signing in…</Loading>;
+  if (auth.isAuthenticated) return children;
+  if (ended && renewal !== 'signed-out') {
+    if (!renewal) return <Loading>Signing in…</Loading>;
+    // Also 'renewed': a token that arrives already ended must not be renewed in a loop.
+    return <Unreachable retrying={retrying} onRetry={() => void retry()} onSignIn={() => void signIn()} />;
+  }
+
   return (
     <Card size="4" className="centered-card">
       <Flex direction="column" gap="4" align="start">
@@ -53,17 +63,29 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
-function Unreachable({ onRetry }: { onRetry: () => void }) {
+function Unreachable({ retrying, onRetry, onSignIn }: {
+  retrying: boolean;
+  onRetry: () => void;
+  onSignIn: () => void;
+}) {
   return (
     <Card size="4" className="centered-card">
       <Flex direction="column" gap="4" align="start">
         <Heading as="h1" size="6">
           Couldn’t reach sign-in
         </Heading>
-        <Text size="3">Check your connection and try again. You’re still signed in.</Text>
-        <Button type="button" size="3" onClick={onRetry}>
-          Try again
-        </Button>
+        <Text size="3" role="alert">
+          {retrying ? 'Trying again…' : 'Check your connection.'}
+        </Text>
+        <Flex gap="3" wrap="wrap">
+          {/* Not `disabled`, which would drop the focus. */}
+          <Button type="button" size="3" aria-disabled={retrying} data-disabled={retrying || undefined} onClick={onRetry}>
+            Try again
+          </Button>
+          <Button type="button" size="3" variant="soft" color="gray" onClick={onSignIn}>
+            Sign in again
+          </Button>
+        </Flex>
       </Flex>
     </Card>
   );
