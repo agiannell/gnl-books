@@ -22,7 +22,7 @@ Unfinished: a tried database restore (#104), alerts and logs; some reliability a
 - **Alexa skill, voice-linking in Settings, and the Echo Show widget are shelved** (2026-11-10): voice does not work for kids' voices or kids' devices. Designs stay in `PLAN.md`. Remnants in the code and database (`alexa_devices`, `alexa_person_id`, `ProgressSource` ALEXA/WIDGET) are due for removal (#111). Do not list Alexa work as next steps.
 - **No Goodreads import acceptance test.** The CSV export is a pass-through of Goodreads' columns; if a future import fails, adjust then.
 - **The shared `github-deploy` IAM role's trust policy stays as is** (it is shared with other projects; the owner chose not to tighten it).
-- **Sign-up is open on purpose**, so the app can be shown to others. Joining a family needs a parent's approval behind the PIN. Safeguards: `MAX_FAMILIES` = 100, 5 open requests per family, requests last 7 days, and asking never reveals whether an email belongs to a family.
+- **Sign-up is open on purpose**, so the app can be shown to others. Joining a family needs a parent's approval behind the PIN. Safeguards: `MAX_FAMILIES` = 100, 5 open requests per family, requests last 7 days, 5 asks per person in 24 hours, a 7-day wait after a denial, and asking never reveals whether an email belongs to a family.
 - **The web UI is Radix Themes with plain CSS**, because the CSP forbids inline `<style>` and nonces are impossible on static CloudFront. No CSS-in-JS; avoid Radix portals/scroll-lock components.
 - **The API reads the caller's email from Cognito (`AdminGetUser`)**, because the access token it verifies has none. Never trust an email from the client.
 - **Latest major versions by default**, with a stated reason for any pin (TypeScript `~6.0.3`, `@types/node` 24, React Router 8.5.1).
@@ -153,7 +153,7 @@ Then copy rows back (step 3) or move the app (step 4).
 
 ### 3. Bring back one family's rows
 
-This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old progress rows fail with an `ERROR`. Skips `join_requests` (they expire in a week) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
+This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
 
 ```bash
 dsql_psql <NEW_ENDPOINT> -c 'select id, name, created_at from families'

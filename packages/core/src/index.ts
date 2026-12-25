@@ -18,12 +18,15 @@ export {
 } from './bootstrap';
 export {
   approveJoinRequest,
+  DENIAL_WAIT_DAYS,
   denyJoinRequest,
   listJoinRequests,
   MAX_PENDING_REQUESTS,
+  MAX_REQUESTS_PER_DAY,
   normalizeEmail,
   REQUEST_LIFETIME_DAYS,
   requestToJoin,
+  TooManyJoinRequestsError,
   wasJoinRequestDenied,
   type JoinRequest,
 } from './joinRequests';

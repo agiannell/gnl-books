@@ -147,9 +147,15 @@ describe('a signed-in user with no family', () => {
       expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
     });
 
-    it('offers asking a different parent', async () => {
+    it('says that family can be asked again after a week', async () => {
       renderHome({ JoinRequestDenied: denied });
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Ask a different parent' }));
+      await screen.findByRole('heading', { name: 'Request declined' });
+      expect(document.body.textContent).toContain('You can ask that family again after a week.');
+    });
+
+    it('offers asking another family', async () => {
+      renderHome({ JoinRequestDenied: denied });
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Ask another family' }));
       expect(await screen.findByRole('heading', { name: 'Join a family' })).toBeTruthy();
     });
 
@@ -185,7 +191,7 @@ describe('a signed-in user with no family', () => {
         JoinRequestDenied: [denied, notDenied, denied],
       });
       const user = userEvent.setup();
-      await user.click(await screen.findByRole('button', { name: 'Ask a different parent' }));
+      await user.click(await screen.findByRole('button', { name: 'Ask another family' }));
       await ask(user, 'other@example.test');
       expect(await screen.findByRole('heading', { name: 'Request sent' })).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Check again' }));

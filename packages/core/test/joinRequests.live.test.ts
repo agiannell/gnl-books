@@ -10,7 +10,9 @@ import {
   denyJoinRequest,
   listJoinRequests,
   MAX_PENDING_REQUESTS,
+  MAX_REQUESTS_PER_DAY,
   requestToJoin,
+  TooManyJoinRequestsError,
   wasJoinRequestDenied,
 } from '../src/joinRequests';
 import type { DB } from '../src/schema';
@@ -28,13 +30,17 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
   const subs: string[] = [];
 
   beforeAll(() => {
+    // Like DSQL, repeatable read fails the second of two concurrent writes with 40001.
+    const options = '-c default_transaction_isolation=repeatable\\ read';
     db = localUrl
-      ? new Kysely<DB>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: localUrl }) }) })
+      ? new Kysely<DB>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: localUrl, options }) }) })
       : createDb({ host: endpoint! });
   });
 
   afterAll(async () => {
     if (subs.length) {
+      await db.deleteFrom('join_askers').where('cognito_sub', 'in', subs).execute();
+      await db.deleteFrom('join_attempts').where('cognito_sub', 'in', subs).execute();
       await db.deleteFrom('join_requests').where('cognito_sub', 'in', subs).execute();
       await db.deleteFrom('accounts').where('cognito_sub', 'in', subs).execute();
     }
@@ -287,8 +293,13 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       expect(await wasDenied(stranger.sub)).toBe(true);
     });
 
-    it('is cleared when they ask again, and the new request is open', async () => {
+    it('is cleared when they ask again after the wait, and the new request is open', async () => {
       const { parent, stranger } = await denied();
+      await db
+        .updateTable('join_attempts')
+        .set({ denied_at: sql<Date>`now() - interval '8 days'` })
+        .where('cognito_sub', '=', stranger.sub)
+        .execute();
       await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
       expect(await wasDenied(stranger.sub)).toBe(false);
       expect(await requestsFor(parent.familyId)).toHaveLength(1);
@@ -353,6 +364,228 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('id', '=', request.id).execute();
       expect(await denyJoinRequest(db, parent.familyId, request.id)).toBe(false);
       expect(await wasDenied(stranger.sub)).toBe(false);
+    });
+  });
+
+  describe('limits', () => {
+    type Stranger = ReturnType<typeof newStranger>;
+    const ask = (who: Stranger, parentEmail: string, database: Db = db) =>
+      requestToJoin(database, { cognitoSub: who.sub, email: who.email, parentEmail });
+    const unknownEmail = () => `nobody-${randomUUID()}@example.test`;
+
+    async function askAndDeny(who: Stranger, parent: { familyId: string; email: string }) {
+      await ask(who, parent.email);
+      const [request] = await requestsFor(parent.familyId);
+      await denyJoinRequest(db, parent.familyId, request.id);
+    }
+
+    async function askUpToTheLimit(who: Stranger) {
+      for (let i = 0; i < MAX_REQUESTS_PER_DAY; i++) await ask(who, unknownEmail());
+    }
+
+    const attemptsBy = (who: Stranger) =>
+      db.selectFrom('join_attempts').selectAll().where('cognito_sub', '=', who.sub).execute();
+
+    async function backdate(who: Stranger, column: 'created_at' | 'denied_at', age: string) {
+      await db
+        .updateTable('join_attempts')
+        .set({ [column]: sql<Date>`now() - ${age}::interval` })
+        .where('cognito_sub', '=', who.sub)
+        .where(column, 'is not', null)
+        .execute();
+    }
+
+    function conflictingOnce(): Db {
+      let conflicted = false;
+      return {
+        transaction: () => ({
+          execute: <T>(work: (trx: Db) => Promise<T>) =>
+            db.transaction().execute(async (trx) => {
+              const result = await work(trx);
+              if (!conflicted) {
+                conflicted = true;
+                throw Object.assign(new Error('conflict'), { code: '40001' });
+              }
+              return result;
+            }),
+        }),
+      } as unknown as Db;
+    }
+
+    it('drops a request to the family that denied this person', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await askAndDeny(stranger, parent);
+      await expect(ask(stranger, parent.email)).resolves.toBeUndefined();
+      expect(await requestsFor(parent.familyId)).toEqual([]);
+    });
+
+    it('still drops it after they have asked someone else in between', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await askAndDeny(stranger, parent);
+      await ask(stranger, unknownEmail());
+      await ask(stranger, parent.email);
+      expect(await requestsFor(parent.familyId)).toEqual([]);
+    });
+
+    it('lets another family, and another person, be asked as before', async () => {
+      const [parent, other] = [await newFamily(), await newFamily()];
+      const [denied, someoneElse] = [newStranger(), newStranger()];
+      await askAndDeny(denied, parent);
+      await ask(denied, other.email);
+      await ask(someoneElse, parent.email);
+      expect(await requestsFor(other.familyId)).toHaveLength(1);
+      expect(await requestsFor(parent.familyId)).toHaveLength(1);
+    });
+
+    it.each([
+      ['6 days 23 hours', 0],
+      ['7 days 1 minute', 1],
+    ])('counts the wait from the denial: %s after it, %i requests get through', async (age, through) => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await askAndDeny(stranger, parent);
+      await backdate(stranger, 'created_at', '8 days');
+      await backdate(stranger, 'denied_at', age);
+      await ask(stranger, parent.email);
+      expect(await requestsFor(parent.familyId)).toHaveLength(through);
+    });
+
+    it('holds for a denied request that was made before attempts were recorded', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await ask(stranger, parent.email);
+      await db.deleteFrom('join_attempts').where('cognito_sub', '=', stranger.sub).execute();
+      const [request] = await requestsFor(parent.familyId);
+      await denyJoinRequest(db, parent.familyId, request.id);
+      await ask(stranger, parent.email);
+      expect(await requestsFor(parent.familyId)).toEqual([]);
+    });
+
+    it('answers the same, and clears the declined flag, for an unknown email, another family and the one that denied', async () => {
+      const [parent, other] = [await newFamily(), await newFamily()];
+      const outcomes = [];
+      for (const email of [unknownEmail(), other.email, parent.email]) {
+        const stranger = newStranger();
+        await askAndDeny(stranger, parent);
+        const answer = await ask(stranger, email);
+        outcomes.push({ answer, denied: await wasJoinRequestDenied(db, stranger.sub) });
+      }
+      expect(outcomes).toEqual(Array(3).fill({ answer: undefined, denied: false }));
+    });
+
+    it(`takes ${MAX_REQUESTS_PER_DAY} requests in a day and refuses the next`, async () => {
+      const stranger = newStranger();
+      await askUpToTheLimit(stranger);
+      await expect(ask(stranger, unknownEmail())).rejects.toBeInstanceOf(TooManyJoinRequestsError);
+      expect(await attemptsBy(stranger)).toHaveLength(MAX_REQUESTS_PER_DAY);
+    });
+
+    it('counts requests that were recorded, unknown or dropped alike', async () => {
+      const [parent, other] = [await newFamily(), await newFamily()];
+      const stranger = newStranger();
+      await askAndDeny(stranger, parent);
+      await ask(stranger, parent.email);
+      await ask(stranger, unknownEmail());
+      for (let i = 3; i < MAX_REQUESTS_PER_DAY; i++) await ask(stranger, other.email);
+      await expect(ask(stranger, other.email)).rejects.toBeInstanceOf(TooManyJoinRequestsError);
+    });
+
+    it('changes nothing when it refuses: the open request stays', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      for (let i = 1; i < MAX_REQUESTS_PER_DAY; i++) await ask(stranger, unknownEmail());
+      await ask(stranger, parent.email);
+      await expect(ask(stranger, unknownEmail())).rejects.toBeInstanceOf(TooManyJoinRequestsError);
+      expect(await requestsFor(parent.familyId)).toHaveLength(1);
+    });
+
+    it.each([
+      ['23 hours 59 minutes', false],
+      ['24 hours 1 minute', true],
+    ])('counts a request for 24 hours: %s later, another is taken is %s', async (age, taken) => {
+      const stranger = newStranger();
+      await askUpToTheLimit(stranger);
+      await backdate(stranger, 'created_at', age);
+      const refusal = await ask(stranger, unknownEmail()).then(() => null, (error: unknown) => error);
+      expect(refusal === null).toBe(taken);
+    });
+
+    it('holds the daily limit for requests one person sends at the same moment', async () => {
+      const [parent, other] = [await newFamily(), await newFamily()];
+      const returning = newStranger();
+      await askAndDeny(returning, parent);
+      await backdate(returning, 'created_at', '2 days');
+
+      const outcomes = [];
+      for (const [who, email] of [
+        [newStranger(), unknownEmail()],
+        [newStranger(), other.email],
+        [returning, parent.email],
+      ] as const) {
+        const before = (await attemptsBy(who)).length;
+        const answers = await Promise.all(
+          Array.from({ length: MAX_REQUESTS_PER_DAY + 3 }, () =>
+            ask(who, email).then(
+              () => 'taken',
+              (error: unknown) => (error instanceof TooManyJoinRequestsError ? 'refused' : String(error)),
+            ),
+          ),
+        );
+        outcomes.push({ answers: answers.sort(), recorded: (await attemptsBy(who)).length - before });
+      }
+
+      const expected = {
+        answers: [...Array(3).fill('refused'), ...Array(MAX_REQUESTS_PER_DAY).fill('taken')],
+        recorded: MAX_REQUESTS_PER_DAY,
+      };
+      expect(outcomes).toEqual([expected, expected, expected]);
+    });
+
+    it('does not stop someone at the limit being approved, or making their own family', async () => {
+      const parent = await newFamily();
+      const [approved, founder] = [newStranger(), newStranger()];
+      for (let i = 1; i < MAX_REQUESTS_PER_DAY; i++) await ask(approved, unknownEmail());
+      await ask(approved, parent.email);
+      const [request] = await requestsFor(parent.familyId);
+      expect(await approveJoinRequest(db, parent.familyId, request.id)).toBe(true);
+
+      await askUpToTheLimit(founder);
+      const own = await bootstrapFamily(db, { cognitoSub: founder.sub, email: founder.email, familyName: 'Mine', parentName: 'F', pin: '1234' });
+      families.push(own.id);
+      expect(await accountFamily(founder.sub)).toBe(own.id);
+    });
+
+    it('removes the asker’s attempts, and the named family’s, once they are too old to matter', async () => {
+      const parent = await newFamily();
+      const [asker, earlier, bystander] = [newStranger(), newStranger(), newStranger()];
+      await ask(asker, unknownEmail());
+      await ask(earlier, parent.email);
+      await ask(bystander, unknownEmail());
+      for (const who of [asker, earlier, bystander]) await backdate(who, 'created_at', '8 days');
+
+      await ask(asker, parent.email);
+      expect(await attemptsBy(asker)).toHaveLength(1);
+      expect(await attemptsBy(earlier)).toEqual([]);
+      expect(await attemptsBy(bystander)).toHaveLength(1);
+    });
+
+    it('records one attempt and one request when the transaction runs twice', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await ask(stranger, parent.email, conflictingOnce());
+      expect(await attemptsBy(stranger)).toHaveLength(1);
+      expect(await requestsFor(parent.familyId)).toHaveLength(1);
+    });
+
+    it('records one denial when the transaction runs twice', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await ask(stranger, parent.email);
+      const [request] = await requestsFor(parent.familyId);
+      expect(await denyJoinRequest(conflictingOnce(), parent.familyId, request.id)).toBe(true);
+      expect(await attemptsBy(stranger)).toEqual([expect.objectContaining({ denied_at: expect.any(Date) })]);
     });
   });
 

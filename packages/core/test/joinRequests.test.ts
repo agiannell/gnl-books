@@ -1,4 +1,5 @@
 import {
+  type CompiledQuery,
   type DatabaseConnection,
   DummyDriver,
   Kysely,
@@ -14,14 +15,14 @@ import { denyJoinRequest } from '../src/joinRequests';
 const familyId = '00000000-0000-4000-8000-000000000001';
 const requestId = '00000000-0000-4000-8000-000000000002';
 
-function fakeDb({ failures = [], updatedRows = 1n }: { failures?: Error[]; updatedRows?: bigint } = {}) {
+function fakeDb({ failures = [], matches = true }: { failures?: Error[]; matches?: boolean } = {}) {
   const log: string[] = [];
   const connection: DatabaseConnection = {
-    async executeQuery<R>(): Promise<QueryResult<R>> {
-      log.push('UPDATE');
+    async executeQuery<R>({ sql }: CompiledQuery): Promise<QueryResult<R>> {
+      log.push(sql.split(' ')[0]!.toUpperCase());
       const failure = failures.shift();
       if (failure) throw failure;
-      return { rows: [], numAffectedRows: updatedRows };
+      return { rows: (matches ? [{ cognito_sub: 'sub' }] : []) as R[] };
     },
     async *streamQuery() {},
   };
@@ -56,13 +57,13 @@ describe('denyJoinRequest', () => {
   it('denies in a transaction', async () => {
     const { db, log } = fakeDb();
     expect(await denyJoinRequest(db, familyId, requestId)).toBe(true);
-    expect(log).toEqual(['BEGIN', 'UPDATE', 'COMMIT']);
+    expect(log).toEqual(['BEGIN', 'UPDATE', 'INSERT', 'COMMIT']);
   });
 
   it('tries again after a write conflict', async () => {
     const { db, log } = fakeDb({ failures: [conflict()] });
     expect(await denyJoinRequest(db, familyId, requestId)).toBe(true);
-    expect(log).toEqual(['BEGIN', 'UPDATE', 'ROLLBACK', 'BEGIN', 'UPDATE', 'COMMIT']);
+    expect(log).toEqual(['BEGIN', 'UPDATE', 'ROLLBACK', 'BEGIN', 'UPDATE', 'INSERT', 'COMMIT']);
   });
 
   it('gives up on an error that is not a conflict', async () => {
@@ -73,7 +74,8 @@ describe('denyJoinRequest', () => {
   });
 
   it('returns false when no open request matched', async () => {
-    const { db } = fakeDb({ updatedRows: 0n });
+    const { db, log } = fakeDb({ matches: false });
     expect(await denyJoinRequest(db, familyId, requestId)).toBe(false);
+    expect(log).toEqual(['BEGIN', 'UPDATE', 'COMMIT']);
   });
 });

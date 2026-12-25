@@ -126,6 +126,7 @@ import {
   StartAfterFinishError,
   LastProfileError,
   TooManyFamiliesError,
+  TooManyJoinRequestsError,
   TooManyProfilesError,
 } from '@gnl-books/core';
 
@@ -1512,6 +1513,13 @@ describe('requestToJoin', () => {
     const result = await run('mutation { requestToJoin(parentEmail: "p@example.test", email: "x@example.test") }');
     expect(result.errors?.[0]?.message).toMatch(/Unknown argument/);
     expect(requestToJoin).not.toHaveBeenCalled();
+  });
+
+  it('reports the daily limit as LIMIT_REACHED, with core’s message', async () => {
+    requestToJoin.mockRejectedValue(new TooManyJoinRequestsError());
+    const result = await run(ask());
+    expect(codeOf(result)).toBe('LIMIT_REACHED');
+    expect(result.errors?.[0]?.message).toBe(new TooManyJoinRequestsError().message);
   });
 
   it('answers true whether or not core found a family, so nobody can probe for emails', async () => {
