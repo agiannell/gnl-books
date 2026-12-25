@@ -9,6 +9,8 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 
+vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
+
 const zone = (timezone: string) => ({ data: { family: { __typename: 'Family', id: 'f-1', timezone } } });
 const saved = (timezone: string) => ({ data: { setTimezone: { __typename: 'Family', id: 'f-1', timezone } } });
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });

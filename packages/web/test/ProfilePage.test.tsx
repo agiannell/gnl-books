@@ -137,12 +137,6 @@ describe('ProfilePage', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
-  it('links back to who’s reading', async () => {
-    renderAt('/p/p-2', { ProfilePage: profile() });
-    const link = await screen.findByRole('link', { name: 'Switch reader' });
-    expect(link.getAttribute('href')).toBe('/');
-  });
-
   it('says the page is not found for a profile the family does not have', async () => {
     renderAt('/p/someone-elses', { ProfilePage: { data: { family: family('2027-01-01'), profile: null } } });
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();

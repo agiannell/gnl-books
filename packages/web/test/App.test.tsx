@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApolloProvider } from '@apollo/client/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApolloClient } from '../src/apollo.ts';
 import { logoutUrl } from '../src/config.ts';
 import { routes } from '../src/routes.tsx';
+import { fakeApi } from './fakeApi.ts';
 
 const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
 vi.mock('react-oidc-context', () => ({ useAuth }));
@@ -12,7 +15,16 @@ vi.mock('../src/Home.tsx', () => ({ default: () => <p>home page</p> }));
 const removeUser = vi.fn();
 const assign = vi.fn();
 
-const renderApp = () => render(<RouterProvider router={createMemoryRouter(routes)} />);
+const renderApp = () => {
+  const api = fakeApi({ Me: { data: { me: { __typename: 'Account', familyId: null } } } });
+  const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
+  render(
+    <ApolloProvider client={client}>
+      <RouterProvider router={createMemoryRouter(routes)} />
+    </ApolloProvider>,
+  );
+  return api;
+};
 
 beforeEach(() => {
   removeUser.mockReset().mockResolvedValue(undefined);
@@ -28,12 +40,15 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
   });
 
-  it('shows no page and no sign-out button to a signed-out user', () => {
+  it('shows no page and no sign-out button to a signed-out user, and asks the API nothing', async () => {
     useAuth.mockReturnValue({ isLoading: false, isAuthenticated: false, removeUser, signinRedirect: vi.fn() });
-    renderApp();
+    const api = renderApp();
     expect(screen.queryByText('home page')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+    // Gives a wrongly sent request time to leave.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(api.calls).toEqual([]);
   });
 
   it('signs out of the app first, then of the Hosted UI', async () => {
@@ -47,6 +62,7 @@ describe('App', () => {
     assign.mockImplementation(() => void order.push('assign'));
     renderApp();
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    fireEvent.click(within(screen.getByRole('group')).getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith(logoutUrl('https://books.gnlfamily.com')));
     expect(order).toEqual(['removeUser', 'assign']);
   });

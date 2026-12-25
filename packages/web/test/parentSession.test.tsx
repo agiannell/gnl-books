@@ -9,6 +9,9 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 
+const signedIn = vi.hoisted(() => ({ email: undefined as string | undefined }));
+vi.mock('react-oidc-context', () => ({ useAuth: () => ({ user: { profile: { email: signedIn.email } } }) }));
+
 // A page that sends one request, to see which headers it carries.
 const ME = { data: { me: { __typename: 'Account', familyId: 'f-1' } } };
 
@@ -127,6 +130,21 @@ describe('the PIN screen at /settings', () => {
     expect(api.variables[0]).toEqual({ pin: '1234' });
     expect(session.getToken()).toBe('parent-1');
     expect(screen.queryByLabelText('Parent PIN')).toBeNull();
+  });
+
+  it('names the signed-in adult at the top of the settings', async () => {
+    signedIn.email = 'pat@example.com';
+    renderSettings({ UnlockParent: unlockReply() });
+    await enterPin(userEvent.setup(), '1234');
+    expect(await screen.findByText('Signed in as pat@example.com')).toBeTruthy();
+    signedIn.email = undefined;
+  });
+
+  it('leaves the line out when the session has no email', async () => {
+    renderSettings({ UnlockParent: unlockReply() });
+    await enterPin(userEvent.setup(), '1234');
+    await screen.findByRole('heading', { name: 'Settings' });
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
   });
 
   it('stops taking digits after the eighth', async () => {

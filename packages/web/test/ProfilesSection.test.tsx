@@ -2,12 +2,14 @@ import { ApolloProvider } from '@apollo/client/react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
+
+vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
 
 // The first click after unlocking asks for a fresh token (the lock has its own tests), so the
 // fake API answers that, and `names` leaves it out of the calls these tests are about.

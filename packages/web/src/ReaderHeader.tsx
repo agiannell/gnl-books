@@ -1,14 +1,11 @@
 import { MagnifyingGlassIcon, PersonIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Heading, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type CSSProperties, type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { type ProfileSummary, UPDATE_PROFILE_LOOK } from './queries.ts';
-import { COLORS, EMOJI_CHOICES, emojiProblem } from './readerLook.ts';
+import { COLORS, EMOJI_CHOICES, emojiProblem, readerColor } from './readerLook.ts';
 import { Alert, Field } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
-
-// The API only accepts `#rrggbb` for a color, so it is safe to put in a style.
-const readerColor = (color: string | null) => (color ? ({ '--reader-color': color } as CSSProperties) : undefined);
 
 function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onSaved: () => void; onCancel: () => void }) {
   const [emoji, setEmoji] = useState(profile.emoji ?? '');

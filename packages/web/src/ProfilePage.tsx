@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Flex } from '@radix-ui/themes';
-import { Link, useParams } from 'react-router';
+import { Flex } from '@radix-ui/themes';
+import { useParams } from 'react-router';
 import FamilyReading from './FamilyReading.tsx';
 import NotFound from './NotFound.tsx';
 import { PROFILE, type ProfileData } from './queries.ts';
@@ -31,11 +31,6 @@ export default function ProfilePage() {
       <ReaderGoal profileId={profileId} goal={goal} today={data.family.today} />
       <Shelves items={shelf} profileId={profileId} />
       <FamilyReading profileId={profileId} shelf={shelf} />
-      <Flex>
-        <Button asChild variant="ghost" color="gray">
-          <Link to="/">Switch reader</Link>
-        </Button>
-      </Flex>
     </Flex>
   );
 }
