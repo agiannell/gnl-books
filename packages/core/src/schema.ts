@@ -108,6 +108,14 @@ export interface ReadingGoals {
   year: number;
 }
 
+export interface Reads {
+  created_at: Generated<Timestamp>;
+  date_read: string | null;
+  date_started: string | null;
+  id: string;
+  shelf_entry_id: string;
+}
+
 export interface SchemaMigrations {
   applied_at: Generated<Timestamp>;
   version: string;
@@ -142,6 +150,7 @@ export interface DB {
   profiles: Profiles;
   progress_events: ProgressEvents;
   reading_goals: ReadingGoals;
+  reads: Reads;
   schema_migrations: SchemaMigrations;
   shelf_entries: ShelfEntries;
 }
