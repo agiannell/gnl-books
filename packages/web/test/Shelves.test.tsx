@@ -1,32 +1,21 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShelfItem } from '../src/queries.ts';
+import { forgetShelfChoices } from '../src/shelfChoices.ts';
 import ShelvesInRouter from '../src/Shelves.tsx';
+import { shelfItem as item } from './shelfItem.ts';
 
 // Each title is a link, so the list needs a router around it.
-const Shelves = ({ items }: { items: ShelfItem[] }) => (
+const Shelves = ({ items, profileId = 'p-2' }: { items: ShelfItem[]; profileId?: string }) => (
   <MemoryRouter>
-    <ShelvesInRouter items={items} profileId="p-2" />
+    <ShelvesInRouter key={profileId} items={items} profileId={profileId} readerName="Sam" today="2026-12-15" />
   </MemoryRouter>
 );
 
-let n = 0;
-const item = (over: Partial<Omit<ShelfItem, 'book'>> & { book?: Partial<ShelfItem['book']> } = {}): ShelfItem => {
-  n += 1;
-  const { book, ...rest } = over;
-  return {
-    id: `e-${n}`,
-    shelf: 'TO_READ',
-    rating: null,
-    dateRead: null,
-    currentPage: null,
-    book: { id: `b-${n}`, title: `Book ${n}`, authors: ['Ann Lee'], pages: null, coverUrl: null, seriesName: null, seriesPosition: null, ...book },
-    ...rest,
-  };
-};
-
 const section = (title: RegExp) => within(screen.getByRole('region', { name: title }));
+
+beforeEach(forgetShelfChoices);
 
 describe('Shelves', () => {
   it('shows each book’s cover from Hardcover, and a plain tile for a book without one', () => {
@@ -87,7 +76,7 @@ describe('Shelves', () => {
     render(
       <Shelves
         items={[
-          item({ shelf: 'READ', book: { title: 'Finished One' } }),
+          item({ shelf: 'READ', dateRead: '2026-01-01', book: { title: 'Finished One' } }),
           item({ shelf: 'TO_READ', book: { title: 'Waiting One' } }),
           item({ shelf: 'CURRENTLY_READING', book: { title: 'Going One' } }),
           item({ shelf: 'TO_READ', book: { title: 'Waiting Two' } }),
@@ -158,12 +147,14 @@ describe('Shelves', () => {
 
   it('leaves out what a finished book does not have', () => {
     render(<Shelves items={[item({ shelf: 'READ', rating: null, dateRead: null })]} />);
+    fireEvent.click(screen.getByText('Date not known (1)'));
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByText(/Finished/)).toBeNull();
   });
 
   it('says just “Read” on a finished book with no known date', () => {
     render(<Shelves items={[item({ shelf: 'READ', dateRead: null })]} />);
+    fireEvent.click(screen.getByText('Date not known (1)'));
     expect(screen.getByText('Read', { exact: true })).toBeTruthy();
   });
 
@@ -171,5 +162,201 @@ describe('Shelves', () => {
     render(<Shelves items={[item({ shelf: 'TO_READ', rating: 5, dateRead: '2026-01-01' })]} />);
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByText(/Finished/)).toBeNull();
+  });
+});
+
+const read = (title: string, dateRead: string | null) => item({ shelf: 'READ', dateRead, book: { title } });
+const waiting = (title: string, dateAdded = '2026-01-01') => item({ shelf: 'TO_READ', dateAdded, book: { title } });
+
+/** Eleven books: enough for the search box. */
+const library = () => [
+  item({ shelf: 'CURRENTLY_READING', book: { title: 'Zebra Now' } }),
+  item({ shelf: 'CURRENTLY_READING', book: { title: 'Apple Now' } }),
+  waiting('Apple Later', '2025-01-01'),
+  waiting('Mango Later', '2026-03-01'),
+  read('Cherry', '2026-04-01'),
+  read('Banana', '2026-02-01'),
+  read('Apple Past', '2025-06-01'),
+  read('Damson', '2025-05-01'),
+  read('Elder', '2024-01-01'),
+  read('Fig', null),
+  read('Grape', null),
+];
+
+const shownTitles = () => screen.queryAllByRole('link').map((link) => link.textContent);
+const readTitles = () => section(/^Read \(/).queryAllByRole('link').map((link) => link.textContent);
+const searchBox = () => screen.getByRole('searchbox', { name: 'Find on your shelves' });
+const sortBox = () => screen.getByRole('combobox', { name: 'Sort' });
+const yearSummary = (text: string) => screen.getByText(text, { selector: 'summary' });
+
+describe('the Read shelf by year', () => {
+  it('lists the years newest first with their numbers of books, and undated books last', () => {
+    render(<Shelves items={library()} />);
+    const summaries = [...document.querySelectorAll('summary')].map((summary) => summary.textContent);
+    expect(summaries).toEqual(['2026 (2)', '2025 (2)', '2024 (1)', 'Date not known (2)']);
+  });
+
+  it('opens only the family’s current year', () => {
+    render(<Shelves items={library()} />);
+    expect(readTitles()).toEqual(['Cherry', 'Banana']);
+  });
+
+  it('opens and closes another year', () => {
+    render(<Shelves items={library()} />);
+    fireEvent.click(yearSummary('2025 (2)'));
+    expect(readTitles()).toEqual(['Cherry', 'Banana', 'Apple Past', 'Damson']);
+    fireEvent.click(yearSummary('2025 (2)'));
+    expect(readTitles()).toEqual(['Cherry', 'Banana']);
+  });
+
+  it('holds a year where it was when closing it would move it', () => {
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    render(<Shelves items={library()} />);
+    const summary = yearSummary('2026 (2)');
+    vi.spyOn(summary, 'getBoundingClientRect')
+      .mockReturnValueOnce({ top: 100 } as DOMRect)
+      .mockReturnValueOnce({ top: 300 } as DOMRect);
+    fireEvent.click(summary);
+    expect(scrollBy).toHaveBeenCalledWith(0, 200);
+    // Without the room the page is too short to scroll that far.
+    expect(summary.closest<HTMLElement>('.shelves-in-use')!.style.paddingBottom).toBe('200px');
+    scrollBy.mockRestore();
+  });
+
+  it('closes the current year', () => {
+    render(<Shelves items={library()} />);
+    fireEvent.click(yearSummary('2026 (2)'));
+    expect(readTitles()).toEqual([]);
+  });
+});
+
+describe('finding a book on the shelves', () => {
+  const type = (text: string) => fireEvent.change(searchBox(), { target: { value: text } });
+
+  it('has no search box for ten books', () => {
+    render(<Shelves items={library().slice(0, 10)} />);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('shows the matches on all three shelves, opening closed years, and says how many', () => {
+    render(<Shelves items={library()} />);
+    type('apple');
+    expect(shownTitles()).toEqual(['Apple Now', 'Apple Later', 'Apple Past']);
+    expect(screen.getByText('3 books found', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Read (1)' })).toBeTruthy();
+  });
+
+  it('leaves out a shelf with no match', () => {
+    render(<Shelves items={library()} />);
+    type('cherry');
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Read (1)']);
+    expect(screen.getByText('1 book found', { selector: 'p' })).toBeTruthy();
+  });
+
+  it('says when nothing matches', () => {
+    render(<Shelves items={library()} />);
+    type('walrus');
+    expect(screen.getByText('Nothing on Sam’s shelves matches', { selector: 'p' })).toBeTruthy();
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  it('keeps every year open while searching, and a click then changes nothing', () => {
+    render(<Shelves items={library()} />);
+    fireEvent.click(yearSummary('2025 (2)'));
+    type('apple');
+    fireEvent.click(yearSummary('2025 (1)'));
+    expect(readTitles()).toEqual(['Apple Past']);
+    expect(yearSummary('2025 (1)').getAttribute('aria-disabled')).toBe('true');
+    type('');
+    expect(readTitles()).toContain('Damson');
+  });
+
+  it('puts the years back as they were when the search is cleared', () => {
+    render(<Shelves items={library()} />);
+    type('apple');
+    type('');
+    expect(readTitles()).toEqual(['Cherry', 'Banana']);
+  });
+
+  it('reads out the number found only once the typing pauses', () => {
+    vi.useFakeTimers();
+    try {
+      render(<Shelves items={library()} />);
+      const wait = (milliseconds: number) => act(() => void vi.advanceTimersByTime(milliseconds));
+      type('a');
+      wait(500);
+      type('apple');
+      wait(500);
+      expect(screen.getByRole('status').textContent).toBe('');
+      wait(500);
+      expect(screen.getByRole('status').textContent).toBe('3 books found');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('sorting the shelves', () => {
+  const sortBy = (order: string) => fireEvent.change(sortBox(), { target: { value: order } });
+  const waitingTitles = () => section(/Want to read/).getAllByRole('link').map((link) => link.textContent);
+
+  it('starts by date', () => {
+    render(<Shelves items={library()} />);
+    expect((sortBox() as HTMLSelectElement).value).toBe('date');
+    expect(waitingTitles()).toEqual(['Mango Later', 'Apple Later']);
+  });
+
+  it('sorts Read and Want to read, without year groups, and leaves Reading now alone', () => {
+    render(<Shelves items={library()} />);
+    sortBy('title');
+    expect(readTitles()).toEqual(['Apple Past', 'Banana', 'Cherry', 'Damson', 'Elder', 'Fig', 'Grape']);
+    expect(waitingTitles()).toEqual(['Apple Later', 'Mango Later']);
+    expect(document.querySelector('summary')).toBeNull();
+    expect(shownTitles().slice(0, 2)).toEqual(['Zebra Now', 'Apple Now']);
+  });
+
+  it('offers no sorting when no shelf has two books to put in order', () => {
+    render(<Shelves items={[read('Cherry', '2026-04-01'), waiting('Mango')]} />);
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+});
+
+describe('the choices on the shelves', () => {
+  it('come back after leaving the shelves', () => {
+    const items = library();
+    const first = render(<Shelves items={items} />);
+    fireEvent.click(yearSummary('2025 (2)'));
+    fireEvent.change(searchBox(), { target: { value: 'an' } });
+    fireEvent.change(sortBox(), { target: { value: 'title' } });
+    first.unmount();
+
+    render(<Shelves items={items} />);
+    expect((searchBox() as HTMLInputElement).value).toBe('an');
+    expect((sortBox() as HTMLSelectElement).value).toBe('title');
+    fireEvent.change(searchBox(), { target: { value: '' } });
+    fireEvent.change(sortBox(), { target: { value: 'date' } });
+    expect(readTitles()).toContain('Damson');
+  });
+
+  it('are one reader’s own', () => {
+    const items = library();
+    const shelves = render(<Shelves items={items} />);
+    fireEvent.click(yearSummary('2025 (2)'));
+    fireEvent.change(searchBox(), { target: { value: 'an' } });
+    fireEvent.change(sortBox(), { target: { value: 'title' } });
+
+    shelves.rerender(<Shelves items={items} profileId="p-3" />);
+    expect((searchBox() as HTMLInputElement).value).toBe('');
+    expect((sortBox() as HTMLSelectElement).value).toBe('date');
+    expect(readTitles()).toEqual(['Cherry', 'Banana']);
+  });
+
+  it('stop applying a search whose box is gone', () => {
+    const items = library();
+    const shelves = render(<Shelves items={items} />);
+    fireEvent.change(searchBox(), { target: { value: 'cherry' } });
+
+    shelves.rerender(<Shelves items={items.slice(0, 10)} />);
+    expect(shownTitles()).toContain('Zebra Now');
   });
 });

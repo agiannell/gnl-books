@@ -48,6 +48,10 @@ describe('the queries that show books', () => {
   it('sees a query that leaves it out', () => {
     expect(fieldNames(FAMILY).has('coverUrl')).toBe(false);
   });
+
+  it('ProfilePage asks for the day a book was added, which the shelves sort by', () => {
+    expect(fieldNames(PROFILE).has('dateAdded')).toBe(true);
+  });
 });
 
 describe('the queries that read the family', () => {

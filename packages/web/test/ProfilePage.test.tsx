@@ -32,6 +32,7 @@ const entry = (id: string, shelf: string, over: Record<string, unknown> = {}) =>
   id,
   shelf,
   rating: null,
+  dateAdded: '2026-01-01',
   dateRead: null,
   currentPage: null,
   book: {
@@ -122,6 +123,11 @@ describe('ProfilePage', () => {
     expect(screen.getByText('Page 50 of 200')).toBeTruthy();
     expect(screen.getByRole('img', { name: '5 out of 5 stars' })).toBeTruthy();
     expect(screen.getByText('Finished Feb 14, 2026')).toBeTruthy();
+  });
+
+  it('takes the current year from the family’s day, not this computer’s', async () => {
+    renderAt('/p/p-2', { ProfilePage: profile({ shelf: [entry('e1', 'READ', { dateRead: '2031-02-14' })] }, '2031-03-01') });
+    expect(await screen.findByRole('link', { name: 'Title e1' })).toBeTruthy();
   });
 
   it('shows this year’s goal when there is one, and nothing about goals when there is not', async () => {
