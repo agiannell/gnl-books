@@ -669,7 +669,6 @@ builder.mutationType({
       },
     }),
 
-    // When the book was started and finished. A date left out stays as it is; null or blank clears it.
     setReadingDates: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },

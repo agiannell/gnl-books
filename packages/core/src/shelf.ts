@@ -169,7 +169,7 @@ async function refuseFutureDate(
   if (rows[0]!.later) throw new DateInFutureError(event);
 }
 
-/** `2026-02-14` as "Feb 14, 2026", as the web app shows it. */
+/** As the web app shows dates. */
 const inWords = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
     timeZone: 'UTC',
@@ -197,13 +197,16 @@ export interface ReadingDates {
   dateRead?: string | null | undefined;
 }
 
+// `YYYY-MM-DD` strings sort as the dates do.
+const isAfter = (started: string | null, finished: string | null) =>
+  started !== null && finished !== null && started > finished;
+
 // Only a date being given is refused, so an entry already out of order stays usable.
 function refuseStartAfterFinish(given: ReadingDates, recorded: Pick<ShelfEntry, 'dateStarted' | 'dateRead'>): void {
   if (!given.dateStarted && !given.dateRead) return;
   const started = given.dateStarted === undefined ? recorded.dateStarted : given.dateStarted;
   const finished = given.dateRead === undefined ? recorded.dateRead : given.dateRead;
-  // `YYYY-MM-DD` strings sort as the dates do.
-  if (!started || !finished || started <= finished) return;
+  if (!started || !finished || !isAfter(started, finished)) return;
   const which = given.dateStarted && given.dateRead ? 'both' : given.dateStarted ? 'start' : 'finish';
   throw new StartAfterFinishError(started, finished, which);
 }
@@ -212,8 +215,7 @@ function refuseStartAfterFinish(given: ReadingDates, recorded: Pick<ShelfEntry, 
  * Puts a book on a profile's shelf, or moves it if it is already on one (a
  * profile has one entry per book). Moving to "currently-reading" or "read"
  * stamps the start or finish date the first time. A saved finish date is
- * replaced only by a given date. Throws StartAfterFinishError for a given date
- * before the start, except from "to-read", where the old start is cleared.
+ * replaced only by a given date.
  *
  * Returns undefined when the profile is not in this family or the book does not
  * exist, so another family's profile is indistinguishable from a missing one.
@@ -245,7 +247,7 @@ export async function addToShelf(
 
     const existing = await trx
       .selectFrom('shelf_entries')
-      .select(['id', 'shelf', 'date_started'])
+      .select(['id', 'shelf', 'date_started', 'date_read'])
       .where('profile_id', '=', profileId)
       .where('book_id', '=', bookId)
       .executeTakeFirst();
@@ -269,14 +271,10 @@ export async function addToShelf(
     } else if (existing.shelf !== shelf) {
       const finishGiven = shelf === 'read' ? givenDate : undefined;
       // A book on Want to read shows no start date, so a refusal over one could not be acted on.
-      const forgetStart =
-        existing.shelf === 'to-read' &&
-        finishGiven !== undefined &&
-        existing.date_started !== null &&
-        existing.date_started > finishGiven;
-      if (!forgetStart) {
+      if (existing.shelf !== 'to-read') {
         refuseStartAfterFinish({ dateRead: finishGiven }, { dateStarted: existing.date_started, dateRead: null });
       }
+      const forgetStart = shelf === 'read' && isAfter(existing.date_started, finishGiven ?? existing.date_read);
       await trx
         .updateTable('shelf_entries')
         .set({
@@ -379,9 +377,8 @@ export const reviewEntry = (db: Db, familyId: string, entryId: string, review: s
  * Moves the entry to "read". The finish date is the one given, else the one
  * already recorded, else today in the family's zone. A rating, if given, is set;
  * otherwise the existing one stays. Throws DateInFutureError for a later date
- * than the family's today, and StartAfterFinishError for a given date before the
- * start. Dates before the book was added are fine: logging a book read last year
- * is normal.
+ * than the family's today. Dates before the book was added are fine: logging a
+ * book read last year is normal.
  */
 export const finishEntry = (
   db: Db,
@@ -393,8 +390,11 @@ export const finishEntry = (
     const today = localToday(state.timezone);
     if (options.dateRead !== undefined) await refuseFutureDate(trx, options.dateRead, today);
     refuseStartAfterFinish({ dateRead: options.dateRead }, state);
+    const forgetStart =
+      state.shelf !== 'read' && options.dateRead === undefined && isAfter(state.dateStarted, state.dateRead);
     return {
       shelf: 'read',
+      ...(forgetStart && { date_started: null }),
       date_read: options.dateRead ?? sql<string>`coalesce(date_read, ${today})`,
       ...(options.rating !== undefined && { rating: options.rating }),
     };

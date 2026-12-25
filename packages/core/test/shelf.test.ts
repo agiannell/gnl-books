@@ -328,10 +328,51 @@ describe('addToShelf to Read for a book that has a start date', () => {
     expect(updates[0]!.sql).not.toContain('date_started');
   });
 
-  it.each([undefined, 'unknown' as const])('is never refused when the date is %j', async (finish) => {
-    const { db, updates } = fakeDb({ existing: 'currently-reading', dateStarted: '2999-01-01', dateRead: '2004-06-01' });
+  it.each([undefined, 'unknown' as const])('keeps a start with no recorded finish when the date is %j', async (finish) => {
+    const { db, updates } = fakeDb({ existing: 'currently-reading', dateStarted: '2999-01-01' });
     await addRead(db, finish);
     expect(updates[0]!.sql).not.toContain('date_started');
+  });
+});
+
+describe('going to Read with no date given, keeping the recorded finish date', () => {
+  const later = { dateStarted: '2026-03-01', dateRead: '2026-02-14' };
+  const notLater = { dateStarted: '2026-02-14', dateRead: '2026-02-14' };
+  const clearedStart = ({ sql, parameters }: CompiledQuery) => {
+    const placeholder = /"date_started" = \$(\d+)/.exec(sql);
+    return placeholder !== null && parameters[Number(placeholder[1]) - 1] === null;
+  };
+
+  const paths: [string, Shelf, (db: Db) => Promise<unknown>][] = [
+    ['finishEntry', 'currently-reading', (db) => finishEntry(db, familyId, entryId)],
+    ['addToShelf from Reading now', 'currently-reading', (db) => add(db, 'read')],
+    ['addToShelf from Want to read', 'to-read', (db) => add(db, 'read')],
+    ['addToShelf with an unknown date', 'currently-reading', (db) => addToShelf(db, familyId, profileId, bookId, 'read', 'unknown')],
+  ];
+
+  it.each(paths)('clears a later start through %s', async (_name, existing, finish) => {
+    const { db, updates } = fakeDb({ existing, ...later });
+    await finish(db);
+    expect(clearedStart(updates[0]!)).toBe(true);
+  });
+
+  it.each(paths)('keeps a start that is not later through %s', async (_name, existing, finish) => {
+    const { db, updates } = fakeDb({ existing, ...notLater });
+    await finish(db);
+    expect(updates[0]!.sql).not.toContain('date_started');
+  });
+
+  it('keeps the start of a book already on Read', async () => {
+    const { db, updates } = fakeDb({ existing: 'read', ...later });
+    await finishEntry(db, familyId, entryId);
+    expect(updates[0]!.sql).not.toContain('date_started');
+  });
+
+  it('decides from the dates as read again when the transaction is retried', async () => {
+    const existing = 'currently-reading' as const;
+    const { db, updates } = fakeDb({ existing, ...notLater, commitError: dbError('40001') }, { existing, ...later });
+    await finishEntry(db, familyId, entryId);
+    expect(clearedStart(updates[1]!)).toBe(true);
   });
 });
 
@@ -352,10 +393,9 @@ describe('a book moved from Read back to Reading now', () => {
     expect(log).toEqual(['BEGIN', 'ROLLBACK']);
   });
 
-  it('keeps the recorded finish date when finished without one', async () => {
+  it('keeps its start when finished with a given date', async () => {
     const { db, updates } = fakeDb(again);
-    await finishEntry(db, familyId, entryId);
-    expect(updates[0]!.sql).toContain('coalesce(date_read,');
+    await finishEntry(db, familyId, entryId, { dateRead: '2026-03-09' });
     expect(updates[0]!.sql).not.toContain('date_started');
   });
 });

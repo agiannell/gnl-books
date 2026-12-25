@@ -279,7 +279,9 @@ function EditDates({ entry, profileId, edit, busy }: { entry: BookPageEntry; pro
 
     setTyped((now) => {
       const left = { ...now };
-      for (const field of sent) if (now[field] === typedAtPress[field]) delete left[field];
+      for (const field of fields) {
+        if (now[field] === typedAtPress[field] && (field in changes || now[field] === '')) delete left[field];
+      }
       return left;
     });
     const what = sent.length > 1 ? 'Dates' : DATE_WORDS[sent[0]!].name;

@@ -1,6 +1,6 @@
 import { gql } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -1060,6 +1060,50 @@ describe('BookPage', () => {
       await user.clear(started);
       await user.click(save);
       expect(names(api)).toEqual(['BookPage']);
+    });
+
+    it('comes back to a box that was emptied, once the other date is saved', async () => {
+      const { user, started, save } = await open(
+        read('2026-02-01', '2026-02-14'),
+        savedAs({ shelf: 'READ', dateStarted: '2026-02-01', dateRead: '2026-02-20' }),
+      );
+      await user.clear(started);
+      await retype(user, screen.getByLabelText('Date finished') as HTMLInputElement, '2026-02-20');
+      await user.click(save);
+      await screen.findByText('Finish date saved');
+      expect(started.value).toBe('2026-02-01');
+    });
+
+    it('is not cleared by a press while another save runs', async () => {
+      const { api, user, started, save, forgetStart } = await open(reading('2026-02-01'), () => new Promise(() => {}));
+      await retype(user, started, '2026-02-03');
+      await user.click(save);
+      await user.click(forgetStart());
+      expect(names(api)).toEqual(['BookPage', 'SetReadingDates']);
+      expect(document.activeElement).toBe(forgetStart());
+    });
+
+    // Safari leaves focus where it was when a button is clicked.
+    it.each(['Save date', 'I don’t remember'])('takes focus to “%s” when the click does not', async (name) => {
+      const { started } = await open(reading('2026-02-01'), () => new Promise(() => {}));
+      fireEvent.change(started, { target: { value: '2026-02-03' } });
+      const button = screen.getByRole('button', { name });
+      fireEvent.click(button, { detail: 1 });
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('forgets what was typed in a finish box once the book leaves Read', async () => {
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, currentPage: null };
+      renderAt(PATH, {
+        BookPage: read(null, '2026-02-14'),
+        AddToShelf: { data: { addToShelf: { ...moved, dateStarted: null, dateRead: '2026-02-14' } } },
+        FinishBook: reply('finishBook', { shelf: 'READ', dateRead: '2026-02-14' }),
+      });
+      const user = userEvent.setup();
+      await retype(user, (await screen.findByLabelText('Date finished')) as HTMLInputElement, '2026-02-20');
+      await user.click(screen.getByRole('button', { name: 'Reading now' }));
+      await user.click(await screen.findByRole('button', { name: 'I finished it' }));
+      expect(((await screen.findByLabelText('Date finished')) as HTMLInputElement).value).toBe('2026-02-14');
     });
 
     const refusal = failure('This book was finished on Feb 14, 2026, so it cannot be started after that');
