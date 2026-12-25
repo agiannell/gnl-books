@@ -1,8 +1,9 @@
 import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useLocation } from 'react-router';
-import { isSessionExpired, subscribeSessionExpired } from './auth.ts';
+import { isSessionExpired, type Renewal, renewEndedSession, subscribeSessionExpired } from './auth.ts';
+import { hasEndedSession } from './endedSession.ts';
 import { SESSION_EXPIRED } from './errors.ts';
 import { Alert, Loading } from './ui.tsx';
 
@@ -12,8 +13,18 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const location = useLocation();
   const expired = useSyncExternalStore(subscribeSessionExpired, isSessionExpired);
 
+  const ended = hasEndedSession(auth);
+  const [renewal, setRenewal] = useState<Renewal>();
+  useEffect(() => {
+    if (ended && !renewal) void renewEndedSession().then(setRenewal);
+  }, [ended, renewal]);
+
   if (auth.isLoading) return <Loading>Signing in…</Loading>;
   if (auth.isAuthenticated) return children;
+  if (ended && renewal !== 'signed-out') {
+    if (renewal !== 'unreachable') return <Loading>Signing in…</Loading>;
+    return <Unreachable onRetry={() => setRenewal(undefined)} />;
+  }
 
   // Remember where the person was going; the sign-in callback returns them there.
   const signIn = () => auth.signinRedirect({ state: { returnTo: location.pathname + location.search } });
@@ -36,6 +47,22 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         )}
         <Button type="button" size="3" onClick={() => void signIn()}>
           Sign in
+        </Button>
+      </Flex>
+    </Card>
+  );
+}
+
+function Unreachable({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Card size="4" className="centered-card">
+      <Flex direction="column" gap="4" align="start">
+        <Heading as="h1" size="6">
+          Couldn’t reach sign-in
+        </Heading>
+        <Text size="3">Check your connection and try again. You’re still signed in.</Text>
+        <Button type="button" size="3" onClick={onRetry}>
+          Try again
         </Button>
       </Flex>
     </Card>

@@ -3,9 +3,14 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthGate from '../src/AuthGate.tsx';
 
-const { useAuth, session } = vi.hoisted(() => ({ useAuth: vi.fn(), session: { expired: false } }));
+const { useAuth, session, renewEndedSession } = vi.hoisted(() => ({
+  useAuth: vi.fn(),
+  session: { expired: false },
+  renewEndedSession: vi.fn(),
+}));
 vi.mock('react-oidc-context', () => ({ useAuth }));
 vi.mock('../src/auth.ts', () => ({
+  renewEndedSession,
   isSessionExpired: () => session.expired,
   subscribeSessionExpired: () => () => undefined,
 }));
@@ -23,6 +28,54 @@ const renderGate = (path = '/') =>
 beforeEach(() => {
   signinRedirect.mockReset().mockResolvedValue(undefined);
   session.expired = false;
+  renewEndedSession.mockReset();
+});
+
+const endedSession = { isLoading: false, isAuthenticated: false, user: { refresh_token: 'refresh' }, signinRedirect };
+
+describe('AuthGate with an ended session', () => {
+  it('shows “Signing in…”, not the card, while renewing', () => {
+    renewEndedSession.mockReturnValue(new Promise(() => undefined));
+    useAuth.mockReturnValue(endedSession);
+    renderGate();
+    expect(screen.getByText('Signing in…')).toBeTruthy();
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(renewEndedSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('says sign-in could not be reached, and tries again on request', async () => {
+    renewEndedSession.mockResolvedValueOnce('unreachable').mockReturnValue(new Promise(() => undefined));
+    useAuth.mockReturnValue(endedSession);
+    renderGate();
+    expect((await screen.findByRole('heading')).textContent).toBe('Couldn’t reach sign-in');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('Signing in…')).toBeTruthy();
+    expect(renewEndedSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the card when the renewal ends signed out', async () => {
+    renewEndedSession.mockResolvedValue('signed-out');
+    useAuth.mockReturnValue(endedSession);
+    renderGate();
+    expect((await screen.findByRole('heading')).textContent).toBe('Welcome back');
+  });
+
+  it.each([
+    ['nothing is stored', { user: null }],
+    ['the stored session has no refresh token', { user: {} }],
+    ['signing in with a code failed', { error: new Error('No matching state found') }],
+  ])('shows the card at once, renewing nothing, when %s', (_, difference) => {
+    useAuth.mockReturnValue({ ...endedSession, ...difference });
+    renderGate();
+    expect(screen.getByRole('heading').textContent).toBe('Welcome back');
+    expect(renewEndedSession).not.toHaveBeenCalled();
+  });
+
+  it('renews nothing while the sign-in callback is still running', () => {
+    useAuth.mockReturnValue({ ...endedSession, isLoading: true });
+    renderGate();
+    expect(renewEndedSession).not.toHaveBeenCalled();
+  });
 });
 
 describe('AuthGate', () => {

@@ -52,7 +52,9 @@ userManager.events.addSilentRenewError(handleSilentRenewError);
 let renewal: ReturnType<typeof userManager.signinSilent> | undefined;
 
 function renewOnce() {
-  renewal ??= userManager.signinSilent().finally(() => {
+  // Unless passed, oidc-client-ts gives a refresh-token renewal no timeout at all.
+  const { silentRequestTimeoutInSeconds } = userManager.settings;
+  renewal ??= userManager.signinSilent({ silentRequestTimeoutInSeconds }).finally(() => {
     renewal = undefined;
   });
   return renewal;
@@ -68,6 +70,31 @@ export async function handleUnauthenticated(): Promise<void> {
     await renewOnce();
   } catch (error) {
     if (sessionWasRefused(error)) await sessionExpired();
+  }
+}
+
+export type Renewal = 'renewed' | 'signed-out' | 'unreachable';
+
+export async function renewEndedSession(): Promise<Renewal> {
+  const user = await userManager.getUser();
+  if (!user) {
+    // Signed out in another tab; this tells this one.
+    await userManager.removeUser();
+    return 'signed-out';
+  }
+  if (!user.expired) {
+    // Renewed in another tab; this tells this one.
+    await userManager.getUser(true);
+    return 'renewed';
+  }
+
+  try {
+    await renewOnce();
+    return 'renewed';
+  } catch (error) {
+    if (!sessionWasRefused(error)) return 'unreachable';
+    await sessionExpired();
+    return 'signed-out';
   }
 }
 
