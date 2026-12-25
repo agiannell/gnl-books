@@ -29,7 +29,7 @@ export default function ProfilePage() {
     <Flex direction="column" gap="5">
       <ReaderHeader profile={data.profile} />
       <ReaderGoal profileId={profileId} goal={goal} today={data.family.today} />
-      <Shelves items={shelf} profileId={profileId} />
+      <Shelves key={profileId} items={shelf} profileId={profileId} readerName={data.profile.name} />
       <FamilyReading profileId={profileId} shelf={shelf} />
     </Flex>
   );

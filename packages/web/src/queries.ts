@@ -70,6 +70,7 @@ export const PROFILE = gql`
         id
         shelf
         rating
+        dateAdded
         dateRead
         currentPage
         book {
@@ -521,7 +522,8 @@ export interface ShelfItem {
   id: string;
   shelf: ShelfName;
   rating: number | null;
-  /** `YYYY-MM-DD`. */
+  /** `YYYY-MM-DD`, as is `dateRead`. */
+  dateAdded: string;
   dateRead: string | null;
   currentPage: number | null;
   book: {

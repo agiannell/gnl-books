@@ -352,6 +352,40 @@ input[type='checkbox'] {
   accent-color: var(--accent-9);
 }
 
+.find-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  max-width: 34rem;
+}
+.find-search {
+  flex: 100 1 12rem;
+}
+.find-sort {
+  flex: 1 1 8rem;
+}
+.find-result {
+  margin: var(--space-3) 0 0;
+}
+
+.year > summary {
+  min-height: 2.75rem;
+  line-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.year > summary[aria-disabled] {
+  list-style: none;
+  cursor: default;
+}
+.year > summary[aria-disabled]::-webkit-details-marker {
+  display: none;
+}
+.year[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
 /* A box that holds a single message in the middle of the screen: sign in, parents only. */
 .centered-card {
   max-width: 26rem;

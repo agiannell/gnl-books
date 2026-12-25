@@ -32,6 +32,7 @@ const entry = (id: string, shelf: string, over: Record<string, unknown> = {}) =>
   id,
   shelf,
   rating: null,
+  dateAdded: '2026-01-01',
   dateRead: null,
   currentPage: null,
   book: {

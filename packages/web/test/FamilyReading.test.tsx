@@ -27,6 +27,7 @@ const shelved = (bookId: string, shelf: string) => ({
   id: `entry-${bookId}`,
   shelf,
   rating: null,
+  dateAdded: '2026-01-01',
   dateRead: null,
   currentPage: null,
   book: {
