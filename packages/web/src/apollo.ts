@@ -37,10 +37,13 @@ function rereadAfterChange() {
     if (operation.operationType === OperationTypeNode.MUTATION && operation.operationName !== 'RenewParentUnlock') {
       return forward(operation).pipe(tap({ next: countChange, error: countChange }));
     }
-    // Only a page's own query: it stays in the cache, and a one-off read may want the answer from before.
+    // A one-off read may want the answer from before.
     if (!operation.getContext()[WATCHED]) return forward(operation);
+    const { headers } = operation.getContext();
     const ask = (): ReturnType<typeof forward> =>
       defer(() => {
+        // The next link adds to these, so a token dropped since the last try would otherwise be sent again.
+        operation.setContext({ headers });
         const changesWhenAsked = changesAnswered;
         return forward(operation).pipe(
           concatMap((result) => (changesAnswered === changesWhenAsked ? of(result) : ask())),

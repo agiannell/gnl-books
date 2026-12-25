@@ -28,7 +28,8 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
   currentTarget?: number;
   onClose: FormToggle['onClose'];
 }) {
-  const [text, setText] = useState(currentTarget ? String(currentTarget) : '');
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? (currentTarget ? String(currentTarget) : '');
   const [problem, setProblem] = useState<string | null>(null);
   const { edit, busy, error } = useEdit();
 
@@ -57,7 +58,7 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 10rem' }}>
             <Field label={`Books to read in ${year}`}>
-              <TextField.Root autoFocus size="3" value={text} inputMode="numeric" onChange={(event) => setText(event.target.value)} />
+              <TextField.Root autoFocus size="3" value={text} inputMode="numeric" onChange={(event) => setTyped(event.target.value)} />
             </Field>
           </div>
           <Button type="submit" size="3" disabled={busy}>

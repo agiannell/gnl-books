@@ -16,7 +16,6 @@ const never = () => new Promise(() => {});
 const offline = () => {
   throw new TypeError('Failed to fetch');
 };
-// A reply that waits until the test sends it.
 const later = (reply: unknown) => {
   let send = () => {};
   const held = new Promise((resolve) => (send = () => resolve(reply)));
@@ -140,6 +139,63 @@ describe('a reader’s page seen before', () => {
     page().style.minHeight = '2000px';
     await go('/p/p-1');
     expect(page().style.minHeight).toBe('');
+  });
+});
+
+describe('a form opened while the reader’s page is asked for again', () => {
+  const sam = (emoji: string, color: string, target: number) => ({
+    data: {
+      family,
+      profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji, color, goal: goal(target), shelf: [] },
+    },
+  });
+
+  async function revisit() {
+    const refresh = later(sam('🐸', '#8a4bb0', 44));
+    const app = renderAt('/p/p-2', { ProfilePage: [sam('🦊', '#c2571a', 33), refresh.handler] });
+    await screen.findByRole('heading', { name: 'Sam' });
+    await app.go('/elsewhere');
+    await app.go('/p/p-2');
+    return { ...app, refresh: refresh.send };
+  }
+
+  const target = () => screen.getByLabelText('Books to read in 2026') as HTMLInputElement;
+  const preview = () => screen.getByRole('img', { name: /^Preview/ }).getAttribute('aria-label');
+  const color = () => screen.getByLabelText('Color') as HTMLSelectElement;
+
+  it('follows the saved goal while the field is untouched', async () => {
+    const { user, refresh } = await revisit();
+    await user.click(screen.getByRole('button', { name: 'Change goal' }));
+    await refresh();
+    expect(target().value).toBe('44');
+  });
+
+  it('keeps a typed goal when the saved one arrives', async () => {
+    const { user, refresh } = await revisit();
+    await user.click(screen.getByRole('button', { name: 'Change goal' }));
+    await user.clear(target());
+    await user.type(target(), '12');
+    await refresh();
+    expect(target().value).toBe('12');
+  });
+
+  it('follows the saved look while nothing is picked', async () => {
+    const { user, refresh } = await revisit();
+    await user.click(screen.getByRole('button', { name: 'Change my look' }));
+    await refresh();
+    expect(preview()).toBe('Preview: 🐸');
+    expect(color().value).toBe('#8a4bb0');
+  });
+
+  it('keeps a picked emoji and color when the saved look arrives', async () => {
+    const { user, refresh } = await revisit();
+    await user.click(screen.getByRole('button', { name: 'Change my look' }));
+    await user.type(screen.getByLabelText('Other emoji'), '🐙');
+    await user.selectOptions(color(), 'Blue');
+    const picked = color().value;
+    await refresh();
+    expect(preview()).toBe('Preview: 🐙');
+    expect(color().value).toBe(picked);
   });
 });
 

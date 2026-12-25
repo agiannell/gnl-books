@@ -22,7 +22,7 @@ export default function RemoveFromShelf({
   entryId: string;
   title: string;
   readerName: string;
-  /** Called before the entry leaves the cache, so that the page can stop showing it. */
+  /** So that the page can stop showing it. */
   onLeavingCache: () => void;
   onRemoved: () => void;
 }) {

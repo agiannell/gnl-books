@@ -12,7 +12,6 @@ import { ErrorAlert, Loading } from './ui.tsx';
 /** One reader's page: their goal and their shelves. */
 export default function ProfilePage() {
   const { profileId = '' } = useParams();
-  // Keyed, so that nothing open, typed or measured for one reader stays for the next.
   return <Reader key={profileId} profileId={profileId} />;
 }
 

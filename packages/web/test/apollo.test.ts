@@ -69,6 +69,28 @@ describe('the API client', () => {
       return (await reply).data;
     }
 
+    it('is asked again without the parent token when the app has locked since', async () => {
+      let send = () => {};
+      const held = new Promise((resolve) => (send = () => resolve(answer('before'))));
+      const api = fakeApi({ Me: [() => held, answer('after')], Change: { data: { change: true } } });
+      const parentTokens: (string | null)[] = [];
+      let parentToken: string | undefined = 'parent';
+      const client = createApolloClient({
+        getAccessToken: async () => 'tok',
+        getParentToken: () => parentToken,
+        fetch: ((url: unknown, init?: RequestInit) => {
+          if (String(init?.body).includes('query Me')) parentTokens.push(new Headers(init?.headers).get('x-parent-token'));
+          return api.fetch(url as string, init);
+        }) as typeof fetch,
+      });
+      client.watchQuery({ query: ME }).subscribe(() => {});
+      await vi.waitFor(() => expect(api.calls).toHaveLength(1));
+      await client.mutate({ mutation: CHANGE });
+      parentToken = undefined;
+      send();
+      await vi.waitFor(() => expect(parentTokens).toEqual(['parent', null]));
+    });
+
     it('is asked again when a page is watching it', async () => {
       expect(await answerAfter(CHANGE, 'watched')).toEqual(answer('after').data);
     });

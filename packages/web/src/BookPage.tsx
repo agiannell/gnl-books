@@ -443,7 +443,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const title = useRef<HTMLHeadingElement>(null);
   const startedHere = useRef(false);
   const [finishedWithoutCard, setFinishedWithoutCard] = useState(false);
-  const removing = useRef(false);
+  const [removing, setRemoving] = useState(false);
   const cardPlace = useRef<HTMLDivElement>(null);
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
 
@@ -459,8 +459,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   const entry = data.profile.shelf.find((e) => e.book.id === bookId);
   if (!entry) {
-    // On the way to the shelves, after removing it.
-    if (removing.current) return null;
+    if (removing) return null;
     // A saved shelf can be older than the book, so only an answer can say it is not there.
     if (error) return <ErrorAlert error={error} onRetry={refetch} />;
     if (loading) return <Loading />;
@@ -617,7 +616,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         entryId={entry.id}
         title={book.title}
         readerName={data.profile.name}
-        onLeavingCache={() => (removing.current = true)}
+        onLeavingCache={() => setRemoving(true)}
         onRemoved={() => navigate(`/p/${profileId}`)}
       />
 

@@ -12,7 +12,6 @@ export default function App() {
 
   // A saved page is drawn at once, so it would open as far down as the last one was scrolled.
   useLayoutEffect(() => {
-    // Back and Forward are the browser's to place.
     if (navigationType !== 'POP') window.scrollTo(0, 0);
   }, [key, navigationType]);
 
