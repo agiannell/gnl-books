@@ -423,7 +423,9 @@ export const setReadingDates = (db: Db, familyId: string, entryId: string, dates
     const today = localToday(state.timezone);
     if (dateStarted) await refuseFutureDate(trx, dateStarted, today, 'started');
     if (dateRead) await refuseFutureDate(trx, dateRead, today);
-    refuseStartAfterFinish(dates, state);
+    // Only the Read shelf shows the finish date, so elsewhere a refusal over it could not be acted on.
+    const shownFinish = state.shelf === 'read' ? state.dateRead : null;
+    refuseStartAfterFinish(dates, { dateStarted: state.dateStarted, dateRead: shownFinish });
     return {
       ...(dateStarted !== undefined && { date_started: dateStarted }),
       ...(dateRead !== undefined && { date_read: dateRead }),

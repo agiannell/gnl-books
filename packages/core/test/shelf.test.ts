@@ -335,6 +335,31 @@ describe('addToShelf to Read for a book that has a start date', () => {
   });
 });
 
+describe('a book moved from Read back to Reading now', () => {
+  // Its finish date from before is still recorded, and Reading now does not show it.
+  const again = { existing: 'currently-reading' as const, dateStarted: '2026-03-01', dateRead: '2026-02-14' };
+
+  it('takes a start after that finish date, which is kept', async () => {
+    const { db, updates } = fakeDb({ ...again, dateStarted: '2026-02-01' });
+    await setReadingDates(db, familyId, entryId, { dateStarted: '2026-03-01' });
+    expect(updates[0]!.sql).toContain('"date_started" =');
+    expect(updates[0]!.sql).not.toContain('date_read');
+  });
+
+  it('refuses a given finish date before the new start', async () => {
+    const { db, log } = fakeDb(again);
+    await expect(finishEntry(db, familyId, entryId, { dateRead: '2026-02-20' })).rejects.toThrow(StartAfterFinishError);
+    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+  });
+
+  it('keeps the recorded finish date when finished without one', async () => {
+    const { db, updates } = fakeDb(again);
+    await finishEntry(db, familyId, entryId);
+    expect(updates[0]!.sql).toContain('coalesce(date_read,');
+    expect(updates[0]!.sql).not.toContain('date_started');
+  });
+});
+
 describe('logging a page', () => {
   it('stamps the start only if it is empty', async () => {
     const { db, updates } = fakeDb({ existing: 'currently-reading' });

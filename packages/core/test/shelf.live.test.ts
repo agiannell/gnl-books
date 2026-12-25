@@ -328,6 +328,20 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       expect(read).toMatchObject({ dateStarted: null, dateRead: '2025-02-28' });
     });
 
+    it('can be after the old finish date on a book being read again, and be put right on Read', async () => {
+      const s = await started();
+      await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
+      await addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'currently-reading');
+      const again = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-05-01' });
+      expect(again).toMatchObject({ dateStarted: '2025-05-01', dateRead: '2025-03-10' });
+      await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-04-30' })).rejects.toThrow(StartAfterFinishError);
+
+      const finished = await finishEntry(db, s.familyId, s.entry.id);
+      expect(finished).toMatchObject({ shelf: 'read', dateStarted: '2025-05-01', dateRead: '2025-03-10' });
+      const fixed = await setReadingDates(db, s.familyId, s.entry.id, { dateRead: '2025-05-09' });
+      expect(fixed).toMatchObject({ dateStarted: '2025-05-01', dateRead: '2025-05-09' });
+    });
+
     it('is not stamped again on a read book once cleared', async () => {
       const s = await started();
       await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: null });
