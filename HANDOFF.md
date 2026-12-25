@@ -67,6 +67,14 @@ Unfinished: a tried database restore (#104), alerts and logs; some reliability a
 
 Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued with no jobs for hours and ended one deploy run in `startup_failure`; the workflow files were fine. If a deploy "doesn't start", check githubstatus.com and the repo's Actions tab before suspecting the workflow, then re-run once healthy.
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens grouped PRs once a month for npm and GitHub Actions. **A Dependabot PR is a notice, not something to merge:** agents only act on work from the owner's account. The principal opens an issue for it, an engineer makes the same update on a `claude/` branch, and it is reviewed like any other change. Dependabot closes its own PR once the update is on `main`.
+
+It does not move `@aws-cdk/aws-dsql-alpha`, which only publishes prereleases. When redoing an AWS CDK update, move it to the release that matches `aws-cdk-lib`.
+
+Security updates also need **Dependabot alerts** and **Dependabot security updates** turned on in the repo's settings, which only the owner can do. Their PRs are handled the same way.
+
 ## Backups and restore
 
 A copy goes to the vault `gnl-books` at 09:00 UTC daily and is kept 35 days. A restore makes a **new** cluster and leaves the old one alone. Nothing alerts on a failed backup yet (#105).
