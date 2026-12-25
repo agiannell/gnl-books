@@ -17,7 +17,7 @@ body {
   margin: 0;
 }
 
-/* The bar across the top: the name on the left, signing out on the right. */
+/* The bar across the top: the name on the left, the reader and controls on the right. */
 .app-header {
   position: sticky;
   top: 0;
@@ -34,6 +34,52 @@ body {
   font-weight: 800;
   font-size: var(--font-size-4);
   text-decoration: none;
+  white-space: nowrap;
+}
+
+/* Radix buttons do not shrink by default; a long name has to. */
+.header-reader {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.header-reader-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 519px) {
+  .app-brand-beside-reader span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* So the name, the gear and "Sign out" fit side by side on the narrowest phones. */
+@media (max-width: 359px) {
+  .app-brand {
+    font-size: var(--font-size-2);
+  }
+}
+
+.sign-out-question {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 520px) {
+  .sign-out-question {
+    align-items: flex-end;
+    text-align: right;
+  }
+}
+
+.signed-in-email {
+  overflow-wrap: anywhere;
 }
 
 /* A label above its control. */
@@ -127,6 +173,13 @@ body {
   height: 2.5rem;
   font-size: 1.25rem;
 }
+.reader-avatar-xs {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 1rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
 
 /* Book covers: a fixed 2:3 box so the page does not jump as they load. */
 .cover {
@@ -199,6 +252,7 @@ body {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  overflow-wrap: anywhere;
 }
 
 .look-panel {

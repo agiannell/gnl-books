@@ -24,7 +24,7 @@ The dev server proxies `/graphql` to the **deployed** API at books.gnlfamily.com
 
 | Area | Files |
 |---|---|
-| Entry and routing | `main.tsx`, `routes.tsx`, `App.tsx` (header, sign-out, `AuthGate`) |
+| Entry and routing | `main.tsx`, `routes.tsx`, `App.tsx` (frame, `AuthGate`), `AppHeader.tsx` (reader, settings, sign-out) |
 | Auth and API client | `auth.ts`, `AuthGate.tsx`, `apollo.ts`, `queries.ts` (every GraphQL document and its result types) |
 | Reading | `Home.tsx`, `ProfilePage.tsx`, `BookPage.tsx`, `SearchPage.tsx`, `ManualAddPage.tsx`, `Shelves.tsx` |
 | Parent area | `ParentGate.tsx`, `PinForm.tsx`, `ParentSessionProvider.tsx`, `SettingsPage.tsx` and its sections (readers, join requests, goals, time zone, export) |

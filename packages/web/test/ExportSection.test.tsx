@@ -9,6 +9,8 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 
+vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
+
 const reader = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null, isParent: false });
 const readers = (...profiles: unknown[]) => ({ data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles } } });
 const PAT = reader('p-1', 'Pat');

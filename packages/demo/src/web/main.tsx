@@ -31,7 +31,7 @@ const client = createApolloClient({
 
 root.render(
   <StrictMode>
-    <DemoAuthProvider>
+    <DemoAuthProvider email={person.email}>
       <ApolloProvider client={client}>
         <ParentSessionProvider session={parentSession}>
           <RouterProvider router={router} />

@@ -1,7 +1,10 @@
+import { ApolloProvider } from '@apollo/client/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApolloClient } from '../src/apollo.ts';
 import { routes } from '../src/routes.tsx';
+import { fakeApi } from './fakeApi.ts';
 
 const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
 vi.mock('react-oidc-context', () => ({ useAuth }));
@@ -14,7 +17,16 @@ vi.mock('../src/SettingsPage.tsx', () => ({
   },
 }));
 
-const renderAt = (path: string) => render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
+const renderAt = (path: string) => {
+  // The header asks; someone with no family keeps it bare.
+  const api = fakeApi({ Me: { data: { me: { __typename: 'Account', familyId: null } } } });
+  const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
+  render(
+    <ApolloProvider client={client}>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />
+    </ApolloProvider>,
+  );
+};
 const signedIn = () => useAuth.mockReturnValue({ isLoading: false, isAuthenticated: true, removeUser: vi.fn() });
 const signedOut = () =>
   useAuth.mockReturnValue({ isLoading: false, isAuthenticated: false, removeUser: vi.fn(), signinRedirect: vi.fn() });

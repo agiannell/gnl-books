@@ -1,4 +1,5 @@
-import { Button, Flex, Heading } from '@radix-ui/themes';
+import { Button, Flex, Heading, Text } from '@radix-ui/themes';
+import { useAuth } from 'react-oidc-context';
 import { Link } from 'react-router';
 import ExportSection from './ExportSection.tsx';
 import GoalsSection from './GoalsSection.tsx';
@@ -9,12 +10,20 @@ import TimezoneSection from './TimezoneSection.tsx';
 
 /** Everything only a parent may change. Behind the PIN; the sections arrive one at a time. */
 export default function SettingsPage() {
+  const email = useAuth().user?.profile.email;
   return (
     <Flex direction="column" gap="5">
       <ParentGate>
-        <Heading as="h1" size={{ initial: '7', sm: '8' }}>
-          Settings
-        </Heading>
+        <Flex direction="column" gap="1">
+          <Heading as="h1" size={{ initial: '7', sm: '8' }}>
+            Settings
+          </Heading>
+          {email && (
+            <Text as="p" color="gray" className="signed-in-email">
+              Signed in as {email}
+            </Text>
+          )}
+        </Flex>
         <ProfilesSection />
         <JoinRequestsSection />
         <GoalsSection />
