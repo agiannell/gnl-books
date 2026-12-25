@@ -48,23 +48,23 @@ export function handleSilentRenewError(error: Error): void {
 
 userManager.events.addSilentRenewError(handleSilentRenewError);
 
-let renewingAfter401: Promise<void> | undefined;
+let renewal: ReturnType<typeof userManager.signinSilent> | undefined;
+
+function renewOnce() {
+  renewal ??= userManager.signinSilent().finally(() => {
+    renewal = undefined;
+  });
+  return renewal;
+}
 
 /**
  * The API refused the token. That is not proof the session is over (the token may have expired in
  * transit, or the API failed to check it), so renew once and end the session only if Cognito refuses.
  */
-export function handleUnauthenticated(): Promise<void> {
-  renewingAfter401 ??= renewOrExpire().finally(() => {
-    renewingAfter401 = undefined;
-  });
-  return renewingAfter401;
-}
-
-async function renewOrExpire(): Promise<void> {
+export async function handleUnauthenticated(): Promise<void> {
   if (!(await userManager.getUser())) return sessionExpired();
   try {
-    await userManager.signinSilent();
+    await renewOnce();
   } catch (error) {
     if (sessionWasRefused(error)) await sessionExpired();
   }
@@ -79,7 +79,7 @@ export async function getAccessToken(): Promise<string | undefined> {
   let user = await userManager.getUser();
   if (user?.expired) {
     try {
-      user = await userManager.signinSilent();
+      user = await renewOnce();
     } catch (error) {
       if (!sessionWasRefused(error)) throw new NetworkError('Couldn’t reach sign-in', { cause: error });
       await sessionExpired();
