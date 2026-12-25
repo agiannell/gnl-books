@@ -1,9 +1,10 @@
 import { ErrorResponse, UserManager, WebStorageStateStore } from 'oidc-client-ts';
-import { authority, COGNITO } from './config.ts';
+import { authority, COGNITO, oidcMetadata } from './config.ts';
 import { NetworkError } from './errors.ts';
 
 export const userManager = new UserManager({
   authority,
+  metadata: oidcMetadata,
   client_id: COGNITO.clientId,
   // The app client lists the site's origin, with no trailing slash, as a callback.
   redirect_uri: window.location.origin,

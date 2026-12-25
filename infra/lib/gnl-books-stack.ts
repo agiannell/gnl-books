@@ -156,8 +156,8 @@ export class GnlBooksStack extends cdk.Stack {
     // Security headers for the SPA. The sign-in session lives in localStorage (so a child's computer
     // stays signed in), which a script injected into the page could read, so the main defence is that
     // only this site's own scripts may run: no inline scripts, nothing from other hosts.
-    // - connect-src: the API (same origin) and the two Cognito hosts the sign-in library calls with
-    //   fetch (OIDC discovery and keys on cognito-idp, the token endpoint on the Hosted UI domain).
+    // - connect-src: the API (same origin) and the token endpoint, on Cognito's Hosted UI domain today
+    //   and on books-auth once sign-in moves there. The app no longer calls cognito-idp.
     //   Going to the Hosted UI to sign in is a navigation, which connect-src does not govern.
     // - style-src-attr: React sets a reader's colour with a style attribute.
     // - img-src: Hardcover serves book covers from assets.hardcover.app.
@@ -168,7 +168,7 @@ export class GnlBooksStack extends cdk.Stack {
       "style-src-attr 'unsafe-inline'",
       "img-src 'self' https://assets.hardcover.app data:",
       "font-src 'self'",
-      `connect-src 'self' https://cognito-idp.${this.region}.amazonaws.com https://${AUTH_DOMAIN_PREFIX}.auth.${this.region}.amazoncognito.com`,
+      `connect-src 'self' https://cognito-idp.${this.region}.amazonaws.com https://${AUTH_DOMAIN_PREFIX}.auth.${this.region}.amazoncognito.com https://books-auth.${ZONE_NAME}`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
