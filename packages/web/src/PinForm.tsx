@@ -7,11 +7,15 @@ import { Alert, Field } from './ui.tsx';
 // PIN as a wrong guess, but checking here saves the round trip.
 const PIN_PATTERN = /^\d{4,8}$/;
 
-/** "Try again at 3:45 PM", or just "Try again later" when the API gave no time. */
-const retryText = (retryAt: Date | null) =>
-  retryAt && !Number.isNaN(retryAt.getTime())
-    ? `Try again at ${retryAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`
-    : 'Try again later.';
+/** "Try again at 3:45 PM", "Try again tomorrow at 1:15 AM", or "Try again later" with no time. */
+function retryText(retryAt: Date | null) {
+  if (!retryAt || Number.isNaN(retryAt.getTime())) return 'Try again later.';
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const day = retryAt.toDateString() === tomorrow.toDateString() ? 'tomorrow ' : '';
+  return `Try again ${day}at ${retryAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+}
 
 /**
  * The parent PIN box: asks the API, says how many tries are left or when a lockout ends, and empties

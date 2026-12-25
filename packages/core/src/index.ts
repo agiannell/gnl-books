@@ -31,7 +31,8 @@ export { hashPin, PIN_PATTERN, verifyPin } from './pin';
 export {
   attemptParentUnlock,
   decideUnlock,
-  LOCKOUT_MS,
+  LOCKOUT_DURATIONS_MS,
+  LOCKOUT_RESET_MS,
   MAX_PIN_ATTEMPTS,
   type PinState,
   type UnlockResult,
