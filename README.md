@@ -8,7 +8,7 @@ Sign-up is open so the app can be shown to others. A new user either creates a f
 
 - Shelves per reader: Want to read, Reading now, Read (the export uses Goodreads' own shelf names).
 - Book search through [Hardcover](https://hardcover.app), plus manual add for books it does not have.
-- Rating, review, page progress and finish dates; yearly reading goals.
+- Rating, review, page progress, start and finish dates; yearly reading goals.
 - A parent PIN that gates sensitive actions (managing readers, join requests, removing books).
 - Export to a CSV in Goodreads' format.
 

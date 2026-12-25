@@ -22,6 +22,8 @@ import {
   removeEntry,
   reviewEntry,
   setDateRead,
+  setReadingDates,
+  StartAfterFinishError,
   type Finish,
 } from '../src/shelf';
 import { getGoal, setGoal } from '../src/goals';
@@ -278,6 +280,103 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
     });
   });
 
+  describe('when a book was started', () => {
+    const started = async (shelf: 'currently-reading' | 'read' = 'read') => {
+      const family = await newFamily();
+      const entry = (await addToShelf(db, family.familyId, family.kidId, await newBook(), shelf))!;
+      await db.updateTable('shelf_entries').set({ date_started: '2025-03-01' }).where('id', '=', entry.id).execute();
+      return { ...family, entry };
+    };
+
+    it('is changed and cleared, leaving a date that is not given as it is', async () => {
+      const s = await started();
+      await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
+      const changed = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-03-10' });
+      expect(changed).toMatchObject({ dateStarted: '2025-03-10', dateRead: '2025-03-10' });
+      const cleared = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: null });
+      expect(cleared).toMatchObject({ dateStarted: null, dateRead: '2025-03-10' });
+    });
+
+    it('cannot be after the finish, whichever is changed, and both can move at once', async () => {
+      const s = await started();
+      await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
+      await expect(setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-03-11' })).rejects.toThrow(
+        'finished on Mar 10, 2025',
+      );
+      await expect(setDateRead(db, s.familyId, s.entry.id, '2025-02-28')).rejects.toThrow('started on Mar 1, 2025');
+      const moved = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-05-01', dateRead: '2025-05-02' });
+      expect(moved).toMatchObject({ dateStarted: '2025-05-01', dateRead: '2025-05-02' });
+    });
+
+    it('cannot be in the future', async () => {
+      const s = await started('currently-reading');
+      const later = { dateStarted: '2999-01-01' };
+      await expect(setReadingDates(db, s.familyId, s.entry.id, later)).rejects.toThrow(DateInFutureError);
+    });
+
+    it('stops a book being finished before it, but not being finished without a date', async () => {
+      const s = await started('currently-reading');
+      await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-02-28' })).rejects.toThrow(StartAfterFinishError);
+      await db.updateTable('shelf_entries').set({ date_started: '2999-01-01' }).where('id', '=', s.entry.id).execute();
+      expect((await finishEntry(db, s.familyId, s.entry.id))!.shelf).toBe('read');
+    });
+
+    it('is cleared when a book on Want to read goes to Read with an earlier date', async () => {
+      const s = await started('currently-reading');
+      await addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'to-read');
+      const read = await addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'read', { dateRead: '2025-02-28' });
+      expect(read).toMatchObject({ dateStarted: null, dateRead: '2025-02-28' });
+    });
+
+    const finishes: [string, (s: Awaited<ReturnType<typeof started>>) => Promise<unknown>][] = [
+      ['“I finished it”', (s) => finishEntry(db, s.familyId, s.entry.id)],
+      ['a move to Read', (s) => addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'read')],
+      ['a move with no date known', (s) => addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'read', 'unknown')],
+    ];
+    const moveBackAndFinish = async (start: string | null, finish: (typeof finishes)[number][1]) => {
+      const s = await started();
+      await db.updateTable('shelf_entries').set({ date_started: start }).where('id', '=', s.entry.id).execute();
+      await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
+      const goal = () => getGoal(db, s.familyId, s.kidId, 2025);
+      await setGoal(db, s.familyId, s.kidId, 2025, 5);
+      const before = await goal();
+      await addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'currently-reading');
+      await finish(s);
+      expect(await goal()).toEqual(before);
+      return (await listShelf(db, s.familyId, s.kidId))[0];
+    };
+
+    it.each(finishes)('is as it was after Read, Reading now and %s', async (_name, finish) => {
+      expect(await moveBackAndFinish(null, finish)).toMatchObject({ dateStarted: null, dateRead: '2025-03-10' });
+      expect(await moveBackAndFinish('2025-03-01', finish)).toMatchObject({ dateStarted: '2025-03-01', dateRead: '2025-03-10' });
+    });
+
+    it('can be after the old finish date on a book being read again, and stays with a given finish', async () => {
+      const s = await started();
+      await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
+      await addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'currently-reading');
+      const again = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-05-01' });
+      expect(again).toMatchObject({ dateStarted: '2025-05-01', dateRead: '2025-03-10' });
+      await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-04-30' })).rejects.toThrow(StartAfterFinishError);
+
+      const finished = await finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-05-09' });
+      expect(finished).toMatchObject({ shelf: 'read', dateStarted: '2025-05-01', dateRead: '2025-05-09' });
+    });
+
+    it('is not stamped again on a read book once cleared', async () => {
+      const s = await started();
+      await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: null });
+      await expect(logProgress(db, s.familyId, s.entry.id, { page: 1, source: 'web' })).rejects.toThrow(ProgressRejectedError);
+      expect((await listShelf(db, s.familyId, s.kidId))[0]!.dateStarted).toBeNull();
+    });
+
+    it('cannot be set by another family', async () => {
+      const theirs = await started();
+      const mine = await newFamily();
+      expect(await setReadingDates(db, mine.familyId, theirs.entry.id, { dateStarted: null })).toBeUndefined();
+    });
+  });
+
   describe('editing an entry', () => {
     const shelved = async (shelf: 'to-read' | 'currently-reading' | 'read' = 'currently-reading') => {
       const family = await newFamily();
@@ -317,7 +416,8 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
     });
 
     it('uses the date given, and a later finish without one keeps it', async () => {
-      const { familyId, entry } = await shelved();
+      // Never started, so that a past date is not before the start.
+      const { familyId, entry } = await shelved('to-read');
       expect((await finishEntry(db, familyId, entry.id, { dateRead: '2025-12-31' }))!.dateRead).toBe('2025-12-31');
       expect((await finishEntry(db, familyId, entry.id))!.dateRead).toBe('2025-12-31');
       expect((await finishEntry(db, familyId, entry.id, { dateRead: '2026-01-01' }))!.dateRead).toBe('2026-01-01');

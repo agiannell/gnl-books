@@ -38,12 +38,15 @@ import {
   MIN_GOAL_YEAR,
   MAX_GOAL_YEAR,
   NotOnReadShelfError,
+  NotStartedError,
   ProgressRejectedError,
   rateEntry,
   exportGoodreadsCsv,
   removeEntry,
   reviewEntry,
   setDateRead,
+  setReadingDates,
+  StartAfterFinishError,
   setGoal,
   PIN_PATTERN,
   TooManyProfilesError,
@@ -426,6 +429,13 @@ function requireCalendarDate(value: string): void {
   if (!isCalendarDate(value)) throw badInput('Date must look like 2026-11-08');
 }
 
+function dateChange(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  const date = value?.trim() || null;
+  if (date !== null) requireCalendarDate(date);
+  return date;
+}
+
 function requestedFinish(shelf: Shelf, dateRead: string | undefined, dateUnknown: boolean): Finish {
   if (dateRead === undefined && !dateUnknown) return 'today';
   if (shelf !== 'read') throw badInput('Only a book going to the Read shelf has a finish date');
@@ -630,12 +640,13 @@ builder.mutationType({
           if (!entry) throw new GraphQLError('Profile or book not found', { extensions: { code: 'NOT_FOUND' } });
           return entry;
         } catch (error) {
-          if (error instanceof DateInFutureError) throw badInput(error.message);
+          if (error instanceof DateInFutureError || error instanceof StartAfterFinishError) throw badInput(error.message);
           throw error;
         }
       },
     }),
 
+    // Kept for one release, for pages opened before setReadingDates.
     setDateRead: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
@@ -646,7 +657,39 @@ builder.mutationType({
         try {
           return foundEntry(await setDateRead(ctx.db, ctx.familyId!, String(args.shelfEntryId), dateRead));
         } catch (error) {
-          if (error instanceof DateInFutureError || error instanceof NotOnReadShelfError) throw badInput(error.message);
+          if (
+            error instanceof DateInFutureError ||
+            error instanceof NotOnReadShelfError ||
+            error instanceof StartAfterFinishError
+          ) {
+            throw badInput(error.message);
+          }
+          throw error;
+        }
+      },
+    }),
+
+    setReadingDates: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: {
+        shelfEntryId: t.arg.id(),
+        dateStarted: t.arg.string({ required: false }),
+        dateRead: t.arg.string({ required: false }),
+      },
+      resolve: async (_root, args, ctx) => {
+        const dates = { dateStarted: dateChange(args.dateStarted), dateRead: dateChange(args.dateRead) };
+        try {
+          return foundEntry(await setReadingDates(ctx.db, ctx.familyId!, String(args.shelfEntryId), dates));
+        } catch (error) {
+          if (
+            error instanceof DateInFutureError ||
+            error instanceof NotOnReadShelfError ||
+            error instanceof NotStartedError ||
+            error instanceof StartAfterFinishError
+          ) {
+            throw badInput(error.message);
+          }
           throw error;
         }
       },
@@ -751,7 +794,7 @@ builder.mutationType({
         try {
           return foundEntry(await finishEntry(ctx.db, ctx.familyId!, String(args.shelfEntryId), { dateRead, rating }));
         } catch (error) {
-          if (error instanceof DateInFutureError) throw badInput(error.message);
+          if (error instanceof DateInFutureError || error instanceof StartAfterFinishError) throw badInput(error.message);
           throw error;
         }
       },

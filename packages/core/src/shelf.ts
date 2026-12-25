@@ -153,15 +153,62 @@ export async function getFamilyToday(db: Db, familyId: string): Promise<string> 
 export type Finish = 'today' | 'unknown' | { dateRead: string };
 
 export class DateInFutureError extends Error {
-  constructor() {
-    super('A book cannot be finished on a day that has not happened yet');
+  constructor(event: 'started' | 'finished' = 'finished') {
+    super(`A book cannot be ${event} on a day that has not happened yet`);
     this.name = 'DateInFutureError';
   }
 }
 
-async function refuseFutureDate(trx: Db, date: string, today: RawBuilder<string>): Promise<void> {
+async function refuseFutureDate(
+  trx: Db,
+  date: string,
+  today: RawBuilder<string>,
+  event?: 'started' | 'finished',
+): Promise<void> {
   const { rows } = await sql<{ later: boolean }>`select ${date}::date > ${today} as later`.execute(trx);
-  if (rows[0]!.later) throw new DateInFutureError();
+  if (rows[0]!.later) throw new DateInFutureError(event);
+}
+
+/** As the web app shows dates. */
+const inWords = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+
+export class StartAfterFinishError extends Error {
+  constructor(started: string, finished: string, given: 'start' | 'finish' | 'both') {
+    super(
+      {
+        start: `This book was finished on ${inWords(finished)}, so it cannot be started after that`,
+        finish: `This book was started on ${inWords(started)}, so it cannot be finished before that`,
+        both: `The start date, ${inWords(started)}, cannot be after the finish date, ${inWords(finished)}`,
+      }[given],
+    );
+    this.name = 'StartAfterFinishError';
+  }
+}
+
+/** The dates to set on an entry: one left out stays as it is, and null clears it. */
+export interface ReadingDates {
+  dateStarted?: string | null | undefined;
+  dateRead?: string | null | undefined;
+}
+
+// `YYYY-MM-DD` strings sort as the dates do.
+const isAfter = (started: string | null, finished: string | null) =>
+  started !== null && finished !== null && started > finished;
+
+// Only a date being given is refused, so an entry already out of order stays usable.
+function refuseStartAfterFinish(given: ReadingDates, recorded: Pick<ShelfEntry, 'dateStarted' | 'dateRead'>): void {
+  if (!given.dateStarted && !given.dateRead) return;
+  const started = given.dateStarted === undefined ? recorded.dateStarted : given.dateStarted;
+  const finished = given.dateRead === undefined ? recorded.dateRead : given.dateRead;
+  if (!started || !finished || !isAfter(started, finished)) return;
+  const which = given.dateStarted && given.dateRead ? 'both' : given.dateStarted ? 'start' : 'finish';
+  throw new StartAfterFinishError(started, finished, which);
 }
 
 /**
@@ -200,7 +247,7 @@ export async function addToShelf(
 
     const existing = await trx
       .selectFrom('shelf_entries')
-      .select(['id', 'shelf'])
+      .select(['id', 'shelf', 'date_started', 'date_read'])
       .where('profile_id', '=', profileId)
       .where('book_id', '=', bookId)
       .executeTakeFirst();
@@ -222,11 +269,18 @@ export async function addToShelf(
         })
         .execute();
     } else if (existing.shelf !== shelf) {
+      const finishGiven = shelf === 'read' ? givenDate : undefined;
+      // A book on Want to read shows no start date, so a refusal over one could not be acted on.
+      if (existing.shelf !== 'to-read') {
+        refuseStartAfterFinish({ dateRead: finishGiven }, { dateStarted: existing.date_started, dateRead: null });
+      }
+      const forgetStart = shelf === 'read' && isAfter(existing.date_started, finishGiven ?? existing.date_read);
       await trx
         .updateTable('shelf_entries')
         .set({
           shelf,
           updated_at: sql`now()`,
+          ...(forgetStart && { date_started: null }),
           ...(shelf === 'currently-reading' && { date_started: sql<string>`coalesce(date_started, ${today})` }),
           ...(shelf === 'read' &&
             finish !== 'unknown' && { date_read: givenDate ?? sql<string>`coalesce(date_read, ${today})` }),
@@ -255,7 +309,7 @@ interface EntryChanges {
   rating?: number | null;
   review?: string | null;
   current_page?: number | null;
-  date_started?: string | RawBuilder<string>;
+  date_started?: string | RawBuilder<string> | null;
   date_read?: string | RawBuilder<string> | null;
 }
 
@@ -263,6 +317,8 @@ interface EntryChanges {
 interface EntryState {
   timezone: string | null;
   shelf: Shelf;
+  dateStarted: string | null;
+  dateRead: string | null;
   currentPage: number | null;
   /** The book's page count, when known. */
   bookPages: number | null;
@@ -286,7 +342,7 @@ async function editEntry(
       .innerJoin('profiles as p', 'p.id', 'e.profile_id')
       .innerJoin('families as f', 'f.id', 'p.family_id')
       .innerJoin('books as b', 'b.id', 'e.book_id')
-      .select(['f.timezone', 'e.shelf', 'e.current_page', 'b.pages'])
+      .select(['f.timezone', 'e.shelf', 'e.date_started', 'e.date_read', 'e.current_page', 'b.pages'])
       .where('e.id', '=', entryId)
       .where('p.family_id', '=', familyId)
       .executeTakeFirst();
@@ -295,6 +351,8 @@ async function editEntry(
     const changes = await edit(trx, {
       timezone: owned.timezone,
       shelf: owned.shelf,
+      dateStarted: owned.date_started,
+      dateRead: owned.date_read,
       currentPage: owned.current_page,
       bookPages: owned.pages,
     });
@@ -328,11 +386,15 @@ export const finishEntry = (
   entryId: string,
   options: { dateRead?: string | undefined; rating?: number | undefined } = {},
 ) =>
-  editEntry(db, familyId, entryId, async (trx, { timezone }) => {
-    const today = localToday(timezone);
+  editEntry(db, familyId, entryId, async (trx, state) => {
+    const today = localToday(state.timezone);
     if (options.dateRead !== undefined) await refuseFutureDate(trx, options.dateRead, today);
+    refuseStartAfterFinish({ dateRead: options.dateRead }, state);
+    const forgetStart =
+      state.shelf !== 'read' && options.dateRead === undefined && isAfter(state.dateStarted, state.dateRead);
     return {
       shelf: 'read',
+      ...(forgetStart && { date_started: null }),
       date_read: options.dateRead ?? sql<string>`coalesce(date_read, ${today})`,
       ...(options.rating !== undefined && { rating: options.rating }),
     };
@@ -345,12 +407,33 @@ export class NotOnReadShelfError extends Error {
   }
 }
 
-export const setDateRead = (db: Db, familyId: string, entryId: string, dateRead: string | null) =>
-  editEntry(db, familyId, entryId, async (trx, { timezone, shelf }) => {
-    if (shelf !== 'read') throw new NotOnReadShelfError();
-    if (dateRead !== null) await refuseFutureDate(trx, dateRead, localToday(timezone));
-    return { date_read: dateRead };
+export class NotStartedError extends Error {
+  constructor() {
+    super('A book on Want to read has no start date');
+    this.name = 'NotStartedError';
+  }
+}
+
+export const setReadingDates = (db: Db, familyId: string, entryId: string, dates: ReadingDates) =>
+  editEntry(db, familyId, entryId, async (trx, state) => {
+    const { dateStarted, dateRead } = dates;
+    if (dateRead !== undefined && state.shelf !== 'read') throw new NotOnReadShelfError();
+    if (dateStarted !== undefined && state.shelf === 'to-read') throw new NotStartedError();
+
+    const today = localToday(state.timezone);
+    if (dateStarted) await refuseFutureDate(trx, dateStarted, today, 'started');
+    if (dateRead) await refuseFutureDate(trx, dateRead, today);
+    // Only the Read shelf shows the finish date, so elsewhere a refusal over it could not be acted on.
+    const shownFinish = state.shelf === 'read' ? state.dateRead : null;
+    refuseStartAfterFinish(dates, { dateStarted: state.dateStarted, dateRead: shownFinish });
+    return {
+      ...(dateStarted !== undefined && { date_started: dateStarted }),
+      ...(dateRead !== undefined && { date_read: dateRead }),
+    };
   });
+
+export const setDateRead = (db: Db, familyId: string, entryId: string, dateRead: string | null) =>
+  setReadingDates(db, familyId, entryId, { dateRead });
 
 /** The furthest page that can be logged, so a typo cannot overflow the integer column. */
 export const MAX_PAGE = 100_000;

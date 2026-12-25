@@ -106,6 +106,7 @@ const ENTRY_FIELDS = `
   shelf
   rating
   review
+  dateStarted
   dateRead
   currentPage
 `;
@@ -167,9 +168,9 @@ export const FINISH_BOOK = gql`
   }
 `;
 
-export const SET_DATE_READ = gql`
-  mutation SetDateRead($shelfEntryId: ID!, $dateRead: String) {
-    setDateRead(shelfEntryId: $shelfEntryId, dateRead: $dateRead) {
+export const SET_READING_DATES = gql`
+  mutation SetReadingDates($shelfEntryId: ID!, $dateStarted: String, $dateRead: String) {
+    setReadingDates(shelfEntryId: $shelfEntryId, dateStarted: $dateStarted, dateRead: $dateRead) {
       ${ENTRY_FIELDS}
     }
   }
@@ -420,6 +421,7 @@ export const ADD_TO_SHELF = gql`
       id
       shelf
       rating
+      dateStarted
       dateRead
       currentPage
     }
@@ -540,7 +542,8 @@ export interface BookPageEntry {
   shelf: ShelfName;
   rating: number | null;
   review: string | null;
-  /** `YYYY-MM-DD`. */
+  /** `YYYY-MM-DD`, as is `dateRead`. */
+  dateStarted: string | null;
   dateRead: string | null;
   currentPage: number | null;
   book: {

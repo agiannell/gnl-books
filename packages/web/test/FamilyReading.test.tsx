@@ -50,7 +50,7 @@ const page = (...shelf: ReturnType<typeof shelved>[]) => ({
 
 const added = {
   data: {
-    addToShelf: { __typename: 'ShelfEntry', id: 'entry-b-1', shelf: 'TO_READ', rating: null, dateRead: null, currentPage: null },
+    addToShelf: { __typename: 'ShelfEntry', id: 'entry-b-1', shelf: 'TO_READ', rating: null, dateStarted: null, dateRead: null, currentPage: null },
   },
 };
 
