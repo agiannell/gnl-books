@@ -110,12 +110,10 @@ interface ShelvesProps {
   items: ShelfItem[];
   profileId: string;
   readerName: string;
-  /** The family's day, `YYYY-MM-DD`. */
-  today: string;
 }
 
 /** A reader's books in three lists. Key it by the reader. */
-export default function Shelves({ items, profileId, readerName, today }: ShelvesProps) {
+export default function Shelves({ items, profileId, readerName }: ShelvesProps) {
   const [choices, choose] = useShelfChoices(profileId);
   const searchable = items.length > MOST_BOOKS_WITHOUT_SEARCH;
   const sortable = (['TO_READ', 'READ'] as const).some((shelf) => items.filter((item) => item.shelf === shelf).length > 1);
@@ -138,18 +136,14 @@ export default function Shelves({ items, profileId, readerName, today }: Shelves
     result = found === 0 ? `Nothing on ${readerName}’s shelves matches` : `${found} ${found === 1 ? 'book' : 'books'} found`;
   }
 
-  const currentYear = today.slice(0, 4);
-  const isOpen = (year: string | null) => searching || (choices.openYears[year ?? 'unknown'] ?? year === currentYear);
   const container = useRef<HTMLDivElement>(null);
   // Room kept for a year that was closed would be a gap in the next list.
   function find(change: { search: string } | { order: SortOrder }) {
     container.current!.style.paddingBottom = '';
     choose(change);
   }
-  const toggle = (year: string | null, summary: HTMLElement) =>
-    keepInPlace(summary, container.current!, () =>
-      choose({ openYears: { ...choices.openYears, [year ?? 'unknown']: !isOpen(year) } }),
-    );
+  const setYearOpen = (year: string, open: boolean, summary: HTMLElement) =>
+    keepInPlace(summary, container.current!, () => choose({ openYears: { ...choices.openYears, [year]: open } }));
 
   return (
     // Once a control is used, a shorter list must not let the page scroll the control away from the pointer.
@@ -177,16 +171,20 @@ export default function Shelves({ items, profileId, readerName, today }: Shelves
               </Text>
             ) : shelf === 'READ' && order === 'date' ? (
               <Flex direction="column" gap="3">
-                {groupByYear(books).map((group) => (
-                  <Year
-                    key={group.year ?? 'unknown'}
-                    group={group}
-                    open={isOpen(group.year)}
-                    locked={searching}
-                    onToggle={(summary) => toggle(group.year, summary)}
-                    profileId={profileId}
-                  />
-                ))}
+                {groupByYear(books).map((group, index) => {
+                  const year = group.year ?? 'unknown';
+                  const open = searching || (choices.openYears[year] ?? index === 0);
+                  return (
+                    <Year
+                      key={year}
+                      group={group}
+                      open={open}
+                      locked={searching}
+                      onToggle={(summary) => setYearOpen(year, !open, summary)}
+                      profileId={profileId}
+                    />
+                  );
+                })}
               </Flex>
             ) : (
               <BookList books={books} profileId={profileId} />

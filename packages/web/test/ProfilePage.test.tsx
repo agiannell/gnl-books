@@ -125,11 +125,6 @@ describe('ProfilePage', () => {
     expect(screen.getByText('Finished Feb 14, 2026')).toBeTruthy();
   });
 
-  it('takes the current year from the family’s day, not this computer’s', async () => {
-    renderAt('/p/p-2', { ProfilePage: profile({ shelf: [entry('e1', 'READ', { dateRead: '2031-02-14' })] }, '2031-03-01') });
-    expect(await screen.findByRole('link', { name: 'Title e1' })).toBeTruthy();
-  });
-
   it('shows this year’s goal when there is one, and nothing about goals when there is not', async () => {
     renderAt('/p/p-2', {
       ProfilePage: [profile({ goal: { __typename: 'ReadingGoal', year: 2026, target: 12, booksRead: 3 } })],

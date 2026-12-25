@@ -9,7 +9,7 @@ import { shelfItem as item } from './shelfItem.ts';
 // Each title is a link, so the list needs a router around it.
 const Shelves = ({ items, profileId = 'p-2' }: { items: ShelfItem[]; profileId?: string }) => (
   <MemoryRouter>
-    <ShelvesInRouter key={profileId} items={items} profileId={profileId} readerName="Sam" today="2026-12-15" />
+    <ShelvesInRouter key={profileId} items={items} profileId={profileId} readerName="Sam" />
   </MemoryRouter>
 );
 
@@ -76,7 +76,7 @@ describe('Shelves', () => {
     render(
       <Shelves
         items={[
-          item({ shelf: 'READ', dateRead: '2026-01-01', book: { title: 'Finished One' } }),
+          item({ shelf: 'READ', book: { title: 'Finished One' } }),
           item({ shelf: 'TO_READ', book: { title: 'Waiting One' } }),
           item({ shelf: 'CURRENTLY_READING', book: { title: 'Going One' } }),
           item({ shelf: 'TO_READ', book: { title: 'Waiting Two' } }),
@@ -147,14 +147,12 @@ describe('Shelves', () => {
 
   it('leaves out what a finished book does not have', () => {
     render(<Shelves items={[item({ shelf: 'READ', rating: null, dateRead: null })]} />);
-    fireEvent.click(screen.getByText('Date not known (1)'));
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByText(/Finished/)).toBeNull();
   });
 
   it('says just “Read” on a finished book with no known date', () => {
     render(<Shelves items={[item({ shelf: 'READ', dateRead: null })]} />);
-    fireEvent.click(screen.getByText('Date not known (1)'));
     expect(screen.getByText('Read', { exact: true })).toBeTruthy();
   });
 
@@ -196,9 +194,29 @@ describe('the Read shelf by year', () => {
     expect(summaries).toEqual(['2026 (2)', '2025 (2)', '2024 (1)', 'Date not known (2)']);
   });
 
-  it('opens only the family’s current year', () => {
+  it('opens only the newest year at first', () => {
     render(<Shelves items={library()} />);
     expect(readTitles()).toEqual(['Cherry', 'Banana']);
+  });
+
+  it('opens last year while the new year has no finished books', () => {
+    render(<Shelves items={[read('Old', '2001-05-01'), read('Older', '2000-05-01')]} />);
+    expect(readTitles()).toEqual(['Old']);
+  });
+
+  it('opens the undated books when there are no others', () => {
+    render(<Shelves items={[read('Fig', null)]} />);
+    expect(readTitles()).toEqual(['Fig']);
+  });
+
+  it('keeps a closed first year closed after leaving the shelves', () => {
+    const items = library();
+    const first = render(<Shelves items={items} />);
+    fireEvent.click(yearSummary('2026 (2)'));
+    first.unmount();
+
+    render(<Shelves items={items} />);
+    expect(readTitles()).toEqual([]);
   });
 
   it('opens and closes another year', () => {
@@ -223,7 +241,7 @@ describe('the Read shelf by year', () => {
     scrollBy.mockRestore();
   });
 
-  it('closes the current year', () => {
+  it('closes the first year', () => {
     render(<Shelves items={library()} />);
     fireEvent.click(yearSummary('2026 (2)'));
     expect(readTitles()).toEqual([]);
