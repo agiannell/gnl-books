@@ -476,8 +476,6 @@ describe('api', () => {
   });
 
   it('generates the parent-token signing key into gnl-books/cdk, not in the template', () => {
-    // Only the stack-owned secret: hand-made secrets live in gnl-books/app, outside CDK.
-    template.resourceCountIs('AWS::SecretsManager::Secret', 1);
     template.hasResourceProperties('AWS::SecretsManager::Secret', {
       Name: 'gnl-books/cdk',
       GenerateSecretString: Match.objectLike({
@@ -488,7 +486,9 @@ describe('api', () => {
       }),
     });
     // Nothing that looks like a literal secret value: no SecretString property.
-    const [secret] = Object.values(template.findResources('AWS::SecretsManager::Secret'));
+    const [secret] = Object.values(
+      template.findResources('AWS::SecretsManager::Secret', { Properties: { Name: 'gnl-books/cdk' } }),
+    );
     expect(secret.Properties.SecretString).toBeUndefined();
   });
 
@@ -512,8 +512,8 @@ describe('api', () => {
     template.hasResourceProperties('AWS::Lambda::Function', {
       Environment: { Variables: Match.objectLike({ APP_SECRET_ID: 'gnl-books/app' }) },
     });
-    // Imported, not created: it is still only the one generated secret in the template.
-    template.resourceCountIs('AWS::SecretsManager::Secret', 1);
+    // Imported, not created: the template holds only the two generated secrets.
+    template.resourceCountIs('AWS::SecretsManager::Secret', 2);
     // Read (and only read) access, to a name-based ARN with the random suffix wildcarded.
     const statements = Object.values(template.findResources('AWS::IAM::Policy')).flatMap(
       (p) => p.Properties.PolicyDocument.Statement as { Action: string | string[]; Resource: unknown }[],
@@ -552,5 +552,48 @@ describe('api', () => {
     // Managed policies: CachingDisabled, AllViewerExceptHostHeader.
     expect(behaviors[0].CachePolicyId).toBe('4135ea2d-6df8-44a3-9df3-4b5a84be39ad');
     expect(behaviors[0].OriginRequestPolicyId).toBe('b689b0a8-53d0-40ab-baf2-68738e2966ac');
+  });
+
+  describe('origin header', () => {
+    const originSecret = () => {
+      const [entry] = Object.entries(template.findResources('AWS::SecretsManager::Secret')).filter(([id]) =>
+        id.startsWith('OriginHeaderSecret'),
+      );
+      const [id, resource] = entry!;
+      return { id, resource };
+    };
+    const distributionConfig = () => {
+      const [distribution] = Object.values(template.findResources('AWS::CloudFront::Distribution'));
+      return distribution!.Properties.DistributionConfig;
+    };
+    const originOf = (behavior: { TargetOriginId: string }) =>
+      distributionConfig().Origins.find((origin: { Id: string }) => origin.Id === behavior.TargetOriginId);
+
+    it('generates its secret as 64 letters and digits, under no fixed name', () => {
+      const { Properties } = originSecret().resource;
+      expect(Properties.GenerateSecretString).toEqual({ PasswordLength: 64, ExcludePunctuation: true });
+      expect(Properties.SecretString).toBeUndefined();
+      expect(Properties.Name).toBeUndefined();
+    });
+
+    it('deletes its secret with the stack', () => {
+      expect(originSecret().resource).toMatchObject({ DeletionPolicy: 'Delete', UpdateReplacePolicy: 'Delete' });
+    });
+
+    it('is sent to the API as a reference to the secret, never its value', () => {
+      const apiOrigin = originOf(distributionConfig().CacheBehaviors[0]);
+      expect(apiOrigin.OriginCustomHeaders).toEqual([
+        {
+          HeaderName: 'X-Origin-Verify',
+          HeaderValue: {
+            'Fn::Join': ['', ['{{resolve:secretsmanager:', { Ref: originSecret().id }, ':SecretString:::}}']],
+          },
+        },
+      ]);
+    });
+
+    it('is not sent to the site bucket', () => {
+      expect(originOf(distributionConfig().DefaultCacheBehavior).OriginCustomHeaders).toBeUndefined();
+    });
   });
 });
