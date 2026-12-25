@@ -1,7 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import { PersonIcon } from '@radix-ui/react-icons';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type CSSProperties, type FormEvent, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useId, useRef, useState } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
 import {
   CREATE_PROFILE,
@@ -25,6 +25,7 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
   const [color, setColor] = useState('');
   const [isParent, setIsParent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const parentNoteId = useId();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -67,12 +68,22 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
             ))}
           </select>
         </Field>
-        <Text as="label" size="3">
-          <Flex align="center" gap="2">
-            <input type="checkbox" checked={isParent} onChange={(e) => setIsParent(e.target.checked)} />
-            This reader is a parent
-          </Flex>
-        </Text>
+        <Flex direction="column" gap="1">
+          <Text as="label" size="3">
+            <Flex align="center" gap="2">
+              <input
+                type="checkbox"
+                aria-describedby={parentNoteId}
+                checked={isParent}
+                onChange={(e) => setIsParent(e.target.checked)}
+              />
+              This reader is a parent
+            </Flex>
+          </Text>
+          <Text as="p" size="2" color="gray" id={parentNoteId}>
+            Only adds a Parent label. Anyone with the PIN can change settings.
+          </Text>
+        </Flex>
         <Flex>
           <Button type="submit" size="3" disabled={busy}>
             Add reader

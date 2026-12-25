@@ -175,7 +175,7 @@ describe('SearchPage', () => {
     await screen.findByText('Title s-1');
     expect(screen.getByRole('button', { name: 'Want to read' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reading now' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Already read' }));
+    await user.click(screen.getByRole('button', { name: 'Read' }));
     await user.click(screen.getByRole('button', { name: 'Just now' }));
     expect((await screen.findByRole('status')).textContent).toBe('Added to Read');
   });
@@ -188,7 +188,7 @@ describe('SearchPage', () => {
     await search('title');
     const row = (await screen.findByText('Title s-1')).closest('li')!;
     expect(row.textContent).toContain('On Sam’s shelf: Read');
-    expect((within(row).getByRole('button', { name: 'Already read' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(row).getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Title s-2').closest('li')!.textContent).not.toContain('On Sam’s shelf');
     expect(variablesOf(api, 'SearchShelf')).toContainEqual({ id: 'p-2' });
   });
@@ -280,19 +280,19 @@ describe('SearchPage', () => {
     await waitFor(() =>
       expect((within(row).getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(false),
     );
-    expect((within(row).getByRole('button', { name: 'Already read' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(row).getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('treats a book added from this search as on the shelf', async () => {
     const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: addedAs('READ') });
     const user = await search('title');
     await screen.findByText('Title s-1');
-    await user.click(screen.getByRole('button', { name: 'Already read' }));
+    await user.click(screen.getByRole('button', { name: 'Read' }));
     await user.click(screen.getByRole('button', { name: 'Just now' }));
     await screen.findByText('Added to Read');
     const row = screen.getByText('Title s-1').closest('li')!;
     expect(row.textContent).toContain('On Sam’s shelf: Read');
-    expect((within(row).getByRole('button', { name: 'Already read' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(row).getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
     expect(screen.getByRole('button', { name: 'Move it' })).toBeTruthy();
     expect(variablesOf(api, 'AddToShelf')).toHaveLength(1);
@@ -308,7 +308,7 @@ describe('SearchPage', () => {
       });
       const user = await search('title');
       const row = within((await screen.findByText('Title s-1')).closest('li')!);
-      await user.click(row.getByRole('button', { name: 'Already read' }));
+      await user.click(row.getByRole('button', { name: 'Read' }));
       return { api, user, row };
     };
     const sent = (api: ReturnType<typeof fakeApi>) => variablesOf(api, 'AddToShelf');
@@ -352,7 +352,7 @@ describe('SearchPage', () => {
       const { api, user, row } = await open();
       await user.click(row.getByRole('button', { name: 'Cancel' }));
       expect(row.queryByRole('group', { name: 'When did you finish it?' })).toBeNull();
-      expect(document.activeElement).toBe(row.getByRole('button', { name: 'Already read' }));
+      expect(document.activeElement).toBe(row.getByRole('button', { name: 'Read' }));
       expect(sent(api)).toEqual([]);
     });
 
@@ -361,7 +361,7 @@ describe('SearchPage', () => {
       const { user, row } = await open({ AddToShelf: refused });
       await user.click(row.getByRole('button', { name: 'Just now' }));
       await row.findByRole('alert');
-      await user.click(row.getByRole('button', { name: 'Already read' }));
+      await user.click(row.getByRole('button', { name: 'Read' }));
       expect(row.queryByRole('alert')).toBeNull();
     });
 
@@ -370,7 +370,7 @@ describe('SearchPage', () => {
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await screen.findByText('Added to Read');
       const next = within(screen.getByText('Title s-2').closest('li')!);
-      await user.click(next.getByRole('button', { name: 'Already read' }));
+      await user.click(next.getByRole('button', { name: 'Read' }));
       const choices = within(next.getByRole('group')).getAllByRole('button').map((button) => button.textContent);
       expect(choices).toEqual(['A while ago', 'Just now', 'Pick a date', 'Cancel']);
       expect(document.activeElement).toBe(next.getByRole('button', { name: 'A while ago' }));
@@ -383,7 +383,7 @@ describe('SearchPage', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await screen.findByText('Added to Read');
       const next = within(screen.getByText('Title s-2').closest('li')!);
-      await user.click(next.getByRole('button', { name: 'Already read' }));
+      await user.click(next.getByRole('button', { name: 'Read' }));
       await user.click(next.getByRole('button', { name: 'Pick a date' }));
       expect((next.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
     });
@@ -406,7 +406,7 @@ describe('SearchPage', () => {
       await user.click(row.getByRole('button', { name: 'Want to read' }));
       await user.click(row.getByRole('button', { name: 'Move it' }));
       await row.findByText('Moved to Want to read');
-      await user.click(row.getByRole('button', { name: 'Already read' }));
+      await user.click(row.getByRole('button', { name: 'Read' }));
       await row.findByText('Moved to Read');
       expect(sent(api)).toHaveLength(3);
     });
@@ -419,7 +419,7 @@ describe('SearchPage', () => {
     });
     await search('title');
     await screen.findByText('Title s-1');
-    for (const label of ['Want to read', 'Reading now', 'Already read']) {
+    for (const label of ['Want to read', 'Reading now', 'Read']) {
       expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(true);
     }
     expect(api.calls.map((c) => c.operationName)).not.toContain('ImportBook');

@@ -4,7 +4,9 @@ import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } 
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { confettiColor, type GoalStep } from './celebration.ts';
+import { focusBelowHeader } from './focus.ts';
 import { ADD_TO_SHELF, RATE_BOOK } from './queries.ts';
+import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert } from './ui.tsx';
 import type { Celebration } from './useCelebration.ts';
@@ -83,11 +85,6 @@ export interface NextBook {
   title: string;
 }
 
-function focusBelowHeader(element: HTMLElement | null) {
-  element?.focus({ preventScroll: true });
-  element?.scrollIntoView({ block: 'nearest' });
-}
-
 function NextBookRow({ book, profileId }: { book: NextBook; profileId: string }) {
   const { edit, error } = useEdit();
   const [started, setStarted] = useState(false);
@@ -111,7 +108,7 @@ function NextBookRow({ book, profileId }: { book: NextBook; profileId: string })
         </Text>
         {started ? (
           <Text size="3">
-            On Reading now ·{' '}
+            On {SHELF_NAMES.CURRENTLY_READING} ·{' '}
             <ThemeLink asChild highContrast underline="always">
               <Link ref={link} className="below-header" to={`/p/${profileId}/book/${book.id}`}>
                 Open
@@ -147,7 +144,7 @@ function NextBooks({ profileId, books }: { profileId: string; books: NextBook[] 
   return (
     <Flex direction="column" gap="2">
       <Text id={headingId} size="3" weight="medium">
-        Next from Want to read
+        Next from {SHELF_NAMES.TO_READ}
       </Text>
       <ul className="card-list" aria-labelledby={headingId}>
         {shown.map((book) => (

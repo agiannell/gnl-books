@@ -7,14 +7,9 @@ import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
 import { ADD_MANUAL_BOOK, ADD_TO_SHELF, type ShelfName } from './queries.ts';
 import { describeError } from './errors.ts';
+import { READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
-
-const SHELVES: { shelf: ShelfName; label: string }[] = [
-  { shelf: 'TO_READ', label: 'Want to read' },
-  { shelf: 'CURRENTLY_READING', label: 'Reading now' },
-  { shelf: 'READ', label: 'Already read' },
-];
 
 /** A whole number from a text box, null when it is empty, or undefined when it is not a number. */
 function wholeNumber(text: string): number | null | undefined {
@@ -111,9 +106,8 @@ export default function ManualAddPage() {
         const result = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
         return result.data!.addToShelf;
       });
-      const label = SHELVES.find((s) => s.shelf === shelf)!.label;
       if (celebrating) setFinishedTitle(input.title);
-      else setAdded(`Added “${input.title}” to ${label}`);
+      else setAdded(`Added “${input.title}” to ${SHELF_NAMES[shelf]}`);
       saved.current = null;
       setTitle('');
       setAuthors('');
@@ -159,9 +153,9 @@ export default function ManualAddPage() {
                     setAsking(false);
                   }}
                 >
-                  {SHELVES.map((s) => (
-                    <option key={s.shelf} value={s.shelf}>
-                      {s.label}
+                  {READING_ORDER.map((option) => (
+                    <option key={option} value={option}>
+                      {SHELF_NAMES[option]}
                     </option>
                   ))}
                 </select>

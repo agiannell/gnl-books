@@ -138,7 +138,7 @@ describe('ManualAddPage', () => {
       const api = renderAt('/p/p-2/add', { AddManualBook: made, AddToShelf: shelved });
       const user = userEvent.setup();
       await fill(user, { title: 'Zine', authors: 'Cam' });
-      await user.selectOptions(screen.getByLabelText('Shelf'), 'Already read');
+      await user.selectOptions(screen.getByLabelText('Shelf'), 'Read');
       await submit(user);
       return { api, user };
     };
@@ -153,7 +153,7 @@ describe('ManualAddPage', () => {
     it('saves and shelves it with the answer', async () => {
       const { api, user } = await addRead();
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
-      expect((await screen.findByRole('status')).textContent).toBe('Added “Zine” to Already read');
+      expect((await screen.findByRole('status')).textContent).toBe('Added “Zine” to Read');
       expect(names(api)).toEqual(['AddManualBook', 'AddToShelf']);
       expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'READ', dateUnknown: true });
     });

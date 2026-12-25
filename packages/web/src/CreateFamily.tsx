@@ -58,12 +58,9 @@ export default function CreateFamily() {
       <form onSubmit={(event) => void submit(event)}>
         <Flex direction="column" gap="4">
           <Heading as="h1" size="7">
-            Set up your family
+            Welcome to Family Library
           </Heading>
-          <Text color="gray">
-            The parent PIN protects parent-only actions, like deleting a profile. Choose 4 to 8 digits and share it only
-            with the other adults.
-          </Text>
+          <Text color="gray">Keep track of what everyone in your family reads, and enjoy it together.</Text>
           <Field label="Family name">
             <TextField.Root
               size="3"
@@ -82,6 +79,10 @@ export default function CreateFamily() {
               autoComplete="off"
             />
           </Field>
+          <Text color="gray">
+            The parent PIN protects parent-only actions, like deleting a profile. Choose 4 to 8 digits and share it only
+            with the other adults.
+          </Text>
           <Field label="Parent PIN">
             <TextField.Root
               size="3"

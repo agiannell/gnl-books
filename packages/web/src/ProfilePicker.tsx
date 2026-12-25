@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { GearIcon, PersonIcon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Heading, Text, VisuallyHidden } from '@radix-ui/themes';
+import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import Cover from './Cover.tsx';
@@ -69,6 +69,13 @@ export default function ProfilePicker({ familyName, profiles }: { familyName: st
           </li>
         ))}
       </ul>
+      {profiles.length === 1 && (
+        <Text as="p" size="3">
+          <ThemeLink asChild highContrast underline="always">
+            <Link to="/settings">Add the rest of your family in Parent settings</Link>
+          </ThemeLink>
+        </Text>
+      )}
       <Flex>
         <Button asChild variant="ghost" color="gray" size="2">
           <Link to="/settings">

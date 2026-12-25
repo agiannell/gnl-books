@@ -18,19 +18,13 @@ import {
   type SearchShelfData,
   type ShelfName,
 } from './queries.ts';
-import { moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
+import { moveQuestion, READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 
 // Matches the API's limit on a search.
 const MAX_QUERY_LENGTH = 200;
-
-const SHELF_BUTTONS: { shelf: ShelfName; label: string }[] = [
-  { shelf: 'TO_READ', label: 'Want to read' },
-  { shelf: 'CURRENTLY_READING', label: 'Reading now' },
-  { shelf: 'READ', label: 'Already read' },
-];
 
 /** What happened the last time a button on this hit was pressed. */
 type Outcome = { kind: 'adding' } | { kind: 'added'; text: string } | { kind: 'failed'; message: string };
@@ -151,7 +145,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                 </Text>
               )}
               <Flex gap="2" wrap="wrap" mt="2">
-                {SHELF_BUTTONS.map(({ shelf, label }) => (
+                {READING_ORDER.map((shelf) => (
                   <Button
                     key={shelf}
                     ref={(button) => {
@@ -163,7 +157,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     disabled={!hit.sourceId || !shelfLoaded || outcome?.kind === 'adding' || shelf === currentShelf}
                     onClick={() => choose(shelf)}
                   >
-                    {label}
+                    {SHELF_NAMES[shelf]}
                   </Button>
                 ))}
               </Flex>
