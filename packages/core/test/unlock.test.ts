@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  decideUnlock,
-  LOCKOUT_DURATIONS_MS,
-  LOCKOUT_RESET_MS,
-  MAX_PIN_ATTEMPTS,
-  type PinState,
-} from '../src/unlock';
+import { decideUnlock, MAX_PIN_ATTEMPTS, type PinState } from '../src/unlock';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -58,12 +52,6 @@ describe('decideUnlock', () => {
     expect(next).toEqual({ failedAttempts: 0, lockedUntil: inMs(15 * MINUTE_MS), lockoutsInARow: 1 });
   });
 
-  it('allows five guesses, resets after 24 quiet hours, and lists the lockout lengths', () => {
-    expect(MAX_PIN_ATTEMPTS).toBe(5);
-    expect(LOCKOUT_RESET_MS).toBe(24 * HOUR_MS);
-    expect(LOCKOUT_DURATIONS_MS).toEqual([15, 30, 60, 120, 240].map((minutes) => minutes * MINUTE_MS));
-  });
-
   describe('lockouts in a row', () => {
     it.each([
       [1, 30 * MINUTE_MS],
@@ -78,12 +66,12 @@ describe('decideUnlock', () => {
     });
 
     it('still counts a lockout that ended just under 24 hours ago', () => {
-      const state = oneGuessLeft({ lockedUntil: inMs(-LOCKOUT_RESET_MS + 1), lockoutsInARow: 3 });
+      const state = oneGuessLeft({ lockedUntil: inMs(-24 * HOUR_MS + 1), lockoutsInARow: 3 });
       expect(decideUnlock(state, false, now).next.lockoutsInARow).toBe(4);
     });
 
     it('starts over once 24 hours have passed since the last lockout ended', () => {
-      const state = oneGuessLeft({ lockedUntil: inMs(-LOCKOUT_RESET_MS), lockoutsInARow: 3 });
+      const state = oneGuessLeft({ lockedUntil: inMs(-24 * HOUR_MS), lockoutsInARow: 3 });
       expect(decideUnlock(state, false, now).next).toEqual({
         failedAttempts: 0,
         lockedUntil: inMs(15 * MINUTE_MS),

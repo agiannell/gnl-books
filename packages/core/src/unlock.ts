@@ -5,9 +5,7 @@ import { verifyPin } from './pin';
 // so without a limit a signed-in kid could guess it in minutes.
 export const MAX_PIN_ATTEMPTS = 5;
 const MINUTE_MS = 60 * 1000;
-/** How long the first, second, ... lockout in a row lasts; the last entry is the limit. */
 export const LOCKOUT_DURATIONS_MS = [15, 30, 60, 120, 240].map((minutes) => minutes * MINUTE_MS);
-/** This long after a lockout ends with no other, the next one counts as the first again. */
 export const LOCKOUT_RESET_MS = 24 * 60 * MINUTE_MS;
 
 export type UnlockResult =
@@ -17,7 +15,7 @@ export type UnlockResult =
 
 export interface PinState {
   failedAttempts: number;
-  /** The end of the latest lockout, kept after it passes until a right PIN clears it. */
+  /** Kept after it passes: the quiet time is counted from it. */
   lockedUntil: Date | null;
   lockoutsInARow: number;
 }

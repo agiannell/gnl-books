@@ -13,8 +13,6 @@ import type { Db } from '../src/db';
 import { hashPin } from '../src/pin';
 import { attemptParentUnlock } from '../src/unlock';
 
-// A Kysely instance over a fake driver: the family row is whatever the test says,
-// and every update is recorded with its parameters.
 function fakeDb(row: Record<string, unknown>) {
   const updates: (readonly unknown[])[] = [];
   const connection: DatabaseConnection = {
