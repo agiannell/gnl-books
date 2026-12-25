@@ -1,12 +1,11 @@
 import { useQuery } from '@apollo/client/react';
 import { GearIcon, PersonIcon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Heading, Text, VisuallyHidden } from '@radix-ui/themes';
+import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { type LatestRead, latestReads } from './currentReads.ts';
 import { CURRENT_READS, type CurrentReadsData, type ProfileSummary } from './queries.ts';
-import { TextLink } from './ui.tsx';
 
 function ReaderCard({ profile, reading }: { profile: ProfileSummary; reading: LatestRead | undefined }) {
   return (
@@ -72,7 +71,9 @@ export default function ProfilePicker({ familyName, profiles }: { familyName: st
       </ul>
       {profiles.length === 1 && (
         <Text as="p" size="3">
-          <TextLink to="/settings">Add the rest of your family in Parent settings</TextLink>
+          <ThemeLink asChild highContrast underline="always">
+            <Link to="/settings">Add the rest of your family in Parent settings</Link>
+          </ThemeLink>
         </Text>
       )}
       <Flex>

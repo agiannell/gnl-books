@@ -5,15 +5,26 @@ const documentTop = (element: HTMLElement) => element.getBoundingClientRect().to
 // Scrolls by hand because Safari has no scroll anchoring, and others may anchor above the growth.
 export function useHeldPosition<Row extends HTMLElement>(settled: boolean) {
   const row = useRef<Row>(null);
-  const held = useRef<{ top: number; scrollY: number } | null>(null);
+  const held = useRef<{ top: number; scrollY: number; stopWatching: () => void } | null>(null);
 
   function release() {
+    held.current?.stopWatching();
     held.current = null;
     document.documentElement.style.overflowAnchor = '';
   }
 
   function hold() {
-    held.current = { top: documentTop(row.current!), scrollY: window.scrollY };
+    release();
+    const place = { top: documentTop(row.current!), scrollY: window.scrollY, stopWatching };
+    function watch() {
+      // Once the row has moved, a scroll may be the browser's own, off the end of a shorter page.
+      if (Math.abs(documentTop(row.current!) - place.top) < 1) place.scrollY = window.scrollY;
+    }
+    function stopWatching() {
+      window.removeEventListener('scroll', watch);
+    }
+    window.addEventListener('scroll', watch, { passive: true });
+    held.current = place;
     document.documentElement.style.overflowAnchor = 'none';
   }
 

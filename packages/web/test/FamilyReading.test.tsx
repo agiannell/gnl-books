@@ -269,4 +269,28 @@ describe('what the family is reading, on a reader’s page', () => {
     expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 140);
     vi.restoreAllMocks();
   });
+
+  it('keeps a scroll made while the book was added', async () => {
+    let rowTop = 500;
+    let scrollY = 900;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: rowTop }) as DOMRect);
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    renderPage({
+      ProfilePage: [page(), page(), page(shelved('b-1', 'TO_READ'))],
+      AddToShelf: () => {
+        rowTop = 800;
+        scrollY = 600;
+        window.dispatchEvent(new Event('scroll'));
+        rowTop = 940;
+        return added;
+      },
+    });
+
+    await press();
+    await (await section()).findByText('On your Want to read shelf');
+
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 140);
+    vi.restoreAllMocks();
+  });
 });

@@ -1,6 +1,6 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Grid, Heading, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type FormEvent, type MouseEvent, type Ref, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, type Ref, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
@@ -373,6 +373,14 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const navigate = useNavigate();
   const title = useRef<HTMLHeadingElement>(null);
   const startedHere = useRef(false);
+  const [finishedWithoutCard, setFinishedWithoutCard] = useState(false);
+
+  // An effect, because the finishing panel is only surely gone once React has rendered.
+  useEffect(() => {
+    if (!finishedWithoutCard) return;
+    setFinishedWithoutCard(false);
+    if (document.activeElement === document.body) focusBelowHeader(title.current);
+  }, [finishedWithoutCard]);
 
   if (error) return <ErrorAlert error={error} onRetry={refetch} />;
   if (loading || !data) return <Loading />;
@@ -428,8 +436,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         return data!.finishBook;
       });
     }, reportFailure);
-    // With no card to take the focus, go to where the new shelf shows.
-    if (worked && !cardShown) focusBelowHeader(title.current);
+    if (worked && !cardShown) setFinishedWithoutCard(true);
     return worked;
   };
 

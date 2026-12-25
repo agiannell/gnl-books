@@ -608,6 +608,27 @@ describe('BookPage', () => {
       expect(document.activeElement).toBe(button);
     });
 
+    it('is not disabled while it saves, so it keeps focus', async () => {
+      const { button } = await start(() => new Promise(() => {}));
+      expect(button.getAttribute('aria-disabled')).toBe('true');
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+
+    it('does not take focus when the book is started elsewhere after a refusal', async () => {
+      const api = renderAt(PATH, {
+        BookPage: [bookPage(), bookPage({ shelf: 'CURRENTLY_READING' })],
+        AddToShelf: failure('Not that book'),
+      });
+      const user = userEvent.setup();
+      const button = await screen.findByRole('button', { name: 'Start reading' });
+      await user.click(button);
+      await screen.findByRole('alert');
+      button.blur();
+      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+      await progressHeading();
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it('sends one move however often it is pressed while it saves', async () => {
       const { api, user, button } = await start(() => new Promise(() => {}));
       await user.click(button);
@@ -637,6 +658,23 @@ describe('BookPage', () => {
       await user.click(screen.getByRole('button', { name: 'I finished it' }));
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dog Man' })));
     });
+
+    it('leaves focus with someone who has moved on while it saved', async () => {
+      let release: (value: unknown) => void = () => {};
+      renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'CURRENTLY_READING' }),
+        FinishBook: () => new Promise((resolve) => (release = resolve)),
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'I finished it' }));
+      const box = screen.getByLabelText(/what did you think/i);
+      await user.click(box);
+      await act(async () => release(reply('finishBook', { shelf: 'READ', dateRead: '2026-02-14' })));
+      await screen.findByRole('region', { name: 'Finish date' });
+      await waitFor(() => expect(screen.getByRole('button', { name: '1 star' }).hasAttribute('disabled')).toBe(false));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(document.activeElement).toBe(box);
+    });
   });
 
   describe('moving off Reading now', () => {
@@ -660,6 +698,48 @@ describe('BookPage', () => {
       await screen.findByRole('button', { name: 'Start reading' });
 
       await waitFor(() => expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, -200));
+      vi.restoreAllMocks();
+    });
+
+    it('keeps a scroll made while the move saved', async () => {
+      let top = 500;
+      let scrollY = 900;
+      const scrollTo = (position: number) => {
+        scrollY = position;
+        window.dispatchEvent(new Event('scroll'));
+      };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect);
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'CURRENTLY_READING' }),
+        AddToShelf: () => {
+          top = 800;
+          scrollTo(600);
+          // Then 400px go, and the browser's own scroll to 550 must not count as the reader's.
+          top = 450;
+          scrollTo(550);
+          return reply('addToShelf', { shelf: 'TO_READ' });
+        },
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Want to read' }));
+      await screen.findByRole('button', { name: 'Start reading' });
+
+      await waitFor(() => expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, -350));
+      vi.restoreAllMocks();
+    });
+
+    it('stops watching the scroll when the page is left while the move saves', async () => {
+      const added = vi.spyOn(window, 'addEventListener');
+      const removed = vi.spyOn(window, 'removeEventListener');
+      renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING' }), AddToShelf: () => new Promise(() => {}) });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Want to read' }));
+      const watcher = added.mock.calls.find(([type, , options]) => type === 'scroll' && typeof options === 'object')![1];
+      await user.click(screen.getByRole('link', { name: 'Back to the shelves' }));
+
+      expect(removed).toHaveBeenCalledWith('scroll', watcher);
       vi.restoreAllMocks();
     });
   });
