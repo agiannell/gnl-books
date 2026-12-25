@@ -178,16 +178,22 @@ describe('the PIN screen at /settings', () => {
     expect(session.getToken()).toBeUndefined();
   });
 
-  it('says when the PIN is locked out and when to try again', async () => {
-    renderSettings({
-      UnlockParent: failure('PIN_LOCKED', 'Too many wrong PINs. Try again later.', {
-        retryAt: new Date(2026, 10, 10, 15, 45).toISOString(),
-      }),
-    });
-    const user = userEvent.setup();
-    await enterPin(user, '1234');
-    const text = (await screen.findByRole('alert')).textContent!;
-    expect(text).toMatch(/^Too many wrong PINs\. Try again at .*3:45.*PM\.$/);
+  const lockedMessage = async (now: Date, retryAt: Date) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(now);
+    renderSettings({ UnlockParent: failure('PIN_LOCKED', 'locked', { retryAt: retryAt.toISOString() }) });
+    await enterPin(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }), '1234');
+    return (await screen.findByRole('alert')).textContent;
+  };
+
+  it('says when to try again if the lockout ends later today', async () => {
+    const text = await lockedMessage(new Date(2026, 10, 10, 12, 0), new Date(2026, 10, 10, 15, 45));
+    expect(text).toMatch(/^Too many wrong PINs\. Try again at 0?3:45.PM\.$/);
+  });
+
+  it('says tomorrow if the lockout ends after midnight', async () => {
+    const text = await lockedMessage(new Date(2026, 11, 31, 23, 0), new Date(2027, 0, 1, 1, 15));
+    expect(text).toMatch(/^Too many wrong PINs\. Try again tomorrow at 0?1:15.AM\.$/);
   });
 
   it('says to try again later when a lockout has no time', async () => {

@@ -56,6 +56,7 @@ export interface Families {
   name: string;
   parent_pin_hash: string;
   pin_locked_until: Timestamp | null;
+  pin_lockouts_in_a_row: number | null;
   timezone: string | null;
 }
 
