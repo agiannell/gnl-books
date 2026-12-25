@@ -14,10 +14,14 @@ import { hashPin } from '../src/pin';
 import { attemptParentUnlock } from '../src/unlock';
 
 function fakeDb(row: Record<string, unknown>) {
+  const selects: string[] = [];
   const updates: (readonly unknown[])[] = [];
   const connection: DatabaseConnection = {
     async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
-      if (query.sql.startsWith('select')) return { rows: [row] as R[] };
+      if (query.sql.startsWith('select')) {
+        selects.push(query.sql);
+        return { rows: [row] as R[] };
+      }
       updates.push(query.parameters);
       return { rows: [] };
     },
@@ -44,7 +48,7 @@ function fakeDb(row: Record<string, unknown>) {
       createQueryCompiler: () => new PostgresQueryCompiler(),
     },
   }) as unknown as Db;
-  return { db, updates };
+  return { db, selects, updates };
 }
 
 const RIGHT = '4821';
@@ -66,10 +70,16 @@ describe('attemptParentUnlock', () => {
     ...columns,
   });
 
-  it('writes nothing for the right PIN on a family with no history', async () => {
+  it('reads the family row for update', async () => {
+    const { db, selects } = fakeDb(family({}));
+    await attemptParentUnlock(db, 'f', RIGHT, now);
+    expect(selects).toEqual([expect.stringMatching(/ for update$/)]);
+  });
+
+  it('writes the row for the right PIN on a family with no history', async () => {
     const { db, updates } = fakeDb(family({}));
     expect(await attemptParentUnlock(db, 'f', RIGHT, now)).toEqual({ ok: true });
-    expect(updates).toEqual([]);
+    expect(updates).toEqual([[0, null, 0, 'f']]);
   });
 
   it('stores one lockout more than the row had, with the longer lock', async () => {

@@ -14,12 +14,14 @@ const endpoint = process.env.DSQL_ENDPOINT;
 const localUrl = process.env.LOCAL_PG_URL;
 const WRONG = '0000';
 const RIGHT = '4821';
+const BURST_SIZE = 30;
+const BURST_ROUNDS = 10;
 
 // Like DSQL, repeatable read fails the second of two concurrent writes with 40001.
 const localDb = (connectionString: string): Db =>
   new Kysely<DB>({
     dialect: new PostgresDialect({
-      pool: new Pool({ connectionString, options: '-c default_transaction_isolation=repeatable\\ read' }),
+      pool: new Pool({ connectionString, max: BURST_SIZE, options: '-c default_transaction_isolation=repeatable\\ read' }),
     }),
   });
 
@@ -35,8 +37,8 @@ describe.skipIf(!endpoint && !localUrl)('attemptParentUnlock (live)', () => {
   }
 
   beforeAll(() => {
-    // One connection per concurrent guess in the race test, plus one spare.
-    db = localUrl ? localDb(localUrl) : createDb({ host: endpoint!, max: MAX_PIN_ATTEMPTS + 1 });
+    // One connection per guess, so a whole burst is in flight at once.
+    db = localUrl ? localDb(localUrl) : createDb({ host: endpoint!, max: BURST_SIZE });
   });
 
   afterAll(async () => {
@@ -76,6 +78,36 @@ describe.skipIf(!endpoint && !localUrl)('attemptParentUnlock (live)', () => {
     expect(remaining).toEqual([1, 2, 3, 4]);
     expect(results.filter((r) => r.ok === false && r.reason === 'locked')).toHaveLength(1);
   });
+
+  it('counts the right PIN in a large burst in turn with the other guesses', async () => {
+    let roundsUnlocked = 0;
+    for (let round = 0; round < BURST_ROUNDS; round++) {
+      const familyId = await newFamily();
+      const pins = [...Array.from({ length: BURST_SIZE - 1 }, () => WRONG), RIGHT];
+      // In the order the answers came back, which is the order the guesses were counted.
+      const answers: string[] = [];
+      const errorCodes: unknown[] = [];
+      await Promise.all(
+        pins.map((pin) =>
+          attemptParentUnlock(db, familyId, pin).then(
+            (result) => answers.push(result.ok ? 'ok' : result.reason),
+            (error: { code?: unknown }) => errorCodes.push(error.code),
+          ),
+        ),
+      );
+
+      const beforeUnlock = answers.includes('ok') ? answers.slice(0, answers.indexOf('ok')) : answers;
+      expect(beforeUnlock.filter((answer) => answer === 'wrong').length).toBeLessThan(MAX_PIN_ATTEMPTS);
+      if (answers.includes('ok')) {
+        expect(beforeUnlock).not.toContain('locked');
+        roundsUnlocked++;
+      }
+      // Running out of retries is the only error allowed, whichever PIN it was.
+      expect(errorCodes.filter((code) => code !== '40001' && code !== 'OC000')).toEqual([]);
+    }
+    // Sent last, the right PIN should usually find the family locked.
+    expect(roundsUnlocked).toBeLessThan(BURST_ROUNDS);
+  }, 120_000);
 
   it('refuses the right PIN while locked, then accepts it once the lock has ended', async () => {
     const familyId = await newFamily();

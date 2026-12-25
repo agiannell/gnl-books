@@ -58,17 +58,15 @@ function startLockout(state: PinState, now: Date): { result: UnlockResult; next:
   };
 }
 
-const sameState = (a: PinState, b: PinState) =>
-  a.failedAttempts === b.failedAttempts &&
-  a.lockedUntil?.getTime() === b.lockedUntil?.getTime() &&
-  a.lockoutsInARow === b.lockoutsInARow;
-
 /**
  * Checks a PIN against the family's, counting failures and enforcing the lock.
  *
  * It returns a result for every outcome instead of throwing: a throw would roll
- * the transaction back and lose the failure count. Concurrent guesses write the
- * same row, so they conflict and retry one at a time, and none is missed.
+ * the transaction back and lose the failure count.
+ *
+ * Unless the family is locked, the row is read `for update` and written back even
+ * when nothing changes. Both are on purpose: guesses that arrive together then
+ * conflict and are counted one after another.
  */
 export async function attemptParentUnlock(
   db: Db,
@@ -81,6 +79,7 @@ export async function attemptParentUnlock(
       .selectFrom('families')
       .select(['parent_pin_hash', 'failed_pin_attempts', 'pin_locked_until', 'pin_lockouts_in_a_row'])
       .where('id', '=', familyId)
+      .forUpdate()
       .executeTakeFirst();
     if (!row) throw new Error('Family not found');
 
@@ -95,7 +94,7 @@ export async function attemptParentUnlock(
     const pinCorrect = locked ? false : await verifyPin(pin, row.parent_pin_hash);
 
     const { result, next } = decideUnlock(state, pinCorrect, at);
-    if (!sameState(state, next)) {
+    if (!locked) {
       await trx
         .updateTable('families')
         .set({
