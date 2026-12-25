@@ -97,7 +97,7 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
                     data-disabled={sectionAdding || undefined}
                     onClick={() => void addToWantToRead()}
                   >
-                    {busy ? 'Adding…' : 'Want to read'}
+                    {busy ? 'Adding…' : SHELF_NAMES.TO_READ}
                   </Button>
                 )}
               </div>

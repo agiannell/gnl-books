@@ -3,12 +3,13 @@ import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { formatDate, seriesLabel, stars } from './format.ts';
 import type { ShelfItem, ShelfName } from './queries.ts';
+import { SHELF_NAMES } from './shelfMoves.ts';
 
 // In the order a reader cares about: what they are in the middle of first.
-const SECTIONS: { shelf: ShelfName; title: string; empty: string }[] = [
-  { shelf: 'CURRENTLY_READING', title: 'Reading now', empty: 'Nothing being read right now.' },
-  { shelf: 'TO_READ', title: 'Want to read', empty: 'No books waiting.' },
-  { shelf: 'READ', title: 'Read', empty: 'No finished books yet.' },
+const SECTIONS: { shelf: ShelfName; empty: string }[] = [
+  { shelf: 'CURRENTLY_READING', empty: 'Nothing being read right now.' },
+  { shelf: 'TO_READ', empty: 'No books waiting.' },
+  { shelf: 'READ', empty: 'No finished books yet.' },
 ];
 
 function Entry({ item, profileId }: { item: ShelfItem; profileId: string }) {
@@ -50,7 +51,7 @@ function Entry({ item, profileId }: { item: ShelfItem; profileId: string }) {
               )}
               {item.shelf === 'READ' && (
                 <Text as="div" size="2" color="gray">
-                  {item.dateRead ? `Finished ${formatDate(item.dateRead)}` : 'Read'}
+                  {item.dateRead ? `Finished ${formatDate(item.dateRead)}` : SHELF_NAMES.READ}
                 </Text>
               )}
             </Flex>
@@ -65,12 +66,12 @@ function Entry({ item, profileId }: { item: ShelfItem; profileId: string }) {
 export default function Shelves({ items, profileId }: { items: ShelfItem[]; profileId: string }) {
   return (
     <Flex direction="column" gap="6">
-      {SECTIONS.map(({ shelf, title, empty }) => {
+      {SECTIONS.map(({ shelf, empty }) => {
         const entries = items.filter((item) => item.shelf === shelf);
         return (
           <section key={shelf} aria-labelledby={`shelf-${shelf}`}>
             <Heading as="h2" size="5" mb="3" id={`shelf-${shelf}`}>
-              {title} ({entries.length})
+              {SHELF_NAMES[shelf]} ({entries.length})
             </Heading>
             {entries.length === 0 ? (
               <Text as="p" color="gray">

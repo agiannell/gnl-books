@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { type LatestRead, latestReads } from './currentReads.ts';
 import { CURRENT_READS, type CurrentReadsData, type ProfileSummary } from './queries.ts';
+import { TextLink } from './ui.tsx';
 
 function ReaderCard({ profile, reading }: { profile: ProfileSummary; reading: LatestRead | undefined }) {
   return (
@@ -69,6 +70,11 @@ export default function ProfilePicker({ familyName, profiles }: { familyName: st
           </li>
         ))}
       </ul>
+      {profiles.length === 1 && (
+        <Text as="p" size="3">
+          <TextLink to="/settings">Add the rest of your family in Parent settings</TextLink>
+        </Text>
+      )}
       <Flex>
         <Button asChild variant="ghost" color="gray" size="2">
           <Link to="/settings">

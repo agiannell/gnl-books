@@ -51,4 +51,4 @@ The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` eleme
 
 ## Known rough edges
 
-Open work is in [GitHub issues](https://github.com/agiannell/gnl-books/issues). The edges that bite while working here: limits such as the PIN pattern and name lengths are duplicated from the server; shelf labels are repeated in four files.
+Open work is in [GitHub issues](https://github.com/agiannell/gnl-books/issues). The edges that bite while working here: limits such as the PIN pattern and name lengths are duplicated from the server.

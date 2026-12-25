@@ -133,6 +133,13 @@ describe('the readers section of the settings', () => {
       await waitFor(() => expect((screen.getByLabelText(/this reader is a parent/i) as HTMLInputElement).checked).toBe(false));
     });
 
+    it('says what marking a reader as a parent changes', async () => {
+      renderAt('/settings', { SettingsProfiles: readers(PAT) });
+      await screen.findByText('Delete Pat');
+      const note = screen.getByText('Only adds a Parent label. Anyone with the PIN can change settings.');
+      expect(screen.getByLabelText(/this reader is a parent/i).getAttribute('aria-describedby')).toBe(note.id);
+    });
+
     it('wants a name before it sends anything', async () => {
       const api = renderAt('/settings', { SettingsProfiles: readers(PAT) });
       const user = userEvent.setup();

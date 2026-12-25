@@ -74,6 +74,25 @@ describe('Home', () => {
     },
   });
 
+  const ADD_FAMILY = 'Add the rest of your family in Parent settings';
+
+  it('points a family of one to Settings to add the others', async () => {
+    renderHome(oneReader([]));
+    expect((await screen.findByRole('link', { name: ADD_FAMILY })).getAttribute('href')).toBe('/settings');
+  });
+
+  it('drops that line once there is a second reader', async () => {
+    renderHome({
+      Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
+      Family: family([
+        { id: 'p-1', name: 'Pat', emoji: null, color: null },
+        { id: 'p-2', name: 'Sam', emoji: null, color: null },
+      ]),
+    });
+    await screen.findByRole('link', { name: 'Sam' });
+    expect(screen.queryByRole('link', { name: ADD_FAMILY })).toBeNull();
+  });
+
   it('shows the first book a reader has going, named after them in the link', async () => {
     renderHome(oneReader(['Holes']));
     expect(await screen.findByRole('link', { name: /^Sam\s*, reading\s*Holes$/ })).toBeTruthy();
@@ -122,7 +141,7 @@ describe('Home', () => {
       Me: { data: { me: { __typename: 'Account', familyId: null } } },
       JoinRequestDenied: { data: { joinRequestDenied: false } },
     });
-    expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
     // Someone with no family is also asked whether a parent declined them, never for a family.
     expect(api.calls.map((c) => c.operationName)).toEqual(['Me', 'JoinRequestDenied']);
   });

@@ -6,7 +6,7 @@ export const SHELF_NAMES: Record<ShelfName, string> = {
   READ: 'Read',
 };
 
-const READING_ORDER: ShelfName[] = ['TO_READ', 'CURRENTLY_READING', 'READ'];
+export const READING_ORDER: ShelfName[] = ['TO_READ', 'CURRENTLY_READING', 'READ'];
 
 /**
  * What to ask before moving a book the reader already has from one shelf to another, or null when

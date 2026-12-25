@@ -105,20 +105,10 @@ describe('the card for a finished book', () => {
       expect(screen.queryByRole('region', { name: 'Finished?' })).toBeNull();
     });
 
-    it('after “I finished it” on a book on Want to read', async () => {
-      await finished({}, { shelf: 'TO_READ' });
-    });
-
     it('after “I finished it” with today picked', async () => {
       const { user } = renderAt(PATH, { BookPage: bookPage(), FinishBook: finishing() });
       await user.type(await screen.findByLabelText('Date finished (optional)'), TODAY);
       await finishIt(user);
-      await heading();
-    });
-
-    it('after “Move to: Read” on a book being read', async () => {
-      const { user } = renderAt(PATH, { BookPage: bookPage(), AddToShelf: moving() });
-      await moveToRead(user);
       await heading();
     });
 
@@ -209,7 +199,7 @@ describe('the card for a finished book', () => {
     });
 
     it('keeps focus in the “Move to” panel for a direct move', async () => {
-      const { user } = renderAt(PATH, { BookPage: bookPage(), AddToShelf: refused });
+      const { user } = renderAt(PATH, { BookPage: bookPage({ shelf: 'TO_READ', dateRead: '2004-06-01' }), AddToShelf: refused });
       await moveToRead(user);
       await screen.findByRole('alert');
       expect(screen.getByRole('region', { name: 'Move to' }).contains(document.activeElement)).toBe(true);
@@ -370,7 +360,7 @@ describe('the card for a finished book', () => {
       });
       await page.user.type(screen.getByLabelText(/title, author or isbn/i), 'dog');
       await page.user.click(screen.getByRole('button', { name: 'Search' }));
-      await page.user.click(await screen.findByRole('button', { name: 'Already read' }));
+      await page.user.click(await screen.findByRole('button', { name: 'Read' }));
       await page.user.click(screen.getByRole('button', { name: 'Just now' }));
       await heading();
       return page;
@@ -383,7 +373,7 @@ describe('the card for a finished book', () => {
       });
       await page.user.type(screen.getByLabelText('Title'), 'Dog Man');
       await page.user.type(screen.getByLabelText(/^authors/i), 'Ann Lee');
-      await page.user.selectOptions(screen.getByLabelText('Shelf'), 'Already read');
+      await page.user.selectOptions(screen.getByLabelText('Shelf'), 'Read');
       await page.user.click(screen.getByRole('button', { name: 'Add book' }));
       await page.user.click(screen.getByRole('button', { name: 'Just now' }));
       await heading();

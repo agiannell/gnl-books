@@ -1,11 +1,12 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Grid, Heading, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, type Ref, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
+import { focusBelowHeader } from './focus.ts';
 import { formatDate, seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
@@ -21,15 +22,17 @@ import {
   SET_DATE_READ,
   type ShelfName,
 } from './queries.ts';
+import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import { type Edit, useEdit } from './useEdit.ts';
+import { useHeldPosition } from './useHeldPosition.ts';
 
-const SHELF_LABELS: Record<ShelfName, string> = {
-  TO_READ: 'Want to read',
-  CURRENTLY_READING: 'Reading now',
-  READ: 'Read',
+const MOVES: Record<ShelfName, ShelfName[]> = {
+  TO_READ: ['READ'],
+  CURRENTLY_READING: ['TO_READ'],
+  READ: ['TO_READ', 'CURRENTLY_READING'],
 };
 
 // Matches the API's limit on a review.
@@ -119,7 +122,34 @@ function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
   );
 }
 
-function Progress({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy: boolean }) {
+function StartReading({ start, busy }: { start: (reportFailure: (message: string) => void) => void; busy: boolean }) {
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function press(event: MouseEvent<HTMLButtonElement>) {
+    if (busy) return;
+    // Safari does not focus a button that is clicked.
+    event.currentTarget.focus({ preventScroll: true });
+    setProblem(null);
+    start(setProblem);
+  }
+
+  return (
+    <Flex direction="column" gap="3" align="start">
+      {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
+      <Button type="button" size="3" aria-disabled={busy} data-disabled={busy || undefined} onClick={press}>
+        Start reading
+      </Button>
+      {problem && <Alert>{problem}</Alert>}
+    </Flex>
+  );
+}
+
+function Progress({ entry, edit, busy, headingRef }: {
+  entry: BookPageEntry;
+  edit: Edit;
+  busy: boolean;
+  headingRef: Ref<HTMLHeadingElement>;
+}) {
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -133,7 +163,7 @@ function Progress({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; bus
 
   const { currentPage } = entry;
   return (
-    <Panel id="progress-heading" title="Progress">
+    <Panel id="progress-heading" title="Progress" headingRef={headingRef}>
       {currentPage !== null && (
         <>
           <Text as="p" size="3">
@@ -266,14 +296,24 @@ function Move({ entry, move, busy }: {
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
   const readButton = useRef<HTMLButtonElement>(null);
-  const shelfButtons = useRef<HTMLDivElement>(null);
+  const { row: shelfButtons, hold } = useHeldPosition<HTMLDivElement>(!busy);
+
+  // "Start reading" moves the book from outside this panel, which may still be asking or refusing.
+  const [shelfBefore, setShelfBefore] = useState(entry.shelf);
+  if (entry.shelf !== shelfBefore) {
+    setShelfBefore(entry.shelf);
+    setAsking(false);
+    setProblem(null);
+  }
 
   function choose(shelf: ShelfName) {
     setProblem(null);
-    if (shelf === 'READ' && entry.shelf !== 'CURRENTLY_READING' && !entry.dateRead) return setAsking(true);
+    if (shelf === 'READ' && !entry.dateRead) return setAsking(true);
     setAsking(false);
     // The pressed button is about to be disabled; a refused save must not leave focus on the page's top.
     shelfButtons.current?.focus({ preventScroll: true });
+    // Moving off "Reading now" removes the panels above. The card for "Read" scrolls to itself.
+    if (shelf !== 'READ') hold();
     move(shelf, setProblem);
   }
 
@@ -293,22 +333,20 @@ function Move({ entry, move, busy }: {
   return (
     <Panel id="move-heading" title="Move to">
       <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1}>
-        {(Object.keys(SHELF_LABELS) as ShelfName[])
-          .filter((shelf) => shelf !== entry.shelf)
-          .map((shelf) => (
-            <Button
-              key={shelf}
-              ref={shelf === 'READ' ? readButton : undefined}
-              type="button"
-              variant="soft"
-              disabled={busy}
-              onClick={() => choose(shelf)}
-            >
-              {SHELF_LABELS[shelf]}
-            </Button>
-          ))}
+        {MOVES[entry.shelf].map((shelf) => (
+          <Button
+            key={shelf}
+            ref={shelf === 'READ' ? readButton : undefined}
+            type="button"
+            variant="soft"
+            disabled={busy}
+            onClick={() => choose(shelf)}
+          >
+            {SHELF_NAMES[shelf]}
+          </Button>
+        ))}
       </Flex>
-      {asking && entry.shelf !== 'READ' && (
+      {asking && (
         <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
       )}
       {problem && <Alert>{problem}</Alert>}
@@ -334,6 +372,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const client = useApolloClient();
   const navigate = useNavigate();
   const title = useRef<HTMLHeadingElement>(null);
+  const startedHere = useRef(false);
 
   if (error) return <ErrorAlert error={error} onRetry={refetch} />;
   if (loading || !data) return <Loading />;
@@ -359,7 +398,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const { book } = entry;
   const seriesText = seriesLabel(book);
   const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) =>
-    void run(
+    run(
       () =>
         celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, async () => {
           const variables = { profileId, bookId: book.id, shelf, ...finishedOn };
@@ -368,21 +407,35 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         }),
       reportFailure,
     );
-  const finish = (dateRead: string | null, reportFailure: (message: string) => void) =>
-    run(
-      () =>
-        celebrate({ shelf: 'READ' }, async () => {
-          const variables = { shelfEntryId: entry.id, dateRead };
-          const { data } = await client.mutate<{ finishBook: SavedEntry }>({ mutation: FINISH_BOOK, variables });
-          return data!.finishBook;
-        }),
-      reportFailure,
-    );
+
+  async function startReading(reportFailure: (message: string) => void) {
+    startedHere.current = true;
+    if (!(await move('CURRENTLY_READING', reportFailure))) startedHere.current = false;
+  }
+
+  function focusStartedProgress(heading: HTMLHeadingElement | null) {
+    if (!heading || !startedHere.current) return;
+    startedHere.current = false;
+    if (document.activeElement === document.body) focusBelowHeader(heading);
+  }
+
+  const finish = async (dateRead: string | null, reportFailure: (message: string) => void) => {
+    let cardShown = false;
+    const worked = await run(async () => {
+      cardShown = await celebrate({ shelf: 'READ' }, async () => {
+        const variables = { shelfEntryId: entry.id, dateRead };
+        const { data } = await client.mutate<{ finishBook: SavedEntry }>({ mutation: FINISH_BOOK, variables });
+        return data!.finishBook;
+      });
+    }, reportFailure);
+    // With no card to take the focus, go to where the new shelf shows.
+    if (worked && !cardShown) focusBelowHeader(title.current);
+    return worked;
+  };
 
   function closeCard() {
     closeCelebration();
-    title.current?.focus({ preventScroll: true });
-    title.current?.scrollIntoView({ block: 'nearest' });
+    focusBelowHeader(title.current);
   }
 
   return (
@@ -408,7 +461,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
               </Text>
             )}
             <Text as="p" size="3">
-              On {data.profile.name}’s shelf: <Strong>{SHELF_LABELS[entry.shelf]}</Strong>
+              On {data.profile.name}’s shelf: <Strong>{SHELF_NAMES[entry.shelf]}</Strong>
               {entry.shelf === 'READ' && entry.dateRead && <> · Finished {formatDate(entry.dateRead)}</>}
             </Text>
           </Flex>
@@ -421,9 +474,15 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       )}
       {editError && <Alert>{editError}</Alert>}
 
+      {entry.shelf === 'TO_READ' && (
+        <StartReading key={`start-${entry.id}`} start={(reportFailure) => void startReading(reportFailure)} busy={busy} />
+      )}
+
       <Grid columns={{ initial: '1', md: '2' }} gap="4">
-        {entry.shelf !== 'READ' && <Progress key={`progress-${entry.id}`} entry={entry} edit={edit} busy={busy} />}
-        {entry.shelf !== 'READ' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
+        {entry.shelf === 'CURRENTLY_READING' && (
+          <Progress key={`progress-${entry.id}`} entry={entry} edit={edit} busy={busy} headingRef={focusStartedProgress} />
+        )}
+        {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
         {celebration && entry.shelf === 'READ' && (
           <FinishedCard
             title={book.title}

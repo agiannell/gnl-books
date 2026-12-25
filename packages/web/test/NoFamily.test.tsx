@@ -45,7 +45,7 @@ const ask = async (user: ReturnType<typeof userEvent.setup>, email: string) => {
 describe('a signed-in user with no family', () => {
   it('is offered setting up a family first, with a way to join one instead', async () => {
     renderHome({});
-    expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Join someone else’s family instead' })).toBeTruthy();
   });
 
@@ -53,14 +53,14 @@ describe('a signed-in user with no family', () => {
     renderHome({});
     await openJoin();
     expect(screen.getByRole('heading', { name: 'Join a family' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Set up your family' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Welcome to Family Library' })).toBeNull();
   });
 
   it('can go back to setting up their own family', async () => {
     renderHome({});
     const user = await openJoin();
     await user.click(screen.getByRole('button', { name: 'Set up my own family instead' }));
-    expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
   });
 
   it('sends the parent’s email, trimmed, and says what happens next', async () => {
@@ -129,14 +129,14 @@ describe('a signed-in user with no family', () => {
       renderHome({ JoinRequestDenied: denied });
       expect(await screen.findByRole('heading', { name: 'Request declined' })).toBeTruthy();
       expect(document.body.textContent).toContain('A parent of that family declined your request to join.');
-      expect(screen.queryByRole('heading', { name: 'Set up your family' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Welcome to Family Library' })).toBeNull();
     });
 
     it('does not flash the setup form while it finds out', async () => {
       let answer!: (reply: unknown) => void;
       renderHome({ JoinRequestDenied: () => new Promise((resolve) => (answer = resolve)) });
       expect(await screen.findByText('Loading…')).toBeTruthy();
-      expect(screen.queryByRole('heading', { name: 'Set up your family' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Welcome to Family Library' })).toBeNull();
       answer(denied);
       expect(await screen.findByRole('heading', { name: 'Request declined' })).toBeTruthy();
     });
@@ -144,7 +144,7 @@ describe('a signed-in user with no family', () => {
     it('offers setting up their own family', async () => {
       renderHome({ JoinRequestDenied: denied });
       await userEvent.setup().click(await screen.findByRole('button', { name: 'Set up my own family' }));
-      expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
     });
 
     it('offers asking a different parent', async () => {
@@ -156,12 +156,12 @@ describe('a signed-in user with no family', () => {
     // A failed lookup must never stand between someone and setting up a family.
     it('shows the setup form when the lookup itself fails', async () => {
       renderHome({ JoinRequestDenied: failure('Something broke') });
-      expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
     });
 
     it('is not shown to someone nobody has declined', async () => {
       renderHome({ JoinRequestDenied: notDenied });
-      expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
       expect(screen.queryByRole('heading', { name: 'Request declined' })).toBeNull();
     });
 
@@ -198,6 +198,6 @@ describe('a signed-in user with no family', () => {
     const user = await openJoin();
     await ask(user, 'parent@example.test');
     await user.click(await screen.findByRole('button', { name: 'Set up my own family instead' }));
-    expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
   });
 });

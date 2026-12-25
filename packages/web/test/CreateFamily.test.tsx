@@ -45,7 +45,12 @@ const sentCreate = (api: ReturnType<typeof fakeApi>) => api.calls.some((c) => c.
 describe('setting up a family', () => {
   it('asks a signed-in user with no family to set one up', async () => {
     renderHome({ Me: noFamily });
-    expect(await screen.findByRole('heading', { name: 'Set up your family' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Welcome to Family Library' })).toBeTruthy();
+  });
+
+  it('welcomes the new family and says what the app does', async () => {
+    renderHome({ Me: noFamily });
+    expect(await screen.findByText('Keep track of what everyone in your family reads, and enjoy it together.')).toBeTruthy();
   });
 
   it('sends the trimmed names and the PIN, then shows the new family without a reload', async () => {
@@ -54,14 +59,14 @@ describe('setting up a family', () => {
       Family: family,
       CreateFamily: { data: { createFamily: { __typename: 'Family', id: 'f-1' } } },
     });
-    await screen.findByRole('heading', { name: 'Set up your family' });
+    await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     fill({ ...valid, 'Family name': '  The Gnls ', 'Your name': ' Pat  ' });
     submit();
     expect(await screen.findByRole('heading', { name: 'Who’s reading?' })).toBeTruthy();
     const i = api.calls.findIndex((c) => c.operationName === 'CreateFamily');
     expect(api.variables[i]).toEqual({ familyName: 'The Gnls', parentName: 'Pat', pin: '4821' });
     expect(api.calls[i]?.authorization).toBe('Bearer tok');
-    expect(screen.queryByRole('heading', { name: 'Set up your family' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Welcome to Family Library' })).toBeNull();
   });
 
   it.each([
@@ -72,7 +77,7 @@ describe('setting up a family', () => {
     ['PINs that differ', { 'Parent PIN again': '4822' }, /do not match/],
   ])('refuses %s without asking the API', async (_name, change, message) => {
     const api = renderHome({ Me: noFamily });
-    await screen.findByRole('heading', { name: 'Set up your family' });
+    await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     fill({ ...valid, ...change });
     submit();
     expect((await screen.findByRole('alert')).textContent).toMatch(message);
@@ -84,7 +89,7 @@ describe('setting up a family', () => {
       Me: noFamily,
       CreateFamily: { errors: [{ message: 'Family name must be 1 to 60 characters', extensions: { code: 'BAD_USER_INPUT' } }] },
     });
-    await screen.findByRole('heading', { name: 'Set up your family' });
+    await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     fill(valid);
     submit();
     expect((await screen.findByRole('alert')).textContent).toContain('Family name must be 1 to 60 characters');
@@ -98,7 +103,7 @@ describe('setting up a family', () => {
       Family: family,
       CreateFamily: { errors: [{ message: 'You already have a family', extensions: { code: 'CONFLICT' } }] },
     });
-    await screen.findByRole('heading', { name: 'Set up your family' });
+    await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     fill(valid);
     submit();
     expect(await screen.findByRole('heading', { name: 'Who’s reading?' })).toBeTruthy();
@@ -111,25 +116,25 @@ describe('setting up a family', () => {
       Family: family,
       CreateFamily: { data: { createFamily: { __typename: 'Family', id: 'f-1' } } },
     });
-    await screen.findByRole('heading', { name: 'Set up your family' });
+    await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     fill(valid);
     const button = screen.getByRole('button', { name: 'Create family' });
     fireEvent.click(button);
     fireEvent.click(button);
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Set up your family' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Welcome to Family Library' })).toBeNull());
     expect(api.calls.filter((c) => c.operationName === 'CreateFamily')).toHaveLength(1);
   });
 
   it('limits the names to 60 characters and the PIN to 8, so nothing longer can be typed', async () => {
     renderHome({ Me: noFamily });
-    await screen.findByRole('heading', { name: 'Set up your family' });
+    await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     const max = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).maxLength;
     expect([max('Family name'), max('Your name'), max('Parent PIN'), max('Parent PIN again')]).toEqual([60, 60, 8, 8]);
   });
 
   it('hides the PINs as they are typed', async () => {
     renderHome({ Me: noFamily });
-    await screen.findByRole('heading', { name: 'Set up your family' });
+    await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     expect((screen.getByLabelText('Parent PIN') as HTMLInputElement).type).toBe('password');
     expect((screen.getByLabelText('Parent PIN again') as HTMLInputElement).type).toBe('password');
   });

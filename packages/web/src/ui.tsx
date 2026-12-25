@@ -1,6 +1,6 @@
 import { CheckCircledIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import { Button, Callout, Card, Flex, Heading, Link as ThemeLink, Spinner, Text } from '@radix-ui/themes';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router';
 import { describeError } from './errors.ts';
 
@@ -14,12 +14,17 @@ export function TextLink(props: LinkProps) {
 }
 
 /** One box on a page: a labelled region (a landmark a screen reader can jump to) with its own heading. */
-export function Panel({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+export function Panel({ id, title, headingRef, children }: {
+  id: string;
+  title: string;
+  headingRef?: Ref<HTMLHeadingElement>;
+  children: ReactNode;
+}) {
   return (
     <Card asChild size="3">
       <section aria-labelledby={id}>
         <Flex direction="column" gap="3">
-          <Heading as="h2" size="4" id={id}>
+          <Heading as="h2" size="4" id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="below-header">
             {title}
           </Heading>
           {children}
