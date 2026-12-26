@@ -1,5 +1,6 @@
-import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
+import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import { Link } from 'react-router';
+import PageHeading from './PageHeading.tsx';
 
 /** For an address no page answers to, and for a profile that is not in this family. */
 export default function NotFound() {
@@ -9,9 +10,9 @@ export default function NotFound() {
         <Text size="8" aria-hidden="true">
           🔍
         </Text>
-        <Heading as="h1" size="6">
+        <PageHeading titleParts={['Page not found']} size="6">
           Page not found
-        </Heading>
+        </PageHeading>
         <Text color="gray">That page is not here. Maybe the link is old.</Text>
         <Button asChild size="3" variant="soft">
           <Link to="/">Back to who’s reading</Link>

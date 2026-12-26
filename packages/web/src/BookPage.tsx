@@ -1,5 +1,5 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Grid, Heading, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
+import { Button, Card, Flex, Grid, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, type MouseEvent, type Ref, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
@@ -9,6 +9,7 @@ import FinishQuestion from './FinishQuestion.tsx';
 import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
 import { formatDate, seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
+import PageHeading from './PageHeading.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
 import {
   ADD_TO_SHELF,
@@ -466,9 +467,9 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     return (
       <Card size="4" className="centered-card">
         <Flex direction="column" gap="3" align="start">
-          <Heading as="h1" size="6">
+          <PageHeading titleParts={['Book not found', data.profile.name]} size="6">
             Book not found
-          </Heading>
+          </PageHeading>
           <Text color="gray">This book is not on {data.profile.name}’s shelves.</Text>
           <Button asChild variant="soft" size="3">
             <Link to={`/p/${profileId}`}>Back to the shelves</Link>
@@ -536,9 +537,14 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         <Cover url={book.coverUrl} size="lg" />
         <div className="book-body">
           <Flex direction="column" gap="2">
-            <Heading as="h1" size={{ initial: '6', sm: '8' }} ref={title} tabIndex={-1} className="below-header">
+            <PageHeading
+              titleParts={[book.title, data.profile.name]}
+              size={{ initial: '6', sm: '8' }}
+              ref={title}
+              className="below-header"
+            >
               {book.title}
-            </Heading>
+            </PageHeading>
             <Text as="p" size="4" color="gray">
               by {book.authors.join(', ')}
             </Text>

@@ -1,7 +1,8 @@
 import { MagnifyingGlassIcon, PersonIcon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Heading, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
+import { Button, Card, Flex, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import PageHeading from './PageHeading.tsx';
 import { type ProfileSummary, UPDATE_PROFILE_LOOK } from './queries.ts';
 import { COLORS, EMOJI_CHOICES, emojiProblem, readerColor } from './readerLook.ts';
 import { Alert, Field } from './ui.tsx';
@@ -133,9 +134,9 @@ export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
             {profile.emoji ?? <PersonIcon width={28} height={28} />}
           </span>
           <Flex direction="column" align="start" gap="1">
-            <Heading as="h1" size={{ initial: '7', sm: '8' }}>
+            <PageHeading titleParts={[profile.name]} size={{ initial: '7', sm: '8' }}>
               {profile.name}
-            </Heading>
+            </PageHeading>
             <Button ref={openButton} type="button" variant="ghost" size="2" highContrast aria-expanded={open} onClick={toggle}>
               Change my look
             </Button>
