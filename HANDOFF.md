@@ -119,6 +119,8 @@ The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl
 
 If a deploy fails saying one of them already exists, a rolled-back deploy left it behind: delete it (`aws logs delete-log-group --log-group-name <NAME> --region us-west-2`) and run the workflow again.
 
+Before reverting the change that made these groups, or removing `logGroup` from a function that has one, delete the old `/aws/lambda/GnlBooksStack-…` groups of `GraphqlFunction`, `MigrationRunner` and `CustomCDKBucketDeployment` (only the affected ones for a single function): CDK makes them again, and the deploy fails on names that exist.
+
 Groups under `/aws/lambda/GnlBooksStack-` are not held to 90 days by the stack: the ones it used before (kept two years), and those of two CDK helper functions (migration trigger, bucket cleanup), which cannot be given a group and keep logs forever. After the deploy that made the new groups, set them all to 90 days:
 
 ```bash
