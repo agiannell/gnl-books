@@ -108,10 +108,28 @@ DISTRIBUTION=$(aws cloudformation describe-stack-resources --stack-name GnlBooks
 
 1. Merge to `main`. `ci.yml` runs the checks on that commit, then its `deploy` job deploys it (web build, `cdk diff`, `cdk deploy`, about 3 minutes). Deploys never overlap; if several merges land during one, only the newest waiting run goes ahead (it contains the others) and the skipped runs show as cancelled. To re-deploy, use **Actions → CI → Run workflow** on `main`, never "Re-run jobs" on an older run: that would deploy the older commit, and the deploy job refuses any commit that is no longer the head of `main`.
 2. Local fallback, with the owner's go-ahead: `yarn typecheck && yarn test && yarn build:web && cd infra && yarn cdk diff && yarn cdk deploy` under `assume`.
-3. Verify from logs (no sign-in needed): the migration runner's log (`/aws/lambda/<MigrationRunner function>`) shows `applying NNNN_…` and `applied N migration(s)`; the API function's log has no `ERROR`/`denied`/`42501`/`AccessDenied`; the API role's policy has `dsql:DbConnect` (not admin). Anything needing a signed-in user (the browser flows) the owner checks and reports.
+3. Verify from logs (no sign-in needed): the migration runner's log (`/gnl-books/migrations`) shows `applying NNNN_…` and `applied N migration(s)`; the API's log (`/gnl-books/api`) has no `ERROR`/`denied`/`42501`/`AccessDenied`; the API role's policy has `dsql:DbConnect` (not admin). Anything needing a signed-in user (the browser flows) the owner checks and reports.
 4. A new migration is applied by the runner on deploy, so the API briefly runs old code against the new schema; write migrations additively (nullable columns, new tables).
 
 Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued with no jobs for hours and ended one deploy run in `startup_failure`; the workflow files were fine. If a deploy "doesn't start", check githubstatus.com and the repo's Actions tab before suspecting the workflow, then re-run once healthy.
+
+## Logs
+
+The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl-books/requests` (one line for each API request), `/gnl-books/migrations` and `/gnl-books/site-deployment`.
+
+If a deploy fails saying one of them already exists, a rolled-back deploy left it behind: delete it (`aws logs delete-log-group --log-group-name <NAME> --region us-west-2`) and run the workflow again.
+
+Groups under `/aws/lambda/GnlBooksStack-` are not held to 90 days by the stack: the ones it used before (kept two years), and those of two CDK helper functions (migration trigger, bucket cleanup), which cannot be given a group and keep logs forever. After the deploy that made the new groups, set them all to 90 days:
+
+```bash
+aws logs describe-log-groups --region us-west-2 --log-group-name-prefix /aws/lambda/GnlBooksStack- \
+  --query 'logGroups[].logGroupName' --output text | tr '\t' '\n' |
+  while read -r name; do
+    aws logs put-retention-policy --region us-west-2 --log-group-name "$name" --retention-in-days 90
+  done
+```
+
+To delete them instead, put `aws logs delete-log-group --region us-west-2 --log-group-name "$name"` in the loop. A helper that runs again makes a new group that is kept forever.
 
 ## Dependency updates
 

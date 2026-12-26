@@ -34,6 +34,71 @@ const grantsOf = (action: string) => {
 };
 const rolesGranted = (action: string) => [...new Set(grantsOf(action).flatMap((grant) => grant.roles.map((role) => role.Ref)))];
 
+describe('logs', () => {
+  const logGroupId = (logGroupName: string) => {
+    const [id] = Object.keys(template.findResources('AWS::Logs::LogGroup', { Properties: { LogGroupName: logGroupName } }));
+    return id!;
+  };
+  const functionStartingWith = (prefix: string) => {
+    const [, resource] = Object.entries(template.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith(prefix))!;
+    return resource.Properties;
+  };
+  const accessLogSettings = () => {
+    const [stage] = Object.values(template.findResources('AWS::ApiGatewayV2::Stage'));
+    return stage!.Properties.AccessLogSettings;
+  };
+
+  it('has these log groups and no others, each kept for 90 days and deleted with the stack', () => {
+    const groups = Object.values(template.findResources('AWS::Logs::LogGroup'));
+    expect(groups.map((group) => group.Properties.LogGroupName).sort()).toEqual([
+      '/gnl-books/api',
+      '/gnl-books/migrations',
+      '/gnl-books/requests',
+      '/gnl-books/site-deployment',
+    ]);
+    for (const group of groups) {
+      expect(group).toMatchObject({
+        Properties: { RetentionInDays: 90 },
+        DeletionPolicy: 'Delete',
+        UpdateReplacePolicy: 'Delete',
+      });
+    }
+  });
+
+  it.each([
+    ['GraphqlFunction', '/gnl-books/api'],
+    ['MigrationRunner', '/gnl-books/migrations'],
+    ['CustomCDKBucketDeployment', '/gnl-books/site-deployment'],
+  ])('sends the logs of %s to %s', (functionId, logGroupName) => {
+    expect(functionStartingWith(functionId).LoggingConfig).toEqual({ LogGroup: { Ref: logGroupId(logGroupName) } });
+  });
+
+  // The functions write to their groups through this policy, so no grant is added.
+  it.each(['GraphqlFunction', 'MigrationRunner', 'CustomCDKBucketDeployment'])('lets %s write logs', (functionId) => {
+    const roleId = functionStartingWith(functionId).Role['Fn::GetAtt'][0];
+    const role = template.findResources('AWS::IAM::Role')[roleId];
+    expect(JSON.stringify(role!.Properties.ManagedPolicyArns)).toContain('AWSLambdaBasicExecutionRole');
+  });
+
+  it('writes the API access log to /gnl-books/requests', () => {
+    expect(accessLogSettings().DestinationArn).toEqual({ 'Fn::GetAtt': [logGroupId('/gnl-books/requests'), 'Arn'] });
+  });
+
+  // An exact list, so no address, user agent, header, token or body can be added unnoticed.
+  it('logs these fields of each request as JSON, and nothing else', () => {
+    expect(JSON.parse(accessLogSettings().Format)).toEqual({
+      requestId: '$context.requestId',
+      requestTime: '$context.requestTime',
+      method: '$context.httpMethod',
+      path: '$context.path',
+      status: '$context.status',
+      responseLatencyMs: '$context.responseLatency',
+      responseBytes: '$context.responseLength',
+      errorMessage: '$context.error.message',
+    });
+  });
+});
+
 describe('database', () => {
   it('creates exactly one DSQL cluster', () => {
     template.resourceCountIs('AWS::DSQL::Cluster', 1);

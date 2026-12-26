@@ -12,6 +12,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
@@ -44,6 +45,25 @@ const BACKUP_HOUR_UTC = '9';
 const BACKUP_RETENTION_DAYS = 35;
 // Vite's default dev-server origin, which `create-react-router` uses.
 const LOCAL_DEV_URL = 'http://localhost:5173';
+const LOG_RETENTION = logs.RetentionDays.THREE_MONTHS;
+const ACCESS_LOG_FORMAT = JSON.stringify({
+  requestId: '$context.requestId',
+  requestTime: '$context.requestTime',
+  method: '$context.httpMethod',
+  path: '$context.path',
+  status: '$context.status',
+  responseLatencyMs: '$context.responseLatency',
+  responseBytes: '$context.responseLength',
+  errorMessage: '$context.error.message',
+});
+
+function createLogGroup(scope: Construct, id: string, logGroupName: string): logs.LogGroup {
+  return new logs.LogGroup(scope, id, {
+    logGroupName,
+    retention: LOG_RETENTION,
+    removalPolicy: cdk.RemovalPolicy.DESTROY,
+  });
+}
 
 export class GnlBooksStack extends cdk.Stack {
   readonly cluster: dsql.Cluster;
@@ -87,11 +107,13 @@ export class GnlBooksStack extends cdk.Stack {
     // Applies db/migrations on deploy. The SQL is bundled into the function, so
     // editing a migration changes the handler and `executeOnHandlerChange`
     // runs it again. If it throws, the deploy fails.
+    const migrationLogGroup = createLogGroup(this, 'MigrationLogGroup', '/gnl-books/migrations');
     const migrationRunner = new nodejs.NodejsFunction(this, 'MigrationRunner', {
       entry: path.join(__dirname, '..', 'lambda', 'migrate.ts'),
       runtime: lambda.Runtime.NODEJS_24_X,
       timeout: cdk.Duration.minutes(5),
       memorySize: 256,
+      logGroup: migrationLogGroup,
       // DSQL_APP_ROLE_ARN is added below, once the API's role exists.
       environment: { DSQL_ENDPOINT: this.cluster.clusterEndpoint, DSQL_APP_USER: APP_DB_ROLE },
       bundling: {
@@ -228,6 +250,7 @@ export class GnlBooksStack extends cdk.Stack {
     // Two deployments, because the files want different caching. Everything under assets/ has a hash
     // in its name, so it never changes and can be kept for a year. index.html names those files, so
     // the browser must check it every time, or a reload after a deploy could ask for files that are gone.
+    const siteDeploymentLogGroup = createLogGroup(this, 'SiteDeploymentLogGroup', '/gnl-books/site-deployment');
     const assetsDeployment = new s3deploy.BucketDeployment(this, 'WebAssetsDeployment', {
       sources: [s3deploy.Source.asset(webDist)],
       destinationBucket: siteBucket,
@@ -236,6 +259,7 @@ export class GnlBooksStack extends cdk.Stack {
       // Old hashed files are left in place (a tab still open on the last version may need them).
       prune: false,
       cacheControl: [s3deploy.CacheControl.fromString('public, max-age=31536000, immutable')],
+      logGroup: siteDeploymentLogGroup,
     });
     const siteDeployment = new s3deploy.BucketDeployment(this, 'WebDeployment', {
       sources: [s3deploy.Source.asset(webDist)],
@@ -245,6 +269,7 @@ export class GnlBooksStack extends cdk.Stack {
       cacheControl: [s3deploy.CacheControl.noCache()],
       distribution,
       distributionPaths: ['/*'],
+      logGroup: siteDeploymentLogGroup,
     });
     // The new index.html goes live only after the files it names are there.
     siteDeployment.node.addDependency(assetsDeployment);
@@ -343,11 +368,13 @@ export class GnlBooksStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    const apiLogGroup = createLogGroup(this, 'ApiLogGroup', '/gnl-books/api');
     const graphqlFunction = new nodejs.NodejsFunction(this, 'GraphqlFunction', {
       entry: path.join(__dirname, '..', '..', 'packages', 'graphql', 'src', 'lambda.ts'),
       runtime: lambda.Runtime.NODEJS_24_X,
       timeout: cdk.Duration.seconds(15),
       memorySize: 512,
+      logGroup: apiLogGroup,
       environment: {
         DSQL_ENDPOINT: this.cluster.clusterEndpoint,
         DSQL_USER: APP_DB_ROLE,
@@ -393,9 +420,15 @@ export class GnlBooksStack extends cdk.Stack {
       methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST],
       integration: new integrations.HttpLambdaIntegration('GraphqlIntegration', graphqlFunction),
     });
-    (httpApi.defaultStage!.node.defaultChild as apigwv2.CfnStage).defaultRouteSettings = {
+    const requestLogGroup = createLogGroup(this, 'RequestLogGroup', '/gnl-books/requests');
+    const defaultStage = httpApi.defaultStage!.node.defaultChild as apigwv2.CfnStage;
+    defaultStage.defaultRouteSettings = {
       throttlingRateLimit: 10,
       throttlingBurstLimit: 20,
+    };
+    defaultStage.accessLogSettings = {
+      destinationArn: requestLogGroup.logGroupArn,
+      format: ACCESS_LOG_FORMAT,
     };
 
     // Same domain as the SPA, so no CORS. This behavior has no SPA rewrite
