@@ -1,10 +1,12 @@
 import { handlers, startServerAndCreateLambdaHandler } from '@as-integrations/aws-lambda';
-import { createApp } from './app';
+import { createApp, required } from './app';
+import { createOriginCheck, onlyFromSite, originSecretReader } from './origin';
 
 // Built once per container; the connection pool and JWKS cache live across invocations.
 const app = createApp();
+const isFromSite = createOriginCheck(originSecretReader(required(process.env, 'ORIGIN_SECRET_ARN')));
 
-export const handler = startServerAndCreateLambdaHandler(
+const graphql = startServerAndCreateLambdaHandler(
   app.server,
   handlers.createAPIGatewayProxyEventV2RequestHandler(),
   // API Gateway v2 lowercases header names.
@@ -13,3 +15,5 @@ export const handler = startServerAndCreateLambdaHandler(
       app.context(event.headers.authorization, event.headers['x-parent-token']),
   },
 );
+
+export const handler = onlyFromSite(isFromSite, graphql);

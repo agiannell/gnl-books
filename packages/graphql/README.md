@@ -9,6 +9,7 @@ The GraphQL API: a [Pothos](https://pothos-graphql.dev) schema served by Apollo 
 | `src/schema.ts` | Types, input validation and resolvers. All the API's logic is here. |
 | `src/app.ts` | Builds the server and the per-request context factory. Shared by the Lambda and the dev server. |
 | `src/lambda.ts`, `src/dev.ts` | Thin wrappers that put `app.ts` behind the Lambda handler or a local HTTP server. They stay thin so local and deployed behavior cannot drift. |
+| `src/origin.ts` | In the Lambda, accepts only requests that come through the site. |
 | `src/context.ts` | Builds each request's context: who the caller is, which family, whether a parent PIN is unlocked. |
 | `src/auth.ts`, `src/identity.ts` | Verifies the Cognito access token; looks up a verified email from Cognito. |
 | `src/parentToken.ts` | Signs and verifies the short-lived token that proves a PIN unlock. |

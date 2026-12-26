@@ -50,13 +50,56 @@ Unfinished: a tried database restore (#104), alerts and logs; some reliability a
 
 ## State that lives outside the repo
 
-- **Secrets Manager `gnl-books/app`** (hand-made, never touched by CDK): JSON with key `hardcoverApiKey`, the Hardcover token. Never put the token through chat or the repo. The API cannot work without this secret. **`gnl-books/cdk`** is stack-owned (`parentTokenKey`, the PIN-unlock signing key).
+- **Secrets Manager `gnl-books/app`** (hand-made, never touched by CDK): JSON with key `hardcoverApiKey`, the Hardcover token. Never put the token through chat or the repo. The API cannot work without this secret. **`gnl-books/cdk`** is stack-owned (`parentTokenKey`, the PIN-unlock signing key). A third is stack-owned with a generated name (`OriginHeaderSecret` in the stack): CloudFront adds it to API requests, and the API accepts only requests that come through the site ("Changing the origin header secret").
 - **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, one workflow `ci.yml` (checks on push/PR, then deploys on push to `main`).
 - **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users; the throwaway sign-up from join-request testing was deleted on 2026-12-11. The second adult was created by hand and has not signed in yet (`FORCE_CHANGE_PASSWORD`); temporary passwords expire, so it may need a resend (`admin-create-user --message-action RESEND`). A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
 - **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
 - AWS Backup copies the DSQL cluster daily and keeps each copy 35 days (see "Backups and restore"). The cluster, the backup vault and the pool are RETAIN; the cluster and the pool also have deletion protection.
+
+## Changing the origin header secret
+
+The API accepts the secret's current value and the one before it, so the site stays up if these steps are done in order. They have not been tried against AWS. **Do not put a second new value until step 3 has passed:** only one older value is kept, so CloudFront's would be neither, and the API would refuse everything.
+
+Run in one shell with AWS credentials and `export AWS_REGION=us-west-2`. Start with:
+
+```bash
+SECRET=$(aws cloudformation describe-stack-resources --stack-name GnlBooksStack --output text \
+  --query "StackResources[?starts_with(LogicalResourceId,'OriginHeaderSecret')].PhysicalResourceId")
+DISTRIBUTION=$(aws cloudformation describe-stack-resources --stack-name GnlBooksStack --output text \
+  --query "StackResources[?ResourceType=='AWS::CloudFront::Distribution'].PhysicalResourceId")
+```
+
+1. Put in a new value. It prints the new version's ID, for step 2; the value is not printed:
+
+   ```bash
+   aws secretsmanager put-secret-value --secret-id "$SECRET" --query VersionId --output text \
+     --secret-string "$(aws secretsmanager get-random-password --password-length 64 --exclude-punctuation --query RandomPassword --output text)"
+   ```
+
+2. Make CloudFront read it. CloudFormation reads the value again only when the distribution itself changes, so open a PR that adds this line to `infra/lib/gnl-books-stack.ts`, directly under `domainNames: [SITE_DOMAIN],` (or replaces the ID in it, if the line is there), and merge it:
+
+   ```ts
+   comment: 'Origin header secret version <VERSION_ID>',
+   ```
+
+3. Once the deploy has succeeded, check that CloudFront has the current value (neither value is printed), then open the site and sign in:
+
+   ```bash
+   if sent=$(aws cloudfront get-distribution-config --id "$DISTRIBUTION" --output text \
+       --query "DistributionConfig.Origins.Items[].CustomHeaders.Items[] | [?HeaderName=='X-Origin-Verify'].HeaderValue | [0]") &&
+     current=$(aws secretsmanager get-secret-value --secret-id "$SECRET" --query SecretString --output text) &&
+     [ -n "$sent" ] && [ "$sent" = "$current" ]
+   then echo 'CloudFront has the current value'
+   else echo 'NOT confirmed: the values differ, or one could not be read'
+   fi
+   unset sent current
+   ```
+
+   If it says `NOT confirmed`, do not put another value in the secret. Fix any error the commands printed and run the check again. If there was none, see whether the deploy succeeded and whether the comment line really changed.
+
+**If the value has leaked**, it still works after one change. Do all three steps twice. A running copy of the API also keeps what it last read until a request arrives with a value it does not know, so in the second PR also change the function: add `description: 'Restarted for origin secret version <VERSION_ID>',` to the `GraphqlFunction` properties (or replace the ID in it), which makes every copy start afresh.
 
 ## Deploy and verify
 

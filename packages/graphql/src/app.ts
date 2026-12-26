@@ -10,7 +10,7 @@ import { createCognitoEmailLookup } from './identity';
 import { createParentTokens, type ParentTokens } from './parentToken';
 import { schema } from './schema';
 
-function required(env: NodeJS.ProcessEnv, name: string): string {
+export function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name];
   if (!value) throw new Error(`${name} is not set`);
   return value;
