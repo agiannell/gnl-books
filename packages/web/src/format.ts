@@ -2,10 +2,8 @@
 const LANGUAGE = 'en-US';
 const DAY = { year: 'numeric', month: 'short', day: 'numeric' } as const;
 
-/** The day a moment falls on in the device's time zone, as "Feb 14, 2026". */
 export const formatLocalDay = (iso: string) => new Date(iso).toLocaleDateString(LANGUAGE, DAY);
 
-/** A moment's time of day in the device's time zone, as "3:45 PM". */
 export const formatClockTime = (moment: Date) =>
   moment.toLocaleTimeString(LANGUAGE, { hour: 'numeric', minute: '2-digit' });
 
