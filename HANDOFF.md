@@ -71,30 +71,35 @@ DISTRIBUTION=$(aws cloudformation describe-stack-resources --stack-name GnlBooks
   --query "StackResources[?ResourceType=='AWS::CloudFront::Distribution'].PhysicalResourceId")
 ```
 
-1. Put in a new value (it is not printed):
+1. Put in a new value. It prints the new version's ID, for step 2; the value is not printed:
 
    ```bash
-   aws secretsmanager put-secret-value --secret-id "$SECRET" --query VersionId \
+   aws secretsmanager put-secret-value --secret-id "$SECRET" --query VersionId --output text \
      --secret-string "$(aws secretsmanager get-random-password --password-length 64 --exclude-punctuation --query RandomPassword --output text)"
    ```
 
-2. Make CloudFront read it. CloudFormation reads the value again only when the distribution itself changes, so open a PR that adds this line to `infra/lib/gnl-books-stack.ts`, directly under `domainNames: [SITE_DOMAIN],` (or changes its date, if the line is there), and merge it:
+2. Make CloudFront read it. CloudFormation reads the value again only when the distribution itself changes, so open a PR that adds this line to `infra/lib/gnl-books-stack.ts`, directly under `domainNames: [SITE_DOMAIN],` (or replaces the ID in it, if the line is there), and merge it:
 
    ```ts
-   comment: 'Origin header secret changed <YYYY-MM-DD>',
+   comment: 'Origin header secret version <VERSION_ID>',
    ```
 
-3. Once the deploy has succeeded, check that CloudFront has the new value (neither value is printed), then open the site and sign in:
+3. Once the deploy has succeeded, check that CloudFront has the current value (neither value is printed), then open the site and sign in:
 
    ```bash
-   sent=$(aws cloudfront get-distribution-config --id "$DISTRIBUTION" --output text \
-     --query "DistributionConfig.Origins.Items[].CustomHeaders.Items[] | [?HeaderName=='X-Origin-Verify'].HeaderValue | [0]")
-   current=$(aws secretsmanager get-secret-value --secret-id "$SECRET" --query SecretString --output text)
-   [ "$sent" = "$current" ] && echo 'CloudFront has the new value' || echo 'NOT the new value'
+   if sent=$(aws cloudfront get-distribution-config --id "$DISTRIBUTION" --output text \
+       --query "DistributionConfig.Origins.Items[].CustomHeaders.Items[] | [?HeaderName=='X-Origin-Verify'].HeaderValue | [0]") &&
+     current=$(aws secretsmanager get-secret-value --secret-id "$SECRET" --query SecretString --output text) &&
+     [ -n "$sent" ] && [ "$sent" = "$current" ]
+   then echo 'CloudFront has the current value'
+   else echo 'NOT confirmed: the values differ, or one could not be read'
+   fi
    unset sent current
    ```
 
-**If the value has leaked**, it still works after one change. Do all three steps twice. A running copy of the API also keeps what it last read until a request arrives with a value it does not know, so in the second PR also change the function: add or edit `description: 'Restarted <YYYY-MM-DD>',` in the `GraphqlFunction` properties, which makes every copy start afresh.
+   If it says `NOT confirmed`, do not put another value in the secret. Fix any error the commands printed and run the check again. If there was none, see whether the deploy succeeded and whether the comment line really changed.
+
+**If the value has leaked**, it still works after one change. Do all three steps twice. A running copy of the API also keeps what it last read until a request arrives with a value it does not know, so in the second PR also change the function: add `description: 'Restarted for origin secret version <VERSION_ID>',` to the `GraphqlFunction` properties (or replace the ID in it), which makes every copy start afresh.
 
 ## Deploy and verify
 
