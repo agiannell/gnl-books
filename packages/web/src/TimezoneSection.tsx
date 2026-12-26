@@ -1,7 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Flex, Text } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
-import { SET_TIMEZONE, SETTINGS_TIMEZONE, type SettingsTimezoneData } from './queries.ts';
+import { SET_TIMEZONE, SETTINGS_GOALS, SETTINGS_TIMEZONE, type SettingsTimezoneData } from './queries.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
@@ -23,7 +23,7 @@ function Picker({ saved }: { saved: string }) {
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    void edit({ mutation: SET_TIMEZONE, variables: { timezone: zone }, refetchQueries: [SETTINGS_TIMEZONE] });
+    void edit({ mutation: SET_TIMEZONE, variables: { timezone: zone }, refetchQueries: [SETTINGS_TIMEZONE, SETTINGS_GOALS] });
   };
 
   return (
