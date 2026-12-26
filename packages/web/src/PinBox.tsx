@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 export default function PinBox({ value, onChange }: { value: string; onChange: (pin: string) => void }) {
   useEffect(() => {
-    // Loaded ahead of the first digit; if it cannot be, the box still works in the page's font.
+    // CSS alone would fetch the font only once something is typed.
     document.fonts
       .load('1em "PIN Dots"')
       .catch((error: unknown) => console.error('The PIN box font did not load', error));
