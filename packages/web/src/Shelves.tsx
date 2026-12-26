@@ -3,6 +3,7 @@ import { memo, useDeferredValue, useMemo } from 'react';
 import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { formatDate, seriesLabel, stars, timesRead } from './format.ts';
+import PageProgress from './PageProgress.tsx';
 import type { ShelfItem, ShelfName } from './queries.ts';
 import { useShelfChoices } from './shelfChoices.ts';
 import { SearchBox, SearchResult, SortChoice } from './ShelfControls.tsx';
@@ -24,7 +25,6 @@ const MOST_BOOKS_WITHOUT_SEARCH = 10;
 const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profileId: string }) {
   const { book } = item;
   const seriesText = seriesLabel(book);
-  const reading = item.shelf === 'CURRENTLY_READING' && item.currentPage !== null;
   return (
     <li>
       <Card size="2">
@@ -49,14 +49,8 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
                   Reading again
                 </Text>
               )}
-              {reading && (
-                <>
-                  <Text as="div" size="2">
-                    {book.pages ? `Page ${item.currentPage} of ${book.pages}` : `Page ${item.currentPage}`}
-                  </Text>
-                  {/* The words above say it; the bar is only for the eye. */}
-                  {book.pages ? <progress aria-hidden="true" value={Math.min(item.currentPage!, book.pages)} max={book.pages} /> : null}
-                </>
+              {item.shelf === 'CURRENTLY_READING' && item.currentPage !== null && (
+                <PageProgress page={item.currentPage} pageCount={book.pages} as="div" size="2" />
               )}
               {item.shelf === 'READ' && item.rating !== null && (
                 <div role="img" aria-label={`${item.rating} out of 5 stars`} className="stars">

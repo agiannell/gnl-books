@@ -4,6 +4,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import PageHeading from './PageHeading.tsx';
 import { type ProfileSummary, UPDATE_PROFILE_LOOK } from './queries.ts';
+import ReaderAvatar from './ReaderAvatar.tsx';
 import { COLORS, EMOJI_CHOICES, emojiProblem, readerColor } from './readerLook.ts';
 import { Alert, Field } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
@@ -129,10 +130,8 @@ export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
   return (
     <Flex direction="column" gap="3">
       <Flex align="center" justify="between" gap="4" wrap="wrap">
-        <div ref={title} className="page-title" style={readerColor(profile.color)}>
-          <span className="reader-avatar" aria-hidden="true">
-            {profile.emoji ?? <PersonIcon width={28} height={28} />}
-          </span>
+        <div ref={title} className="page-title">
+          <ReaderAvatar reader={profile} />
           <Flex direction="column" align="start" gap="1">
             <PageHeading titleParts={[profile.name]} size={{ initial: '7', sm: '8' }}>
               {profile.name}

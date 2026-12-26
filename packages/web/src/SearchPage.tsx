@@ -23,6 +23,7 @@ import { keptOnReadNotice, moveQuestion, READING_ORDER, SHELF_NAMES } from './sh
 import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
+import YearAndPages from './YearAndPages.tsx';
 
 // Matches the API's limit on a search.
 const MAX_QUERY_LENGTH = 200;
@@ -160,11 +161,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   {seriesText}
                 </Text>
               )}
-              {(hit.releaseYear || hit.pages) && (
-                <Text as="div" size="2" color="gray">
-                  {[hit.releaseYear, hit.pages && `${hit.pages} pages`].filter(Boolean).join(' · ')}
-                </Text>
-              )}
+              <YearAndPages releaseYear={hit.releaseYear} pages={hit.pages} as="div" size="2" />
               {currentShelf && (
                 <Text as="div" size="2">
                   On {readerName}’s shelf: <Strong>{SHELF_NAMES[currentShelf]}</Strong>
