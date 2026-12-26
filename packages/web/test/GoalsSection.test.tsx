@@ -78,6 +78,14 @@ describe('the goals section of the settings', () => {
     expect(goalCalls(api)).toEqual([{ name: 'SettingsGoals', variables: { year: null } }]);
   });
 
+  it('puts nothing but one list item per reader in the list', async () => {
+    const family = goals(null);
+    family.data.family.profiles.push({ __typename: 'Profile', id: 'p-3', name: 'Alex', goal: null });
+    renderSettings({ SettingsGoals: family });
+    const list = await (await section()).findByRole('list');
+    expect(Array.from(list.children, (child) => child.tagName)).toEqual(['LI', 'LI', 'LI']);
+  });
+
   it('says "book" for a target of one', async () => {
     renderSettings({ SettingsGoals: goals(goal(thisYear, 1, 0)) });
     expect(await (await section()).findByText(row(/Pat: 0 of 1 book read/))).toBeTruthy();
