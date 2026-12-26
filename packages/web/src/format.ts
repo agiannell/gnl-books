@@ -13,7 +13,9 @@ export function formatDate(date: string): string {
   });
 }
 
-/** "Dog Man #2", "Dog Man #2.5", or just the series name when the position is unknown; null outside a series. */
+export const timesRead = (count: number) => (count === 1 ? 'Read once' : `Read ${count} times`);
+
+/** "Dog Man #2","Dog Man #2.5", or just the series name when the position is unknown; null outside a series. */
 export const seriesLabel = (book: { seriesName: string | null; seriesPosition: number | null }) =>
   book.seriesName && (book.seriesPosition === null ? book.seriesName : `${book.seriesName} #${book.seriesPosition}`);
 

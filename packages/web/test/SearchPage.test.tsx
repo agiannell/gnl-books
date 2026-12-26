@@ -66,6 +66,7 @@ const addedAs = (shelf: string, dateRead: string | null = null) => ({
       dateStarted: null,
       dateRead,
       readCount: shelf === 'READ' ? 1 : 0,
+      reads: [],
       currentPage: null,
     },
   },

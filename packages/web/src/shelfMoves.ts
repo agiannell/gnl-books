@@ -9,13 +9,18 @@ export const SHELF_NAMES: Record<ShelfName, string> = {
 
 export const READING_ORDER: ShelfName[] = ['TO_READ', 'CURRENTLY_READING', 'READ'];
 
-function whatIsRemoved({ dateRead, readCount }: { dateRead: string | null; readCount: number }): string {
+function whatIsRemoved({ dateRead }: { dateRead: string | null }): string {
   const finished = dateRead && formatDate(dateRead);
-  if (readCount > 1) {
-    const which = finished ? `, finished ${finished},` : '';
-    return `It has been read ${readCount} times. Only the latest${which} will be removed.`;
-  }
   return `It won’t count as read any more${finished ? `, and its finish date, ${finished}, will be removed` : ''}.`;
+}
+
+/**
+ * Why a book read more than once is not moved off Read, or null when the move can go ahead: the API
+ * would remove the latest read, which may not be the mistaken one.
+ */
+export function keptOnReadNotice(from: ShelfName, to: ShelfName, readCount: number): string | null {
+  if (from !== 'READ' || to === 'READ' || readCount < 2) return null;
+  return `It has been read ${readCount} times, so it stays on ${SHELF_NAMES.READ}.`;
 }
 
 /**
@@ -23,11 +28,7 @@ function whatIsRemoved({ dateRead, readCount }: { dateRead: string | null; readC
  * there is nothing to ask. Moving forward is ordinary progress; moving back is more likely a child's
  * slip.
  */
-export function moveQuestion(
-  from: ShelfName,
-  to: ShelfName,
-  entry: { dateRead: string | null; readCount: number },
-): string | null {
+export function moveQuestion(from: ShelfName, to: ShelfName, entry: { dateRead: string | null }): string | null {
   if (READING_ORDER.indexOf(to) >= READING_ORDER.indexOf(from)) return null;
 
   const question = `Move it from ${SHELF_NAMES[from]} to ${SHELF_NAMES[to]}?`;

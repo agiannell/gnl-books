@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { moveQuestion } from '../src/shelfMoves.ts';
+import { keptOnReadNotice, moveQuestion } from '../src/shelfMoves.ts';
 
 describe('moveQuestion', () => {
-  const once = { dateRead: null, readCount: 1 };
+  const once = { dateRead: null };
 
   it('moves forward without asking', () => {
     expect(moveQuestion('TO_READ', 'CURRENTLY_READING', once)).toBeNull();
@@ -24,17 +24,23 @@ describe('moveQuestion', () => {
   });
 
   it('names the finish date that will be removed', () => {
-    expect(moveQuestion('READ', 'TO_READ', { dateRead: '2026-02-14', readCount: 1 })).toBe(
+    expect(moveQuestion('READ', 'TO_READ', { dateRead: '2026-02-14' })).toBe(
       'Move it from Read to Want to read? It won’t count as read any more, and its finish date, Feb 14, 2026, will be removed.',
     );
   });
 
-  it.each([
-    ['2026-02-14', 'Only the latest, finished Feb 14, 2026, will be removed.'],
-    [null, 'Only the latest will be removed.'],
-  ])('says only the latest read goes for a book read more than once, finished %j', (dateRead, removed) => {
-    expect(moveQuestion('READ', 'TO_READ', { dateRead, readCount: 3 })).toBe(
-      `Move it from Read to Want to read? It has been read 3 times. ${removed}`,
-    );
+});
+
+describe('keptOnReadNotice', () => {
+  it.each(['TO_READ', 'CURRENTLY_READING'] as const)('keeps a book read more than once from moving to %s', (to) => {
+    expect(keptOnReadNotice('READ', to, 3)).toBe('It has been read 3 times, so it stays on Read.');
+  });
+
+  it('lets a book read once move off Read', () => {
+    expect(keptOnReadNotice('READ', 'TO_READ', 1)).toBeNull();
+  });
+
+  it('has nothing to say about a move from another shelf', () => {
+    expect(keptOnReadNotice('CURRENTLY_READING', 'TO_READ', 3)).toBeNull();
   });
 });

@@ -19,7 +19,7 @@ import {
   type SearchShelfData,
   type ShelfName,
 } from './queries.ts';
-import { moveQuestion, READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
+import { keptOnReadNotice, moveQuestion, READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
@@ -30,9 +30,12 @@ const MAX_QUERY_LENGTH = 200;
 /** What happened the last time a button on this hit was pressed. */
 type Outcome = { kind: 'adding' } | { kind: 'added'; text: string } | { kind: 'failed'; message: string };
 
-type Shelved = { shelf: ShelfName; dateRead: string | null; readCount: number };
+type Shelved = { shelf: ShelfName; dateRead: string | null; readCount: number; book: { id: string } };
 
-type Pending = { kind: 'move'; shelf: ShelfName; question: string } | { kind: 'finish' };
+type Pending =
+  | { kind: 'move'; shelf: ShelfName; question: string }
+  | { kind: 'kept'; shelf: ShelfName; notice: string; bookId: string }
+  | { kind: 'finish' };
 
 interface HitProps {
   hit: SearchHit;
@@ -55,6 +58,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const [pending, setPending] = useState<Pending | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
+  const bookLink = useRef<HTMLAnchorElement>(null);
   const title = useRef<HTMLDivElement>(null);
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const shelfButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
@@ -64,6 +68,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
 
   useEffect(() => {
     if (pending?.kind === 'move') moveButton.current?.focus();
+    if (pending?.kind === 'kept') bookLink.current?.focus();
   }, [pending]);
 
   function choose(shelf: ShelfName) {
@@ -71,13 +76,15 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       setOutcome(null);
       return setPending({ kind: 'finish' });
     }
+    const notice = current ? keptOnReadNotice(current.shelf, shelf, current.readCount) : null;
+    if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: current!.book.id });
     const question = current ? moveQuestion(current.shelf, shelf, current) : null;
     if (question) setPending({ kind: 'move', shelf, question });
     else void add(shelf);
   }
 
   function cancel() {
-    if (pending) shelfButtons.current[pending.kind === 'move' ? pending.shelf : 'READ']?.focus();
+    if (pending) shelfButtons.current[pending.kind === 'finish' ? 'READ' : pending.shelf]?.focus();
     setPending(null);
   }
 
@@ -106,7 +113,8 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
           mutation: ADD_TO_SHELF,
           variables: { profileId, bookId, shelf, ...finishedOn },
         });
-        setAdded({ shelf, dateRead: saved.data!.addToShelf.dateRead, readCount: saved.data!.addToShelf.readCount });
+        const { dateRead, readCount } = saved.data!.addToShelf;
+        setAdded({ shelf, dateRead, readCount, book: { id: bookId } });
         return saved.data!.addToShelf;
       });
       setOutcome(celebrating ? null : { kind: 'added', text: done });
@@ -183,7 +191,24 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   </Flex>
                 </Flex>
               )}
-              {pending?.kind === 'finish' && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
+              {pending?.kind === 'kept' && (
+                <Flex direction="column" gap="2" mt="2" align="start">
+                  <Text size="2" role="status">
+                    {pending.notice}
+                  </Text>
+                  <Flex gap="3" align="center">
+                    <Button asChild size="2">
+                      <Link ref={bookLink} to={`/p/${profileId}/book/${pending.bookId}`}>
+                        Open the book
+                      </Link>
+                    </Button>
+                    <Button type="button" size="2" variant="soft" color="gray" onClick={cancel}>
+                      Cancel
+                    </Button>
+                  </Flex>
+                </Flex>
+              )}
+              {pending?.kind === 'finish' &&<FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
               {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
               {outcome?.kind === 'added' && <Status>{outcome.text}</Status>}
               {outcome?.kind === 'failed' && <Alert>{outcome.message}</Alert>}

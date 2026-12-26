@@ -2,7 +2,7 @@ import { Card, Flex, Heading, Text } from '@radix-ui/themes';
 import { memo, useDeferredValue, useMemo } from 'react';
 import { Link } from 'react-router';
 import Cover from './Cover.tsx';
-import { formatDate, seriesLabel, stars } from './format.ts';
+import { formatDate, seriesLabel, stars, timesRead } from './format.ts';
 import type { ShelfItem, ShelfName } from './queries.ts';
 import { useShelfChoices } from './shelfChoices.ts';
 import { SearchBox, SearchResult, SortChoice } from './ShelfControls.tsx';
@@ -44,6 +44,11 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
                   {seriesText}
                 </Text>
               )}
+              {item.shelf === 'CURRENTLY_READING' && item.readCount > 0 && (
+                <Text as="div" size="2">
+                  Reading again
+                </Text>
+              )}
               {reading && (
                 <>
                   <Text as="div" size="2">
@@ -60,7 +65,11 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
               )}
               {item.shelf === 'READ' && (
                 <Text as="div" size="2" color="gray">
-                  {item.dateRead ? `Finished ${formatDate(item.dateRead)}` : SHELF_NAMES.READ}
+                  {item.readCount > 1
+                    ? timesRead(item.readCount)
+                    : item.dateRead
+                      ? `Finished ${formatDate(item.dateRead)}`
+                      : SHELF_NAMES.READ}
                 </Text>
               )}
             </Flex>

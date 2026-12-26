@@ -42,7 +42,8 @@ function earlierThisYear(today: string, days: number): string {
 interface EntryDetails {
   dateRead?: string;
   dateStarted?: string;
-  readBefore?: string;
+  /** The finish date of each read before `dateRead`'s, or null where it is not known. */
+  earlierReads?: (string | null)[];
   currentPage?: number;
   rating?: number;
   review?: string;
@@ -87,10 +88,12 @@ export function demoShelves(today: string): Entry[] {
     [juniper.id, catalogBookId('1009'), 'read', { dateRead: inYear(1, '11-02'), rating: 4, review: 'Better than I expected for homework.' }],
     [juniper.id, catalogBookId('1005'), 'read', {}],
 
-    [pip.id, catalogBookId('1007'), 'read', { dateRead: earlierThisYear(today, 3), readBefore: inYear(1, '06-12'), rating: 5, review: 'The boat SINKS and then it floats!' }],
+    [pip.id, catalogBookId('1007'), 'read', { dateRead: earlierThisYear(today, 3), earlierReads: [inYear(1, '06-12')], rating: 5, review: 'The boat SINKS and then it floats!' }],
     [pip.id, catalogBookId('1003'), 'read', { dateRead: earlierThisYear(today, 25), rating: 4 }],
     [pip.id, catalogBookId('1010'), 'read', { dateRead: inYear(2, '05-21') }],
     [pip.id, catalogBookId('1001'), 'to-read', {}],
+    [pip.id, catalogBookId('1002'), 'read', { dateRead: inYear(1, '09-30'), earlierReads: [inYear(2, '01-15'), null, null], rating: 5 }],
+    [pip.id, catalogBookId('1005'), 'currently-reading', { dateStarted: daysBefore(today, 4), earlierReads: [inYear(1, '02-20')] }],
   ];
 
   return shelved.map(([profileId, bookId, shelf, details], index) => ({

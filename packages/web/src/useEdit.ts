@@ -9,6 +9,11 @@ export const dropFromCache = (__typename: string, id: string) => (cache: ApolloC
   cache.gc();
 };
 
+// Every year's goal, as a finish date can leave one year for another.
+export const dropCachedGoals = (profileId: string) => (cache: ApolloCache) => {
+  cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' });
+};
+
 /**
  * Runs one change at a time and keeps what the reader needs to see: that it is running, or why
  * it failed. `edit` resolves to whether the change worked, so a form can clear itself only on success.
