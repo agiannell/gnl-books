@@ -8,8 +8,10 @@ import {
   ServerError,
   TimeoutError,
 } from '@hardcover/sdk';
+import { compactIsbn, ISBN10_PATTERN, ISBN13_PATTERN } from './isbn';
 import { worthShowing } from './relevance';
 import { BookSourceError, type BookSearchResult, type BookSource } from './types';
+import { isRecord, num } from './values';
 
 // The only file that knows Hardcover exists. The package is 0.x ("a minor may
 // rename or remove things"), and search results are Typesense JSON, so this
@@ -47,13 +49,12 @@ const POOL_PAGES = 2;
 /** Typesense filter: leave out box sets, so they do not use up the pages. */
 const NO_COMPILATIONS = 'compilation:false';
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
-const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap((x) => str(x) ?? []) : []);
 
-const isbn13 = (v: unknown) => str(v)?.replace(/[-\s]/g, '').match(/^\d{13}$/)?.[0];
-const isbn10 = (v: unknown) => str(v)?.replace(/[-\s]/g, '').toUpperCase().match(/^\d{9}[\dX]$/)?.[0];
+const isbnMatching = (v: unknown, pattern: RegExp) => compactIsbn(str(v) ?? '').match(pattern)?.[0];
+const isbn13 = (v: unknown) => isbnMatching(v, ISBN13_PATTERN);
+const isbn10 = (v: unknown) => isbnMatching(v, ISBN10_PATTERN);
 
 function dedupe(values: string[]): string[] {
   return [...new Set(values)];

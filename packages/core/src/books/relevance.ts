@@ -1,3 +1,5 @@
+import { isRecord, num } from './values';
+
 // Which of Hardcover's search hits are worth showing, and in what order. Hardcover ranks well at the top
 // and then pads the list: box sets, foreign-language editions with a handful of readers, stray listings,
 // and, because it matches on titles, the real books of a series whose titles do not contain the series
@@ -12,8 +14,6 @@
  */
 export const MIN_READER_SHARE = 0.005;
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 /** Lower case, accents and punctuation gone, words separated by single spaces: "Dog Man: Fetch-22" is "dog man fetch 22". */

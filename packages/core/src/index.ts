@@ -2,6 +2,7 @@ export { exportGoodreadsCsv, GOODREADS_HEADER, lastFirst, toGoodreadsCsv } from 
 export { createDb, withTransaction, type Db, type DbConfig } from './db';
 export { addManualBook, cacheHardcoverBook } from './books/cache';
 export { createHardcoverSource, toBookSourceError, type HardcoverClientLike } from './books/hardcover';
+export { compactIsbn, ISBN10_PATTERN, ISBN13_PATTERN } from './books/isbn';
 export { cacheSearches, SEARCH_CACHE_MAX_ENTRIES, SEARCH_CACHE_TTL_MS } from './books/searchCache';
 export {
   BookSourceError,
