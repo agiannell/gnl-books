@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely';
 import { describe, expect, it } from 'vitest';
-import type { DB } from '../src';
+import type { DB } from '../src/schema';
 
 // These are compile-time checks: `yarn typecheck` fails if a `@ts-expect-error`
 // stops being an error, or a valid query stops compiling. Nothing here runs a

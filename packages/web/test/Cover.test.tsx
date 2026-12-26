@@ -58,7 +58,7 @@ describe('Cover', () => {
   });
 
   it.each([
-    ['sm', 'cover-sm'],
+    ['xs', 'cover-xs'],
     ['md', 'cover-md'],
     ['lg', 'cover-lg'],
   ] as const)('is %s-sized when asked', (size, className) => {
