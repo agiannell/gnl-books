@@ -5,6 +5,9 @@ import {
   bootstrapFamily,
   BookSourceError,
   cacheHardcoverBook,
+  compactIsbn,
+  ISBN10_PATTERN,
+  ISBN13_PATTERN,
   createProfile,
   deleteProfile,
   approveJoinRequest,
@@ -547,7 +550,7 @@ function optionalText(value: string | null | undefined, label: string, max = MAX
 
 /** Digits only (hyphens and spaces are allowed on input), checked for shape, not for the check digit. */
 function optionalIsbn(value: string | null | undefined, label: string, shape: RegExp): string | undefined {
-  const text = value?.replace(/[-\s]/g, '').toUpperCase();
+  const text = compactIsbn(value ?? '');
   if (!text) return undefined;
   if (!shape.test(text)) throw badInput(`${label} is not the right length or has invalid characters`);
   return text;
@@ -912,8 +915,8 @@ builder.mutationType({
           subtitle: optionalText(input.subtitle, 'Subtitle'),
           pages: optionalInt(input.pages, 'Pages', 1, MAX_PAGE),
           releaseYear: optionalInt(input.releaseYear, 'Release year', 1000, MAX_RELEASE_YEAR),
-          isbn13: optionalIsbn(input.isbn13, 'ISBN-13', /^\d{13}$/),
-          isbn10: optionalIsbn(input.isbn10, 'ISBN-10', /^\d{9}[\dX]$/),
+          isbn13: optionalIsbn(input.isbn13, 'ISBN-13', ISBN13_PATTERN),
+          isbn10: optionalIsbn(input.isbn10, 'ISBN-10', ISBN10_PATTERN),
           publisher: optionalText(input.publisher, 'Publisher', 200),
           description: optionalText(input.description, 'Description', MAX_DESCRIPTION),
         };
