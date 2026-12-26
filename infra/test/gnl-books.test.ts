@@ -2,7 +2,9 @@ import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as cdk from 'aws-cdk-lib/core';
 import { Match, Template } from 'aws-cdk-lib/assertions';
+import cdkJson from '../cdk.json';
 import { GnlBooksStack } from '../lib/gnl-books-stack';
+import { signInBrandingSettings } from '../lib/sign-in-branding';
 
 // The hosted-zone lookup needs a concrete environment. This account is a fake
 // placeholder: with no cached context CDK substitutes a dummy zone, so nothing
@@ -10,8 +12,9 @@ import { GnlBooksStack } from '../lib/gnl-books-stack';
 // An empty list tells CDK not to run esbuild for the migration runner, which
 // would be slow and isn't what these tests are about.
 // `webDist` points the site deployment at the placeholder page, so these tests need no web build.
+// The feature flags in `cdk.json` change the template, so the tests use the ones a deploy does.
 const app = new cdk.App({
-  context: { 'aws:cdk:bundling-stacks': [], webDist: path.join(__dirname, '..', 'placeholder') },
+  context: { ...cdkJson.context, 'aws:cdk:bundling-stacks': [], webDist: path.join(__dirname, '..', 'placeholder') },
 });
 const stack = new GnlBooksStack(app, 'TestStack', {
   env: { account: '111111111111', region: 'us-west-2' },
@@ -431,8 +434,53 @@ describe('auth', () => {
     });
   });
 
-  it('serves the Hosted UI from a Cognito prefix domain', () => {
-    template.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'gnl-books' });
+  const domainsByName = () =>
+    new Map(
+      Object.entries(template.findResources('AWS::Cognito::UserPoolDomain')).map(([id, resource]) => [
+        resource.Properties.Domain as string,
+        { id, properties: resource.Properties },
+      ]),
+    );
+
+  it('serves the classic page from a Cognito prefix domain, as before', () => {
+    expect([...domainsByName().keys()].sort()).toEqual(['books-auth.gnlfamily.com', 'gnl-books']);
+    expect(domainsByName().get('gnl-books')!.properties).toEqual({
+      Domain: 'gnl-books',
+      UserPoolId: { Ref: expect.stringContaining('UserPool') },
+    });
+  });
+
+  it('serves managed login from books-auth, with the shared certificate', () => {
+    const [certificateParameter] = Object.keys(
+      template.findParameters('*', { Default: '/foundation/certificate/gnlfamily-wildcard' }),
+    );
+    expect(domainsByName().get('books-auth.gnlfamily.com')!.properties).toMatchObject({
+      ManagedLoginVersion: 2,
+      CustomDomainConfig: { CertificateArn: { Ref: certificateParameter } },
+    });
+  });
+
+  it('points books-auth’s A and AAAA records at the distribution Cognito makes, with no custom resource', () => {
+    const { id } = domainsByName().get('books-auth.gnlfamily.com')!;
+    for (const Type of ['A', 'AAAA']) {
+      template.hasResourceProperties('AWS::Route53::RecordSet', {
+        Name: 'books-auth.gnlfamily.com.',
+        Type,
+        AliasTarget: Match.objectLike({ DNSName: { 'Fn::GetAtt': [id, 'CloudFrontDistribution'] } }),
+      });
+    }
+    template.resourceCountIs('Custom::UserPoolCloudFrontDomainName', 0);
+  });
+
+  it('puts the pool on the Essentials plan', () => {
+    template.hasResourceProperties('AWS::Cognito::UserPool', { UserPoolTier: 'ESSENTIALS' });
+  });
+
+  // A new logical id would make a new resource and leave the users behind.
+  it('keeps the logical ids of the deployed pool, client and classic domain', () => {
+    expect(Object.keys(template.findResources('AWS::Cognito::UserPool'))).toEqual(['UserPool6BA7E5F2']);
+    expect(Object.keys(template.findResources('AWS::Cognito::UserPoolClient'))).toEqual(['UserPoolWebClient4C9370B0']);
+    expect(domainsByName().get('gnl-books')!.id).toBe('UserPoolHostedUiDomainE021B0B6');
   });
 
   it('gives the SPA a public PKCE client with no secret and no implicit flow', () => {
@@ -459,6 +507,110 @@ describe('auth', () => {
       TokenValidityUnits: Match.objectLike({ RefreshToken: 'minutes' }),
       EnableTokenRevocation: true,
     });
+  });
+});
+
+describe('sign-in branding', () => {
+  const branding = () => {
+    const [resource] = Object.values(template.findResources('AWS::Cognito::ManagedLoginBranding'));
+    return resource!.Properties;
+  };
+
+  it('brands the web client of this pool', () => {
+    template.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 1);
+    expect(branding().UserPoolId).toEqual({ Ref: expect.stringContaining('UserPool') });
+    expect(branding().ClientId).toEqual({ Ref: expect.stringContaining('WebClient') });
+    expect(branding().Settings).toBeDefined();
+  });
+
+  it('gives a logo for light and for dark, and the app’s favicon', () => {
+    const assets = branding().Assets as { Category: string; ColorMode: string; Extension: string; Bytes: string }[];
+    expect(assets.map((a) => `${a.Category} ${a.ColorMode} ${a.Extension}`)).toEqual([
+      'FORM_LOGO LIGHT PNG',
+      'FORM_LOGO DARK PNG',
+      'FAVICON_SVG DYNAMIC SVG',
+    ]);
+    expect(Buffer.from(assets[2]!.Bytes, 'base64').toString()).toContain('fill="#f76b15"');
+  });
+
+  it('follows the reader’s light or dark setting', () => {
+    expect(branding().Settings.categories.global.colorSchemeMode).toBe('DYNAMIC');
+  });
+
+  it('turns off the pictures Cognito would otherwise show', () => {
+    expect(branding().Settings.categories.form.displayGraphics).toBe(false);
+    expect(branding().Settings.components.pageBackground.image.enabled).toBe(false);
+  });
+
+  const colorAt = (settingPath: string): string => {
+    let value: any = signInBrandingSettings;
+    for (const key of settingPath.split('.')) value = value?.[key];
+    if (typeof value !== 'string') throw new Error(`no color at ${settingPath}`);
+    return value;
+  };
+
+  const luminance = (color: string) => {
+    const [red, green, blue] = [0, 2, 4].map((start) => {
+      const channel = parseInt(color.slice(start, start + 2), 16) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  };
+
+  const contrast = (one: string, other: string) => {
+    const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a);
+    return (light! + 0.05) / (dark! + 0.05);
+  };
+
+  const textPairs = ['lightMode', 'darkMode'].flatMap((mode) => {
+    const form = `components.form.${mode}.backgroundColor`;
+    const page = `components.pageBackground.${mode}.color`;
+    const input = `componentClasses.input.${mode}.defaults.backgroundColor`;
+    const onFormAndPage = [
+      `components.pageText.${mode}.headingColor`,
+      `components.pageText.${mode}.bodyColor`,
+      `components.pageText.${mode}.descriptionColor`,
+      `componentClasses.link.${mode}.defaults.textColor`,
+      `componentClasses.link.${mode}.hover.textColor`,
+    ].flatMap((text) => [
+      [text, form],
+      [text, page],
+    ]);
+    const onButtons = ['primaryButton', 'secondaryButton'].flatMap((button) =>
+      ['defaults', 'hover', 'active'].map((state) => [
+        `components.${button}.${mode}.${state}.textColor`,
+        `components.${button}.${mode}.${state}.backgroundColor`,
+      ]),
+    );
+    return [
+      ...onFormAndPage,
+      ...onButtons,
+      [`componentClasses.inputLabel.${mode}.textColor`, form],
+      [`componentClasses.inputDescription.${mode}.textColor`, form],
+      [`componentClasses.input.${mode}.placeholderColor`, input],
+      [`components.pageText.${mode}.bodyColor`, `components.alert.${mode}.error.backgroundColor`],
+    ] as [string, string][];
+  });
+
+  it.each(textPairs)('has at least 4.5 to 1 between %s and %s', (text, background) => {
+    expect(contrast(colorAt(text), colorAt(background))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('checks the contrast of every text color it sets', () => {
+    const textColorPaths = (value: object, prefix: string): string[] =>
+      Object.entries(value).flatMap(([key, child]) => {
+        if (typeof child === 'object') return textColorPaths(child, `${prefix}${key}.`);
+        return /^(text|heading|body|description|placeholder)Color$/.test(key) ? [`${prefix}${key}`] : [];
+      });
+    const checked = new Set(textPairs.map(([text]) => text));
+    expect(textColorPaths(signInBrandingSettings, '').filter((settingPath) => !checked.has(settingPath))).toEqual([]);
+  });
+
+  it('gives the main buttons the colors the app uses for them', () => {
+    for (const mode of ['lightMode', 'darkMode']) {
+      expect(colorAt(`components.primaryButton.${mode}.defaults.backgroundColor`)).toBe('f76b15ff');
+      expect(colorAt(`components.primaryButton.${mode}.defaults.textColor`)).toBe('2a1200ff');
+    }
   });
 });
 
