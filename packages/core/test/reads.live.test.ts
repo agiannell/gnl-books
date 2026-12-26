@@ -35,7 +35,6 @@ const migration = (name: string) => readFileSync(join(__dirname, '../../../db/mi
 const COPY = migration('0027_copy_read_books_into_reads');
 const ZERO_UNREAD = migration('0028_zero_read_count_of_unread_books');
 
-// Every row it makes is removed afterwards.
 describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
   let db: Db;
   const families: string[] = [];
@@ -100,7 +99,7 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
     return { ...family, entry: await shelve(family, 'read', { dateRead }) };
   };
 
-  const move = (f: Reader &{ entry: { book: { id: string } } }, shelf: 'to-read' | 'currently-reading' | 'read', finish?: Finish) =>
+  const move = (f: Reader & { entry: { book: { id: string } } }, shelf: 'to-read' | 'currently-reading' | 'read', finish?: Finish) =>
     addToShelf(db, f.familyId, f.kidId, f.entry.book.id, shelf, finish);
 
   const current = async (f: Reader) => (await listShelf(db, f.familyId, f.kidId))[0]!;
@@ -108,7 +107,6 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
   const rowsOf = (entryId: string) =>
     db.selectFrom('reads').select(['id', 'date_started', 'date_read']).where('shelf_entry_id', '=', entryId).orderBy('date_read').execute();
 
-  /** An entry as it was before reads were kept: its dates and no row. */
   const legacy = async (dates: { dateStarted?: string; dateRead?: string } = {}) => {
     const family = await newReader();
     const entry = await shelve(family, 'read', 'unknown');
@@ -412,7 +410,6 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       expect(counts).toEqual({ [unread.id]: 0, [f.entry.id]: 1 });
     });
 
-    /** Runs `change` while the copy has inserted its rows and not committed. */
     const duringCopy = async (change: () => Promise<unknown>) => {
       let commit!: () => void;
       const committing = new Promise<void>((resolve) => (commit = resolve));

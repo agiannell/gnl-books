@@ -43,7 +43,7 @@ Migrations live at the repo root in `db/migrations/NNNN_snake_case.sql`, applied
 
 ### Reads (non-obvious behavior)
 
-An entry's `date_read`, `date_started` and `read_count` follow its rows in `reads`, so change reads only through `reads.ts` and finish with `followReads`, which also makes two changes at once conflict. A "legacy" entry (on Read with no row) counts as one read. Its row, when written by the app or by migration 0027, **takes the entry's id**, so the two cannot both add it; call `recordLegacyReads` before changing such an entry's reads. The fallback can go once no Read entry is without a row.
+An entry's `date_read`, `date_started` and `read_count` follow its rows in `reads`; the rules for changing them are in the comments of `reads.ts`. A "legacy" entry (on Read with no row) counts as one read with the entry's dates and id. That fallback can go once there is no such entry.
 
 ### Join requests (non-obvious behavior)
 

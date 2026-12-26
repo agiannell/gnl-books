@@ -372,7 +372,7 @@ function Move({ entry, move, busy }: {
   const question = confirming && moveQuestion(entry.shelf, confirming, entry);
 
   useEffect(() => {
-    if (confirming) moveButton.current?.focus();
+    if (confirming) focusBelowHeader(moveButton.current);
   }, [confirming]);
 
   // "Start reading" moves the book from outside this panel, which may still be asking or refusing.
@@ -442,7 +442,14 @@ function Move({ entry, move, busy }: {
             {question}
           </Text>
           <Flex gap="2">
-            <Button ref={moveButton} type="button" size="3" disabled={busy} onClick={() => moveBack(confirming)}>
+            <Button
+              ref={moveButton}
+              type="button"
+              size="3"
+              className="below-header"
+              disabled={busy}
+              onClick={() => moveBack(confirming)}
+            >
               Move it
             </Button>
             <Button type="button" size="3" variant="soft" color="gray" onClick={cancel}>

@@ -45,7 +45,6 @@ const toRead = (row: { id: string; date_started: string | null; date_read: strin
 
 type RecordedEntry = Read & { shelf: Shelf };
 
-/** A "legacy" entry, on Read with no row, counts as one read with its own dates, under its own id. */
 export async function readsOfEntries(db: Db, entries: RecordedEntry[]): Promise<Map<string, Read[]>> {
   if (entries.length === 0) return new Map();
   const rows = await latestFirst(db)
@@ -98,8 +97,8 @@ export async function recordLegacyReads(db: Db, familyId: string, entryIds: stri
 }
 
 /**
- * Returns how many reads there are. `shelf` is where the entry is going: off Read,
- * its start date is that of the reading under way, not the latest read's.
+ * `shelf` is where the entry is going: off Read, its start date is that of the
+ * reading under way, not the latest read's.
  *
  * Every change to reads must end here: writing the entry row is what makes two
  * changes at once conflict, as DSQL sees only writes to the same row.

@@ -843,21 +843,21 @@ builder.mutationType({
       },
     }),
 
-    readAgain:t.field({
+    readAgain: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
       args: { shelfEntryId: t.arg.id() },
       resolve: (_root, args, ctx) => changedEntry(() => readAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
     }),
 
-    stopReadingAgain:t.field({
+    stopReadingAgain: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
       args: { shelfEntryId: t.arg.id() },
       resolve: (_root, args, ctx) => changedEntry(() => stopReadingAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
     }),
 
-    addRead:t.field({
+    addRead: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
       args: {
@@ -871,7 +871,7 @@ builder.mutationType({
       },
     }),
 
-    setReadDates:t.field({
+    setReadDates: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
       args: {

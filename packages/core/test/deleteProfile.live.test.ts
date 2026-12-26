@@ -8,7 +8,6 @@ import { createProfile, deleteProfile, getProfile, LastProfileError, listProfile
 import { addToShelf, listShelf, logProgress, PROFILE_DELETE_BATCH } from '../src/shelf';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Every row it makes is removed afterwards.
 describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
   let db: Db;
   const families: { familyId: string; sub: string }[] = [];

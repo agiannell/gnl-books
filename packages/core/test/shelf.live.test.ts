@@ -30,7 +30,6 @@ import {
 } from '../src/shelf';
 import { getGoal, setGoal } from '../src/goals';
 
-// Every row it makes is removed afterwards.
 describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
   let db: Db;
   const families: { familyId: string; sub: string }[] = [];

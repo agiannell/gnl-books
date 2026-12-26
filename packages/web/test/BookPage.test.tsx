@@ -766,6 +766,18 @@ describe('BookPage', () => {
       expect(names(api)).not.toContain('AddToShelf');
     });
 
+    it('scrolls to the question no further than needed', async () => {
+      const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      await openRead();
+      const moveIt = screen.getByRole('button', { name: 'Move it' });
+      expect(focus.mock.calls[focus.mock.contexts.indexOf(moveIt)]).toEqual([{ preventScroll: true }]);
+      expect(scroll.mock.contexts).toContain(moveIt);
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+      scroll.mockRestore();
+      focus.mockRestore();
+    });
+
     it('moves it once confirmed, keeping focus in the panel', async () => {
       const { api, user } = await openRead();
       await user.click(screen.getByRole('button', { name: 'Move it' }));

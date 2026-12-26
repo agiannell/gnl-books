@@ -55,7 +55,6 @@ function fakeDb(...script: Attempt[]) {
   const log: string[] = [];
   const updates: CompiledQuery[] = [];
   const inserts: CompiledQuery[] = [];
-  // Writes to `reads`, and the entry update that follows them, are kept apart from the entry's own.
   const readInserts: CompiledQuery[] = [];
   const readUpdates: CompiledQuery[] = [];
   let current: Attempt = {};
@@ -74,7 +73,6 @@ function fakeDb(...script: Attempt[]) {
         return rows();
       }
       if (sql.startsWith('update "shelf_entries"') && sql.includes('"read_count"')) return rows();
-      // No entry here is missing its read row.
       if (sql.includes('not exists')) return rows();
       if (sql.includes('count(*)')) return rows({ n: '0' });
       if (sql.includes('from "reads"')) {

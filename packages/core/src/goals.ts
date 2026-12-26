@@ -8,7 +8,6 @@ export interface ReadingGoal {
   profileId: string;
   year: number;
   target: number;
-  /** Reads finished in that year: a book read twice in it counts twice. */
   booksRead: number;
 }
 
@@ -16,7 +15,6 @@ export const MIN_GOAL_YEAR = 2000;
 export const MAX_GOAL_YEAR = 2100;
 export const MAX_GOAL_TARGET = 1000;
 
-/** A read with no finish date (an import may lack one) counts for no year. */
 const booksRead = (db: Db, profileId: string, year: number) =>
   countReadsFinished(db, profileId, `${year}-01-01`, `${year}-12-31`);
 

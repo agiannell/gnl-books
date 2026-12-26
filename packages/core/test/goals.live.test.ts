@@ -9,7 +9,6 @@ import { createProfile } from '../src/profiles';
 import { addRead, addToShelf, readAgain, type Shelf } from '../src/shelf';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Every row it makes is removed afterwards.
 describe.skipIf(!endpoint && !localUrl)('reading goals (live)', () => {
   let db: Db;
   const families: { familyId: string; sub: string }[] = [];
@@ -23,7 +22,6 @@ describe.skipIf(!endpoint && !localUrl)('reading goals (live)', () => {
     return { familyId: family.id, kidId: kid.id };
   };
 
-  /** A book on the shelf. Off Read, a finish date is set directly, as one left from before would be. */
   const shelve = async (f: { familyId: string; kidId: string }, shelf: Shelf, dateRead: string | null = null) => {
     const bookId = await addManualBook(db, { title: 'Test Book', authors: ['A'] });
     bookIds.push(bookId);

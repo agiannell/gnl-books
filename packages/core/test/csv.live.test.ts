@@ -8,7 +8,6 @@ import { createProfile } from '../src/profiles';
 import { addToShelf, finishEntry, rateEntry, readAgain, reviewEntry } from '../src/shelf';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Every row it makes is removed afterwards.
 describe.skipIf(!endpoint && !localUrl)('Goodreads CSV export (live)', () => {
   let db: Db;
   const families: string[] = [];

@@ -3,8 +3,6 @@ import { Pool } from 'pg';
 import { createDb, typeParsers, type Db } from '../src/db';
 import type { DB } from '../src/schema';
 
-// A live test runs only when a database is named: DSQL_ENDPOINT (with AWS credentials and
-// AWS_REGION) for the cluster, or LOCAL_PG_URL for a throwaway local Postgres with the migrations.
 export const endpoint = process.env.DSQL_ENDPOINT;
 export const localUrl = process.env.LOCAL_PG_URL;
 

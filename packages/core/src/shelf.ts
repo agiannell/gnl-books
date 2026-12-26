@@ -253,7 +253,6 @@ async function addFinishedRead(
   await followReads(trx, entry.id, 'read');
 }
 
-/** For a book moved back off Read: it wasn't read that last time. */
 async function removeLatestRead(trx: Db, entryId: string, shelf: Shelf): Promise<void> {
   const latest = await findLatestRead(trx, entryId);
   if (latest) await deleteRead(trx, latest.id);
