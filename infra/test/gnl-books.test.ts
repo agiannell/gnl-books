@@ -21,6 +21,19 @@ const stack = new GnlBooksStack(app, 'TestStack', {
 });
 const template = Template.fromStack(stack);
 
+type Statement = { Effect: string; Action: string | string[]; Resource: unknown };
+
+// Not a template matcher: CDK merges statements, and an action can be a wildcard.
+const grantsOf = (action: string) => {
+  const covers = (pattern: string) => new RegExp(`^${pattern.replaceAll('*', '.*')}$`, 'i').test(action);
+  return Object.values(template.findResources('AWS::IAM::Policy')).flatMap((policy) =>
+    (policy.Properties.PolicyDocument.Statement as Statement[])
+      .filter((statement) => statement.Effect === 'Allow' && [statement.Action].flat().some(covers))
+      .map((statement) => ({ roles: policy.Properties.Roles as { Ref: string }[], resource: statement.Resource })),
+  );
+};
+const rolesGranted = (action: string) => [...new Set(grantsOf(action).flatMap((grant) => grant.roles.map((role) => role.Ref)))];
+
 describe('database', () => {
   it('creates exactly one DSQL cluster', () => {
     template.resourceCountIs('AWS::DSQL::Cluster', 1);
@@ -114,31 +127,11 @@ describe('migrations', () => {
   // DDL, role creation and IAM mapping run as the admin role. This pins the
   // list so no other function can pick the admin connect action up unnoticed.
   it('lets only the runner connect as admin', () => {
-    const policies = template.findResources('AWS::IAM::Policy', {
-      Properties: {
-        PolicyDocument: {
-          Statement: Match.arrayWith([Match.objectLike({ Action: 'dsql:DbConnectAdmin' })]),
-        },
-      },
-    });
-    const roles = Object.values(policies).flatMap((p) =>
-      (p.Properties.Roles as { Ref: string }[]).map((r) => r.Ref),
-    );
-    expect(roles).toEqual([expect.stringContaining('MigrationRunner')]);
+    expect(rolesGranted('dsql:DbConnectAdmin')).toEqual([expect.stringContaining('MigrationRunner')]);
   });
 
   it('lets the API connect only as the limited role, never as admin', () => {
-    const policies = template.findResources('AWS::IAM::Policy', {
-      Properties: {
-        PolicyDocument: {
-          Statement: Match.arrayWith([Match.objectLike({ Action: 'dsql:DbConnect' })]),
-        },
-      },
-    });
-    const roles = Object.values(policies).flatMap((p) =>
-      (p.Properties.Roles as { Ref: string }[]).map((r) => r.Ref),
-    );
-    expect(roles).toEqual([expect.stringContaining('GraphqlFunction')]);
+    expect(rolesGranted('dsql:DbConnect')).toEqual([expect.stringContaining('GraphqlFunction')]);
   });
 
   it('tells the API which database role to use, and the runner which role to create', () => {
@@ -412,20 +405,10 @@ describe('auth', () => {
   });
 
   it('lets the API read a user by sub, and only in this pool', () => {
-    const policies = template.findResources('AWS::IAM::Policy', {
-      Properties: {
-        PolicyDocument: {
-          Statement: Match.arrayWith([Match.objectLike({ Action: 'cognito-idp:AdminGetUser' })]),
-        },
-      },
-    });
-    const [policy] = Object.values(policies);
-    expect(Object.keys(policies)).toHaveLength(1);
-    expect(policy.Properties.Roles).toEqual([expect.objectContaining({ Ref: expect.stringContaining('GraphqlFunction') })]);
-    const statement = policy.Properties.PolicyDocument.Statement.find(
-      (s: { Action: unknown }) => s.Action === 'cognito-idp:AdminGetUser',
-    );
-    expect(statement.Resource).toEqual({ 'Fn::GetAtt': [expect.stringContaining('UserPool'), 'Arn'] });
+    expect(rolesGranted('cognito-idp:AdminGetUser')).toEqual([expect.stringContaining('GraphqlFunction')]);
+    expect(grantsOf('cognito-idp:AdminGetUser').map((grant) => grant.resource)).toEqual([
+      { 'Fn::GetAtt': [expect.stringContaining('UserPool'), 'Arn'] },
+    ]);
   });
 
   it('signs in by email', () => {
@@ -674,6 +657,10 @@ describe('api', () => {
     const forApp = statements.filter((s) => JSON.stringify(s.Resource).includes('secret:gnl-books/app-'));
     expect(forApp).toHaveLength(1);
     expect([forApp[0].Action].flat().sort()).toEqual(['secretsmanager:DescribeSecret', 'secretsmanager:GetSecretValue']);
+    // CDK merges grants of the same actions, so this statement may name other secrets too.
+    const ownSecrets = Object.keys(template.findResources('AWS::SecretsManager::Secret')).map((id) => ({ Ref: id }));
+    const otherResources = [forApp[0].Resource].flat().filter((r) => !JSON.stringify(r).includes('secret:gnl-books/app-'));
+    expect(ownSecrets).toEqual(expect.arrayContaining(otherResources));
   });
 
   it('exposes GET and POST /graphql on an HTTP API, and nothing else', () => {
