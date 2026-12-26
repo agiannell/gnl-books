@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
@@ -194,6 +194,22 @@ describe('the PIN screen at /settings', () => {
   it('says tomorrow if the lockout ends after midnight', async () => {
     const text = await lockedMessage(new Date(2026, 11, 31, 23, 0), new Date(2027, 0, 1, 1, 15));
     expect(text).toMatch(/^Too many wrong PINs\. Try again tomorrow at 0?1:15.AM\.$/);
+  });
+
+  it('writes the lockout time in US English when the browser’s language is not', async () => {
+    const toLocaleTimeString = Date.prototype.toLocaleTimeString;
+    const germanByDefault = vi.spyOn(Date.prototype, 'toLocaleTimeString').mockImplementation(function (
+      this: Date,
+      language,
+      options,
+    ) {
+      const namesNoLanguage = String(language ?? '') === '';
+      return toLocaleTimeString.call(this, namesNoLanguage ? 'de-DE' : language, options);
+    });
+    onTestFinished(() => germanByDefault.mockRestore());
+
+    const text = await lockedMessage(new Date(2026, 10, 10, 12, 0), new Date(2026, 10, 10, 15, 45));
+    expect(text).toMatch(/^Too many wrong PINs\. Try again at 3:45\sPM\.$/);
   });
 
   it('says to try again later when a lockout has no time', async () => {

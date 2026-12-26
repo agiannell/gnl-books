@@ -63,8 +63,8 @@ describe('the join requests section of the settings', () => {
   it('lists who is asking, by their email, with when', async () => {
     renderSettings({
       SettingsJoinRequests: requests(
-        request('r-1', 'alex@example.test', '2026-11-11T18:00:00.000Z'),
-        request('r-2', 'recruiter@example.test', '2026-11-12T18:00:00.000Z'),
+        request('r-1', 'alex@example.test', new Date(2026, 10, 11, 12).toISOString()),
+        request('r-2', 'recruiter@example.test', new Date(2026, 10, 12, 12).toISOString()),
       ),
     });
     const s = await section();

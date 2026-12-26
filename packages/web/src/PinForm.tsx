@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { useParentSession } from './ParentSessionProvider.tsx';
 import PinBox from './PinBox.tsx';
 import { Alert, Field } from './ui.tsx';
+import { formatClockTime } from './format.ts';
 
 // The PIN is 4 to 8 digits (packages/core/src/pin.ts). The API does not count a malformed
 // PIN as a wrong guess, but checking here saves the round trip.
@@ -15,7 +16,7 @@ function retryText(retryAt: Date | null) {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   const day = retryAt.toDateString() === tomorrow.toDateString() ? 'tomorrow ' : '';
-  return `Try again ${day}at ${retryAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+  return `Try again ${day}at ${formatClockTime(retryAt)}.`;
 }
 
 /**
