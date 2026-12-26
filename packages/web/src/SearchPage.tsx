@@ -1,6 +1,6 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Heading, Strong, Text, TextField } from '@radix-ui/themes';
+import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import Cover from './Cover.tsx';
@@ -9,6 +9,7 @@ import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
 import { seriesLabel } from './format.ts';
 import NotFound from './NotFound.tsx';
+import PageHeading from './PageHeading.tsx';
 import {
   ADD_TO_SHELF,
   IMPORT_BOOK,
@@ -262,9 +263,9 @@ export default function SearchPage() {
 
   return (
     <Flex direction="column" gap="5">
-      <Heading as="h1" size={{ initial: '7', sm: '8' }}>
+      <PageHeading titleParts={['Find a book', reader?.name]} size={{ initial: '7', sm: '8' }}>
         Find a book
-      </Heading>
+      </PageHeading>
       <form onSubmit={(event) => void search(event)}>
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 16rem' }}>

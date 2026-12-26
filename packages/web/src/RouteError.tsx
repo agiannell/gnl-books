@@ -1,5 +1,6 @@
-import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
+import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import { Link } from 'react-router';
+import PageHeading from './PageHeading.tsx';
 
 /** Shown in place of a page that crashed while rendering. React logs the error itself. */
 export default function RouteError() {
@@ -9,9 +10,9 @@ export default function RouteError() {
         <Text size="8" aria-hidden="true">
           🛠️
         </Text>
-        <Heading as="h1" size="6">
+        <PageHeading titleParts={['Something went wrong']} size="6">
           Something went wrong
-        </Heading>
+        </PageHeading>
         <Text color="gray">This page hit a problem. Going home or reloading usually fixes it.</Text>
         <Flex gap="3" wrap="wrap">
           <Button asChild size="3" variant="soft">

@@ -68,11 +68,15 @@ describe('App', () => {
       scrollTo.mockRestore();
     });
 
-    it('is left to the browser on Back', async () => {
+    it('is where the reader was on Back', async () => {
       const { router, scrollTo } = await moveAround();
+      vi.stubGlobal('scrollY', 640);
+      await act(() => router.navigate('/'));
+      vi.stubGlobal('scrollY', 0);
       await act(() => router.navigate(-1));
-      expect(scrollTo).not.toHaveBeenCalled();
+      expect(scrollTo).toHaveBeenLastCalledWith(0, 640);
       scrollTo.mockRestore();
+      vi.unstubAllGlobals();
     });
   });
 

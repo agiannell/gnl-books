@@ -1,11 +1,12 @@
-import { useApolloClient } from '@apollo/client/react';
-import { Button, Card, Flex, Grid, Heading, Text, TextField } from '@radix-ui/themes';
+import { useApolloClient, useQuery } from '@apollo/client/react';
+import { Button, Card, Flex, Grid, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
-import { ADD_MANUAL_BOOK, ADD_TO_SHELF, type ShelfName } from './queries.ts';
+import PageHeading from './PageHeading.tsx';
+import { ADD_MANUAL_BOOK, ADD_TO_SHELF, FAMILY, type FamilyData, type ShelfName } from './queries.ts';
 import { describeError } from './errors.ts';
 import { READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
@@ -22,6 +23,9 @@ function wholeNumber(text: string): number | null | undefined {
 export default function ManualAddPage() {
   const { profileId = '' } = useParams();
   const client = useApolloClient();
+  // The header asks for the family; this only names the reader in the tab's title.
+  const family = useQuery<FamilyData>(FAMILY, { fetchPolicy: 'cache-only' });
+  const reader = family.data?.family.profiles.find((profile) => profile.id === profileId);
   const [title, setTitle] = useState('');
   const [authors, setAuthors] = useState('');
   const [pages, setPages] = useState('');
@@ -122,9 +126,9 @@ export default function ManualAddPage() {
 
   return (
     <Flex direction="column" gap="5">
-      <Heading as="h1" size={{ initial: '7', sm: '8' }}>
+      <PageHeading titleParts={['Add a book', reader?.name]} size={{ initial: '7', sm: '8' }}>
         Add a book yourself
-      </Heading>
+      </PageHeading>
       <Card size="3" ref={card} tabIndex={-1}>
         <Flex direction="column" gap="4">
           {/* The question has its own form, so it sits outside this one. */}

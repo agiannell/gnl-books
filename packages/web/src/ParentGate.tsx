@@ -1,6 +1,7 @@
 import { LockClosedIcon, LockOpen1Icon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
+import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import type { ReactNode } from 'react';
+import PageHeading from './PageHeading.tsx';
 import { useParentSession } from './ParentSessionProvider.tsx';
 import PinForm from './PinForm.tsx';
 
@@ -31,9 +32,9 @@ export default function ParentGate({ children }: { children: ReactNode }) {
       <Flex direction="column" gap="4" align="stretch">
         <Flex align="center" gap="3">
           <LockOpen1Icon width={28} height={28} color="var(--accent-9)" aria-hidden="true" />
-          <Heading as="h1" size="6">
+          <PageHeading titleParts={['Parents only']} size="6">
             Parents only
-          </Heading>
+          </PageHeading>
         </Flex>
         <Text color="gray">Enter the parent PIN to change settings.</Text>
         <PinForm />

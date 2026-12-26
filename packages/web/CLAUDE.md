@@ -31,6 +31,7 @@ The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` eleme
 ## Architecture
 
 - `main.tsx` → `routes.tsx` (route definitions only; tests rebuild the tree with `createMemoryRouter(routes[0].children)`) → `App.tsx` (the header and `AuthGate`, so every page including 404 is behind sign-in). `AppHeader.tsx` (the reader, the gear, sign-out) sits outside the gate: it asks the API nothing when signed out, and never waits for what it asks.
+- **Every page's `h1` is `PageHeading`**: it sets the tab's title, and takes focus after a link or Back (`pageArrival.ts`). `ScrollRestoration` in `App` owns where a page opens.
 - **A page that throws while rendering** shows `RouteError` ("Something went wrong", Go home, Reload). The pages sit in a pathless route whose `errorElement` keeps the header; the root route's `errorElement` covers `App` itself failing.
 - **Auth and config:** `auth.ts` configures `react-oidc-context` (code + PKCE, long refresh token). `config.ts` holds the Cognito region, pool id, client id and hosted-UI URL as **literals copied from the stack outputs**; recreating the user pool means editing it.
 - **`apollo.ts`** builds the client from injected pieces (`getAccessToken`, `getParentToken`, `onUnauthenticated`, `fetch`), which is what lets tests pass a fake fetch. The bearer token goes on every request; `X-Parent-Token` only when a parent session is unlocked.

@@ -1,10 +1,11 @@
-import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
+import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useAuth } from 'react-oidc-context';
 import { useLocation } from 'react-router';
 import { isSessionExpired, type Renewal, renewEndedSession, subscribeSessionExpired } from './auth.ts';
 import { hasEndedSession } from './endedSession.ts';
 import { SESSION_EXPIRED } from './errors.ts';
+import PageHeading from './PageHeading.tsx';
 import { Alert, Loading } from './ui.tsx';
 
 /** Shows its children only to a signed-in user; everyone else gets a way to sign in. */
@@ -41,9 +42,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   return (
     <Card size="4" className="centered-card">
       <Flex direction="column" gap="4" align="start">
-        <Heading as="h1" size="6">
+        <PageHeading titleParts={['Sign in']} size="6">
           {expired ? SESSION_EXPIRED : 'Welcome back'}
-        </Heading>
+        </PageHeading>
         {/* The refused renew behind an expiry is already explained by the heading. */}
         {auth.error && !(expired && auth.error.source === 'renewSilent') && (
           <Alert>Sign-in failed: {auth.error.message}</Alert>
@@ -71,9 +72,9 @@ function Unreachable({ retrying, onRetry, onSignIn }: {
   return (
     <Card size="4" className="centered-card">
       <Flex direction="column" gap="4" align="start">
-        <Heading as="h1" size="6">
+        <PageHeading titleParts={['Couldn’t reach sign-in']} size="6">
           Couldn’t reach sign-in
-        </Heading>
+        </PageHeading>
         <Text size="3" role="alert">
           {retrying ? 'Trying again…' : 'Check your connection.'}
         </Text>

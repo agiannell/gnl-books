@@ -1,6 +1,7 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { Button, Card, Flex, Heading, Text, TextField } from '@radix-ui/themes';
+import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
+import PageHeading from './PageHeading.tsx';
 import { JOIN_REQUEST_DENIED, ME, REQUEST_TO_JOIN } from './queries.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
@@ -63,9 +64,9 @@ export default function JoinFamily({
     return (
       <Card size="4" className="centered-card">
         <Flex direction="column" gap="4" align="start">
-          <Heading as="h1" size="7">
+          <PageHeading titleParts={['Request sent']} size="7">
             Request sent
-          </Heading>
+          </PageHeading>
           <Text>
             If <strong>{parentEmail.trim()}</strong> belongs to a family, a parent can now approve you in{' '}
             <em>Parent settings</em>. Ask them to look there. The request lasts 7 days.
@@ -92,9 +93,9 @@ export default function JoinFamily({
       {/* noValidate: the browser's own email check would stop the submit with its own wording, and this page has its own. */}
       <form noValidate onSubmit={(event) => void submit(event)}>
         <Flex direction="column" gap="4">
-          <Heading as="h1" size="7">
+          <PageHeading titleParts={['Join a family']} size="7">
             Join a family
-          </Heading>
+          </PageHeading>
           <Text color="gray">
             Enter the email address of a parent in the family you want to join. They will see your request in their
             settings and can approve it with their PIN.

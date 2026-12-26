@@ -1,8 +1,9 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
+import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import { useState } from 'react';
 import CreateFamily from './CreateFamily.tsx';
 import JoinFamily from './JoinFamily.tsx';
+import PageHeading from './PageHeading.tsx';
 import { JOIN_REQUEST_DENIED } from './queries.ts';
 import { Loading } from './ui.tsx';
 
@@ -26,9 +27,9 @@ export default function NoFamily() {
     return (
       <Card size="4" className="centered-card">
         <Flex direction="column" gap="4" align="start">
-          <Heading as="h1" size="7">
+          <PageHeading titleParts={['Request declined']} size="7">
             Request declined
-          </Heading>
+          </PageHeading>
           <Text>A parent of that family declined your request to join.</Text>
           <Text color="gray">
             You can ask that family again after a week. Until then, you can ask another family, or set up a family of

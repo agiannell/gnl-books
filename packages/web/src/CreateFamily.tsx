@@ -1,7 +1,8 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { Button, Card, Flex, Heading, Text, TextField } from '@radix-ui/themes';
+import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
+import PageHeading from './PageHeading.tsx';
 import { CREATE_FAMILY, ME } from './queries.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
@@ -57,9 +58,9 @@ export default function CreateFamily() {
     <Card size="4" className="centered-card">
       <form onSubmit={(event) => void submit(event)}>
         <Flex direction="column" gap="4">
-          <Heading as="h1" size="7">
+          <PageHeading titleParts={['Set up your family']} size="7">
             Welcome to Family Library
-          </Heading>
+          </PageHeading>
           <Text color="gray">Keep track of what everyone in your family reads, and enjoy it together.</Text>
           <Field label="Family name">
             <TextField.Root
