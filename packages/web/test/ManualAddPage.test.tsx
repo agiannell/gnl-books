@@ -22,7 +22,7 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
 
 const made = { data: { addManualBook: { __typename: 'Book', id: 'book-9' } } };
 const shelved = {
-  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', rating: null, dateStarted: null, dateRead: null, readCount: 0, currentPage: null } },
+  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', rating: null, dateStarted: null, dateRead: null, readCount: 0, reads: [], currentPage: null } },
 };
 
 const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;

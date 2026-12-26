@@ -62,16 +62,17 @@ export async function seedDemoFamily(db: Db): Promise<void> {
         shelf: entry.shelf,
         date_added: entry.dateAdded,
         date_started: entry.dateStarted ?? null,
-        date_read: entry.dateRead ?? null,
+        date_read: entry.dateRead ?? entry.earlierReads?.[0] ?? null,
         current_page: entry.currentPage ?? null,
         rating: entry.rating ?? null,
         review: entry.review ?? null,
-        read_count: entry.shelf !== 'read' ? 0 : entry.readBefore ? 2 : 1,
+        read_count: (entry.shelf === 'read' ? 1 : 0) + (entry.earlierReads?.length ?? 0),
         updated_at: lastUpdated(entry, now),
       })),
     )
     .execute();
   const onRead = shelves.filter((entry) => entry.shelf === 'read');
+  const earlier = shelves.flatMap((entry) => (entry.earlierReads ?? []).map((dateRead) => ({ entry, dateRead })));
   await db
     .insertInto('reads')
     .values([
@@ -81,9 +82,7 @@ export async function seedDemoFamily(db: Db): Promise<void> {
         date_started: entry.dateStarted ?? null,
         date_read: entry.dateRead ?? null,
       })),
-      ...onRead
-        .filter((entry) => entry.readBefore !== undefined)
-        .map((entry, index) => ({ id: fixedId(7, index + 1), shelf_entry_id: entry.id, date_read: entry.readBefore! })),
+      ...earlier.map(({ entry, dateRead }, index) => ({ id: fixedId(7, index + 1), shelf_entry_id: entry.id, date_read: dateRead })),
     ])
     .execute();
   await db

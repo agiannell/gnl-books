@@ -45,6 +45,7 @@ const entry = {
   dateAdded: '2026-01-01',
   dateRead: null,
   readCount: 0,
+  reads: [],
   currentPage: null,
   book,
 };

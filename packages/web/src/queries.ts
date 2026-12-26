@@ -72,6 +72,7 @@ export const PROFILE = gql`
         rating
         dateAdded
         dateRead
+        readCount
         currentPage
         book {
           id
@@ -111,6 +112,11 @@ const ENTRY_FIELDS = `
   dateRead
   readCount
   currentPage
+  reads {
+    id
+    dateStarted
+    dateRead
+  }
 `;
 
 // The book page finds its entry in the reader's shelf by book id: a family's shelf is small,
@@ -173,6 +179,46 @@ export const FINISH_BOOK = gql`
 export const SET_READING_DATES = gql`
   mutation SetReadingDates($shelfEntryId: ID!, $dateStarted: String, $dateRead: String) {
     setReadingDates(shelfEntryId: $shelfEntryId, dateStarted: $dateStarted, dateRead: $dateRead) {
+      ${ENTRY_FIELDS}
+    }
+  }
+`;
+
+export const READ_AGAIN = gql`
+  mutation ReadAgain($shelfEntryId: ID!) {
+    readAgain(shelfEntryId: $shelfEntryId) {
+      ${ENTRY_FIELDS}
+    }
+  }
+`;
+
+export const STOP_READING_AGAIN = gql`
+  mutation StopReadingAgain($shelfEntryId: ID!) {
+    stopReadingAgain(shelfEntryId: $shelfEntryId) {
+      ${ENTRY_FIELDS}
+    }
+  }
+`;
+
+export const ADD_READ = gql`
+  mutation AddRead($shelfEntryId: ID!, $dateRead: String) {
+    addRead(shelfEntryId: $shelfEntryId, dateRead: $dateRead) {
+      ${ENTRY_FIELDS}
+    }
+  }
+`;
+
+export const SET_READ_DATES = gql`
+  mutation SetReadDates($readId: ID!, $dateStarted: String, $dateRead: String) {
+    setReadDates(readId: $readId, dateStarted: $dateStarted, dateRead: $dateRead) {
+      ${ENTRY_FIELDS}
+    }
+  }
+`;
+
+export const REMOVE_READ = gql`
+  mutation RemoveRead($readId: ID!) {
+    removeRead(readId: $readId) {
       ${ENTRY_FIELDS}
     }
   }
@@ -428,6 +474,11 @@ export const ADD_TO_SHELF = gql`
       dateRead
       readCount
       currentPage
+      reads {
+        id
+        dateStarted
+        dateRead
+      }
     }
   }
 `;
@@ -528,6 +579,7 @@ export interface ShelfItem {
   /** `YYYY-MM-DD`, as is `dateRead`. */
   dateAdded: string;
   dateRead: string | null;
+  readCount: number;
   currentPage: number | null;
   book: {
     id: string;
@@ -541,6 +593,12 @@ export interface ShelfItem {
   };
 }
 
+export interface Read {
+  id: string;
+  dateStarted: string | null;
+  dateRead: string | null;
+}
+
 /** One entry on the book page: what can be edited, and the book it is about. */
 export interface BookPageEntry {
   id: string;
@@ -551,6 +609,7 @@ export interface BookPageEntry {
   dateStarted: string | null;
   dateRead: string | null;
   readCount: number;
+  reads: Read[];
   currentPage: number | null;
   book: {
     id: string;

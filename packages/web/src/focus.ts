@@ -1,6 +1,18 @@
+import type { MouseEvent } from 'react';
+
+// Safari does not focus a button that is clicked. A click made by the Enter key has no `detail`.
+export function focusClicked(event: MouseEvent<HTMLButtonElement>) {
+  if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
+}
+
 export const focusWithoutScrolling = (element: HTMLElement | null) => {
   element?.focus({ preventScroll: true });
 };
+
+// A button that was pressed may have lost focus. Anyone who has moved on keeps theirs.
+export function refocus(target: HTMLElement | null, pressed: Element | null) {
+  if (document.activeElement === pressed || document.activeElement === document.body) focusWithoutScrolling(target);
+}
 
 // Browsers differ on whether a mouse user sees a ring on focus moved by script, so index.css hides it.
 export const focusWithoutRing = (element: HTMLElement) => {

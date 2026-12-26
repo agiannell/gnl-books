@@ -35,6 +35,10 @@ const saved = (over: Record<string, unknown> = {}) => ({
   dateRead: TODAY,
   readCount: 1,
   currentPage: null,
+  reads:
+    over.shelf && over.shelf !== 'READ'
+      ? []
+      : [{ __typename: 'Read', id: 'r-1', dateStarted: null, dateRead: 'dateRead' in over ? over.dateRead : TODAY }],
   ...over,
 });
 

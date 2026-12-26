@@ -75,7 +75,7 @@ export function createApolloClient({ getAccessToken, getParentToken, onUnauthent
   });
   return new ApolloClient({
     link: ApolloLink.from([rereadAfterChange(), expiry, authorization, new HttpLink({ uri: '/graphql', ...(fetch && { fetch }) })]),
-    cache: new InMemoryCache(),
+    cache: new InMemoryCache({ typePolicies: { ShelfEntry: { fields: { reads: { merge: false } } } } }),
     defaultOptions: { watchQuery: { context: { [WATCHED]: true } } },
   });
 }

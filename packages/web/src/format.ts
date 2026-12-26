@@ -17,6 +17,8 @@ export function formatDate(date: string): string {
   return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(LANGUAGE, { timeZone: 'UTC', ...DAY });
 }
 
+export const timesRead = (count: number) => (count === 1 ? 'Read once' : `Read ${count} times`);
+
 /** "Dog Man #2", "Dog Man #2.5", or just the series name when the position is unknown; null outside a series. */
 export const seriesLabel = (book: { seriesName: string | null; seriesPosition: number | null }) =>
   book.seriesName && (book.seriesPosition === null ? book.seriesName : `${book.seriesName} #${book.seriesPosition}`);

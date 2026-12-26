@@ -34,6 +34,8 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0], options
   return Object.assign(api, { client, router });
 };
 
+const read = (id: string, dateRead: unknown = null, dateStarted: unknown = null) => ({ __typename: 'Read', id, dateStarted, dateRead });
+
 const entryFields = (over: Record<string, unknown> = {}) => ({
   __typename: 'ShelfEntry',
   id: 'e-1',
@@ -44,6 +46,8 @@ const entryFields = (over: Record<string, unknown> = {}) => ({
   dateRead: null,
   readCount: 0,
   currentPage: null,
+  // As the API does, a book on Read has at least the one read.
+  reads: over.shelf === 'READ' ? [read('r-1', over.dateRead, over.dateStarted)] : [],
   ...over,
 });
 
@@ -80,6 +84,7 @@ const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ mess
 const PATH = '/p/p-2/book/b-1';
 const lastCall = (api: ReturnType<typeof fakeApi>) => api.variables[api.variables.length - 1];
 const names = (api: ReturnType<typeof fakeApi>) => api.calls.map((c) => c.operationName);
+const datesStatus = () => within(screen.getByRole('region', { name: 'Edit dates' })).getByRole('status');
 
 describe('BookPage', () => {
   it('shows the book and where it is on the reader’s shelf, asking for the profile in the address', async () => {
@@ -793,16 +798,13 @@ describe('BookPage', () => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Want to read' }));
       expect(names(api)).not.toContain('AddToShelf');
     });
-
-    it('says only the latest read goes for a book read more than once', async () => {
-      await openRead({ readCount: 2 });
-      expect(screen.getByText(/It has been read 2 times. Only the latest, finished Feb 14, 2026/)).toBeTruthy();
-    });
   });
 
   describe('moving a book to Read', () => {
     const movedTo = (dateRead: string | null) => ({
-      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, readCount: 1, currentPage: null } },
+      data: {
+        addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, readCount: 1, currentPage: null, reads: [read('r-1', dateRead)] },
+      },
     });
     const open = async (entry: Record<string, unknown> = {}) => {
       const api = renderAt(PATH, { BookPage: bookPage(entry), AddToShelf: movedTo(null) });
@@ -897,7 +899,7 @@ describe('BookPage', () => {
       await user.click(save);
       expect(await screen.findByText(/Finished Jun 1, 2004/)).toBeTruthy();
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateRead: '2004-06-01' });
-      expect(screen.getByRole('status').textContent).toBe('Finish date saved');
+      expect(datesStatus().textContent).toBe('Finish date saved');
       expect(document.activeElement).toBe(input);
     });
 
@@ -917,7 +919,7 @@ describe('BookPage', () => {
       await waitFor(() => expect(screen.queryByText(/Finished Feb/)).toBeNull());
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateRead: null });
       expect(input.value).toBe('');
-      expect(screen.getByRole('status').textContent).toBe('Finish date cleared');
+      expect(datesStatus().textContent).toBe('Finish date cleared');
     });
 
     const refusal = failure('A book cannot be finished on a day that has not happened yet');
@@ -1030,7 +1032,7 @@ describe('BookPage', () => {
     });
 
     it('shows as soon as a book is started', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null };
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, reads: [] };
       renderAt(PATH, {
         BookPage: bookPage(),
         AddToShelf: { data: { addToShelf: { ...moved, dateStarted: '2026-02-01', dateRead: null } } },
@@ -1045,7 +1047,7 @@ describe('BookPage', () => {
       await user.click(save);
       expect(await screen.findByText(/Started Feb 1, 2026/)).toBeTruthy();
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-02-01' });
-      expect(screen.getByRole('status').textContent).toBe('Start date saved');
+      expect(datesStatus().textContent).toBe('Start date saved');
     });
 
     it('is sent alone when the finish date is unchanged', async () => {
@@ -1069,7 +1071,7 @@ describe('BookPage', () => {
       await user.click(save);
       await screen.findByText(/Started Mar 1, 2026 · Finished Mar 9, 2026/);
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-03-01', dateRead: '2026-03-09' });
-      expect(screen.getByRole('status').textContent).toBe('Dates saved');
+      expect(datesStatus().textContent).toBe('Dates saved');
     });
 
     it('can be cleared, leaving the finish date alone', async () => {
@@ -1081,7 +1083,7 @@ describe('BookPage', () => {
       await waitFor(() => expect(summary()).toBe('On Sam’s shelf: Read · Finished Feb 14, 2026'));
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: null });
       expect(started.value).toBe('');
-      expect(screen.getByRole('status').textContent).toBe('Start date cleared');
+      expect(datesStatus().textContent).toBe('Start date cleared');
       expect(document.activeElement).toBe(started);
     });
 
@@ -1135,7 +1137,7 @@ describe('BookPage', () => {
     });
 
     it('forgets what was typed in a finish box once the book leaves Read', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null };
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, reads: [] };
       renderAt(PATH, {
         BookPage: read(null, '2026-02-14'),
         AddToShelf: { data: { addToShelf: { ...moved, dateStarted: null, dateRead: null } } },
@@ -1173,7 +1175,9 @@ describe('BookPage', () => {
       const review = screen.getByLabelText(/what did you think/i);
       review.focus();
       await act(async () => release(answer));
-      await waitFor(() => expect(screen.getByRole(role).textContent).not.toBe(''));
+      await waitFor(() =>
+        expect(within(screen.getByRole('region', { name: 'Edit dates' })).getByRole(role).textContent).not.toBe(''),
+      );
       expect(document.activeElement).toBe(review);
     });
 
@@ -1276,6 +1280,7 @@ describe('BookPage', () => {
       shelf: 'TO_READ',
       rating: null,
       dateRead: null,
+      readCount: 0,
       currentPage: null,
       book: { __typename: 'Book', id: 'b-1', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, coverUrl: null, seriesName: null, seriesPosition: null },
       ...over,

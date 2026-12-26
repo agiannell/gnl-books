@@ -43,11 +43,13 @@ function PickedDate({ disabled, onPick, onCancel }: { disabled: boolean; onPick:
 
 // Last time's choice comes first, with focus, so a run of old books is one extra press each.
 export default function FinishQuestion({
+  choices = Object.keys(CHOICE_LABELS) as FinishChoice[],
   firstChoice,
   disabled = false,
   onAnswer,
   onCancel,
 }: {
+  choices?: FinishChoice[];
   firstChoice: FinishChoice;
   disabled?: boolean;
   onAnswer: (answer: FinishAnswer) => void;
@@ -55,7 +57,6 @@ export default function FinishQuestion({
 }) {
   const questionId = useId();
   const [picking, setPicking] = useState(false);
-  const choices = Object.keys(CHOICE_LABELS) as FinishChoice[];
   const ordered = [firstChoice, ...choices.filter((choice) => choice !== firstChoice)];
 
   return (

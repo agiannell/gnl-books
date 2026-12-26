@@ -1,15 +1,18 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Grid, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type FormEvent, type MouseEvent, type Ref, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type FormEvent, type Ref, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
+import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
-import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
-import { formatDate, seriesLabel } from './format.ts';
+import { focusBelowHeader, focusWithoutScrolling, refocus } from './focus.ts';
+import { formatDate, seriesLabel, timesRead } from './format.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
+import { StartButton, StopReadingAgain } from './ReadingButtons.tsx';
+import ReadsPanel from './ReadsPanel.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
 import {
   ADD_TO_SHELF,
@@ -19,15 +22,18 @@ import {
   FINISH_BOOK,
   LOG_PROGRESS,
   RATE_BOOK,
+  READ_AGAIN,
   REVIEW_BOOK,
   SET_READING_DATES,
   type ShelfName,
+  STOP_READING_AGAIN,
 } from './queries.ts';
-import { moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
+import { keptOnReadNotice, moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { useAnswered } from './useAnswered.ts';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
-import { type Edit, useEdit } from './useEdit.ts';
+import { dropCachedGoals, type Edit, useEdit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
 const MOVES: Record<ShelfName, ShelfName[]> = {
@@ -123,28 +129,6 @@ function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
   );
 }
 
-function StartReading({ start, busy }: { start: (reportFailure: (message: string) => void) => void; busy: boolean }) {
-  const [problem, setProblem] = useState<string | null>(null);
-
-  function press(event: MouseEvent<HTMLButtonElement>) {
-    if (busy) return;
-    // Safari does not focus a button that is clicked.
-    event.currentTarget.focus({ preventScroll: true });
-    setProblem(null);
-    start(setProblem);
-  }
-
-  return (
-    <Flex direction="column" gap="3" align="start">
-      {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-      <Button type="button" size="3" aria-disabled={busy} data-disabled={busy || undefined} onClick={press}>
-        Start reading
-      </Button>
-      {problem && <Alert>{problem}</Alert>}
-    </Flex>
-  );
-}
-
 function Progress({ entry, edit, busy, headingRef }: {
   entry: BookPageEntry;
   edit: Edit;
@@ -193,11 +177,6 @@ function Progress({ entry, edit, busy, headingRef }: {
   );
 }
 
-// A button that was pressed may have lost focus. Anyone who has moved on keeps theirs.
-function refocus(target: HTMLElement | null, pressed: Element | null) {
-  if (document.activeElement === pressed || document.activeElement === document.body) focusWithoutScrolling(target);
-}
-
 function Finish({ finish, busy }: {
   finish: (dateRead: string | null, reportFailure: (message: string) => void) => Promise<boolean>;
   busy: boolean;
@@ -234,17 +213,6 @@ function Finish({ finish, busy }: {
   );
 }
 
-const DATE_WORDS = {
-  dateStarted: { label: 'Date started', name: 'Start date' },
-  dateRead: { label: 'Date finished', name: 'Finish date' },
-};
-type DateField = keyof typeof DATE_WORDS;
-
-// Safari does not focus a button that is clicked. A click made by the Enter key has no `detail`.
-function focusClicked(event: MouseEvent<HTMLButtonElement>) {
-  if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
-}
-
 function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
   entry: BookPageEntry;
   profileId: string;
@@ -252,128 +220,85 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
   busy: boolean;
   onFinishDateSaved: () => void;
 }) {
-  const fields: DateField[] = entry.shelf === 'READ' ? ['dateStarted', 'dateRead'] : ['dateStarted'];
-  // Holds a field only once the reader types in it, so that a date changed elsewhere still shows.
-  const [typed, setTyped] = useState<Partial<Record<DateField, string>>>({});
-  const [announcement, setAnnouncement] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-  const inputs = useRef<Partial<Record<DateField, HTMLInputElement | null>>>({});
-  const { row: saveRow, hold } = useHeldPosition<HTMLDivElement>(!busy);
-  const saved = (field: DateField) => entry[field] ?? '';
-  const changed = fields.filter((field) => typed[field] && typed[field] !== saved(field));
-  const unavailable = busy || changed.length === 0;
-
-  async function save(changes: Partial<Record<DateField, string | null>>, pressed: Element | null) {
-    const sent = fields.filter((field) => field in changes);
-    const typedAtPress = typed;
-    setAnnouncement('');
-    setProblem(null);
-    // The line under the title can grow or shrink by a line.
-    hold();
-    const worked = await edit(
+  function save(changes: DateChanges, reportFailure: (message: string) => void) {
+    return edit(
       {
         mutation: SET_READING_DATES,
         variables: { shelfEntryId: entry.id, ...changes },
-        // Every year's goal is dropped from the cache, as the finish date can leave one year for another.
         ...('dateRead' in changes && {
           update: (cache) => {
-            cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' });
+            dropCachedGoals(profileId)(cache);
             // Not after the await: the card must be gone before `useHeldPosition` measures how far the row moved.
             onFinishDateSaved();
           },
         }),
       },
-      setProblem,
+      reportFailure,
     );
-    refocus(inputs.current[sent[0]!] ?? null, pressed);
-    if (!worked) return;
-
-    setTyped((now) => {
-      const left = { ...now };
-      for (const field of fields) {
-        if (now[field] === typedAtPress[field] && (field in changes || now[field] === '')) delete left[field];
-      }
-      return left;
-    });
-    const what = sent.length > 1 ? 'Dates' : DATE_WORDS[sent[0]!].name;
-    setAnnouncement(`${what} ${changes[sent[0]!] ? 'saved' : 'cleared'}`);
   }
 
   return (
     <Panel id="dates-heading" title="Edit dates">
-      <form
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (unavailable) return;
-          const changes = Object.fromEntries(changed.map((field) => [field, typed[field]!]));
-          void save(changes, (event.nativeEvent as SubmitEvent).submitter);
-        }}
-      >
-        <Flex direction="column" gap="3" align="start">
-          <Flex gap="3" wrap="wrap" width="100%">
-            {fields.map((field) => (
-              <Flex key={field} direction="column" gap="2" role="group" aria-label={DATE_WORDS[field].name} style={{ flex: '1 1 10rem' }}>
-                <Field label={DATE_WORDS[field].label}>
-                  <TextField.Root
-                    ref={(input) => void (inputs.current[field] = input)}
-                    size="3"
-                    type="date"
-                    value={typed[field] ?? saved(field)}
-                    onChange={(event) => setTyped({ ...typed, [field]: event.target.value })}
-                  />
-                </Field>
-                {/* Hidden, not removed, so that nothing below moves when a date comes or goes. */}
-                <Button
-                  type="button"
-                  size="3"
-                  variant="soft"
-                  color="gray"
-                  aria-disabled={busy}
-                  data-disabled={busy || undefined}
-                  style={{ alignSelf: 'flex-start', visibility: saved(field) ? undefined : 'hidden' }}
-                  onClick={(event) => {
-                    if (busy) return;
-                    focusClicked(event);
-                    void save({ [field]: null }, event.currentTarget);
-                  }}
-                >
-                  I don’t remember
-                </Button>
-              </Flex>
-            ))}
-          </Flex>
-          <Flex ref={saveRow}>
-            {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-            <Button type="submit" size="3" aria-disabled={unavailable} data-disabled={unavailable || undefined} onClick={focusClicked}>
-              {fields.length > 1 ? 'Save dates' : 'Save date'}
-            </Button>
-          </Flex>
-        </Flex>
-      </form>
-      {problem && <Alert>{problem}</Alert>}
-      <VisuallyHidden role="status">{announcement}</VisuallyHidden>
+      <DatesForm
+        fields={entry.shelf === 'READ' ? ['dateStarted', 'dateRead'] : ['dateStarted']}
+        savedDates={entry}
+        busy={busy}
+        onSave={save}
+      />
     </Panel>
   );
 }
 
-function Move({ entry, move, busy }: {
+function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }: {
   entry: BookPageEntry;
   move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => void;
+  readAgain: (reportFailure: (message: string) => void) => void;
+  showReads: () => void;
+  headingRef: Ref<HTMLHeadingElement>;
   busy: boolean;
+  answered: boolean;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState<ShelfName | null>(null);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
+  const [keptFrom, setKeptFrom] = useState<ShelfName | null>(null);
+  const showReadsButton = useRef<HTMLButtonElement>(null);
+  const [focusInQuestion, setFocusInQuestion] = useState(false);
+  const trackFocus = {
+    onFocus: () => setFocusInQuestion(true),
+    onBlur: (event: FocusEvent) => setFocusInQuestion(event.currentTarget.contains(event.relatedTarget)),
+  };
   const moveButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
   const moveButton = useRef<HTMLButtonElement>(null);
   const { row: shelfButtons, hold } = useHeldPosition<HTMLDivElement>(!busy);
   const question = confirming && moveQuestion(entry.shelf, confirming, entry);
+  const notice = keptFrom && keptOnReadNotice(entry.shelf, keptFrom, entry.reads.length);
 
   useEffect(() => {
     if (confirming) focusBelowHeader(moveButton.current);
   }, [confirming]);
+
+  useEffect(() => {
+    if (keptFrom) focusBelowHeader(showReadsButton.current);
+  }, [keptFrom]);
+
+  // What was asked about the reads as they were must not be answered about others.
+  const reads = JSON.stringify(entry.reads);
+  const [readsBefore, setReadsBefore] = useState(reads);
+  const [closedUnderReader, setClosedUnderReader] = useState(0);
+  if (reads !== readsBefore) {
+    setReadsBefore(reads);
+    if ((confirming || keptFrom) && focusInQuestion) setClosedUnderReader((times) => times + 1);
+    setConfirming(null);
+    setKeptFrom(null);
+  }
+
+  useEffect(() => {
+    if (!closedUnderReader) return;
+    // The move buttons can still be disabled, so the group around them takes it.
+    if (document.activeElement === document.body) focusWithoutScrolling(shelfButtons.current);
+  }, [closedUnderReader]);
 
   // "Start reading" moves the book from outside this panel, which may still be asking or refusing.
   const [shelfBefore, setShelfBefore] = useState(entry.shelf);
@@ -381,13 +306,19 @@ function Move({ entry, move, busy }: {
     setShelfBefore(entry.shelf);
     setAsking(false);
     setConfirming(null);
+    setKeptFrom(null);
     setProblem(null);
   }
 
   function choose(shelf: ShelfName) {
     setProblem(null);
+    setKeptFrom(null);
     if (shelf === 'READ') return setAsking(true);
     setAsking(false);
+    if (keptOnReadNotice(entry.shelf, shelf, entry.reads.length)) {
+      setConfirming(null);
+      return setKeptFrom(shelf);
+    }
     if (entry.shelf === 'READ') return setConfirming(shelf);
     moveBack(shelf);
   }
@@ -410,13 +341,14 @@ function Move({ entry, move, busy }: {
   }
 
   function cancel() {
-    moveButtons.current[confirming ?? 'READ']?.focus();
+    moveButtons.current[confirming ?? keptFrom ?? 'READ']?.focus();
     setAsking(false);
     setConfirming(null);
+    setKeptFrom(null);
   }
 
   return (
-    <Panel id="move-heading" title="Move to">
+    <Panel id="move-heading" title="Move to" headingRef={headingRef}>
       <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1}>
         {MOVES[entry.shelf].map((shelf) => (
           <Button
@@ -437,20 +369,53 @@ function Move({ entry, move, busy }: {
         <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
       )}
       {confirming && (
-        <Flex direction="column" gap="2">
+        <Flex {...trackFocus} direction="column" gap="2">
           <Text size="3" role="status">
             {question}
           </Text>
           <Flex gap="2">
+            {/* Not `disabled`, which could not take the focus while the page is still loading. */}
             <Button
               ref={moveButton}
               type="button"
               size="3"
               className="below-header"
-              disabled={busy}
-              onClick={() => moveBack(confirming)}
+              aria-disabled={busy || !answered}
+              data-disabled={busy || !answered || undefined}
+              onClick={() => !busy && answered && moveBack(confirming)}
             >
               Move it
+            </Button>
+            <Button type="button" size="3" variant="soft" color="gray" onClick={cancel}>
+              Cancel
+            </Button>
+          </Flex>
+        </Flex>
+      )}
+      {notice && (
+        <Flex {...trackFocus} direction="column" gap="2">
+          <Text size="3" role="status">
+            {notice}
+          </Text>
+          <Flex gap="2" wrap="wrap">
+            <Button ref={showReadsButton} type="button" size="3" className="below-header" onClick={showReads}>
+              Show the reads
+            </Button>
+            {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
+            <Button
+              type="button"
+              size="3"
+              variant="soft"
+              aria-disabled={busy}
+              data-disabled={busy || undefined}
+              onClick={(event) => {
+                if (busy) return;
+                event.currentTarget.focus({ preventScroll: true });
+                setProblem(null);
+                readAgain(setProblem);
+              }}
+            >
+              Read it again
             </Button>
             <Button type="button" size="3" variant="soft" color="gray" onClick={cancel}>
               Cancel
@@ -476,6 +441,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });
+  const answered = useAnswered(loading, error);
   const { edit, run, busy, error: editError } = useEdit();
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const client = useApolloClient();
@@ -486,6 +452,10 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const [removing, setRemoving] = useState(false);
   const cardPlace = useRef<HTMLDivElement>(null);
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
+  const stoppedHere = useRef(false);
+  const [shelfAnnouncement, setShelfAnnouncement] = useState('');
+  const readsList = useRef<HTMLUListElement>(null);
+  const moveHeading = useRef<HTMLHeadingElement>(null);
 
   // An effect, because the finishing panel is only surely gone once React has rendered.
   useEffect(() => {
@@ -520,6 +490,8 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   const { book } = entry;
   const seriesText = seriesLabel(book);
+  const readSeveralTimes = entry.shelf === 'READ' && entry.reads.length > 1;
+  const readingAgain = entry.shelf === 'CURRENTLY_READING' && entry.reads.length > 0;
   const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => {
     setKeptHeight(null);
     return run(
@@ -542,6 +514,31 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     if (!heading || !startedHere.current) return;
     startedHere.current = false;
     if (document.activeElement === document.body) focusBelowHeader(heading);
+  }
+
+  async function readAgain(reportFailure: (message: string) => void) {
+    setShelfAnnouncement('');
+    // Or the card for the last finish would come back with the book.
+    closeCelebration();
+    setKeptHeight(null);
+    startedHere.current = true;
+    const change = { mutation: READ_AGAIN, variables: { shelfEntryId: entry!.id } };
+    if (await edit(change, reportFailure)) setShelfAnnouncement(`Moved to ${SHELF_NAMES.CURRENTLY_READING}`);
+    else startedHere.current = false;
+  }
+
+  async function stopReadingAgain(reportFailure: (message: string) => void) {
+    setShelfAnnouncement('');
+    stoppedHere.current = true;
+    const change = { mutation: STOP_READING_AGAIN, variables: { shelfEntryId: entry!.id } };
+    if (await edit(change, reportFailure)) setShelfAnnouncement(`Moved back to ${SHELF_NAMES.READ}`);
+    else stoppedHere.current = false;
+  }
+
+  function focusReadItAgain(button: HTMLButtonElement | null) {
+    if (!button || !stoppedHere.current) return;
+    stoppedHere.current = false;
+    if (document.activeElement === document.body) focusBelowHeader(button);
   }
 
   const finish = async (dateRead: string | null, reportFailure: (message: string) => void) => {
@@ -599,8 +596,14 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
             )}
             <Text as="p" size="3">
               On {data.profile.name}’s shelf: <Strong>{SHELF_NAMES[entry.shelf]}</Strong>
-              {entry.shelf !== 'TO_READ' && entry.dateStarted && <> · Started {formatDate(entry.dateStarted)}</>}
-              {entry.shelf === 'READ' && entry.dateRead && <> · Finished {formatDate(entry.dateRead)}</>}
+              {readSeveralTimes ? (
+                <> · {timesRead(entry.reads.length)}</>
+              ) : (
+                <>
+                  {entry.shelf !== 'TO_READ' && entry.dateStarted && <> · Started {formatDate(entry.dateStarted)}</>}
+                  {entry.shelf === 'READ' && entry.dateRead && <> · Finished {formatDate(entry.dateRead)}</>}
+                </>
+              )}
             </Text>
           </Flex>
         </div>
@@ -613,8 +616,31 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       {editError && <Alert>{editError}</Alert>}
 
       {entry.shelf === 'TO_READ' && (
-        <StartReading key={`start-${entry.id}`} start={(reportFailure) => void startReading(reportFailure)} busy={busy} />
+        <StartButton
+          key={`start-${entry.id}`}
+          label="Start reading"
+          start={(reportFailure) => void startReading(reportFailure)}
+          busy={busy}
+        />
       )}
+      {entry.shelf === 'READ' && (
+        <StartButton
+          key={`again-${entry.id}`}
+          label="Read it again"
+          start={(reportFailure) => void readAgain(reportFailure)}
+          busy={busy}
+          buttonRef={focusReadItAgain}
+        />
+      )}
+      {readingAgain && (
+        <StopReadingAgain
+          key={`stop-${entry.id}`}
+          stop={(reportFailure) => void stopReadingAgain(reportFailure)}
+          busy={busy}
+          pageLogged={Boolean(entry.currentPage)}
+        />
+      )}
+      {(entry.reads.length > 0 || shelfAnnouncement) && <VisuallyHidden role="status">{shelfAnnouncement}</VisuallyHidden>}
 
       <Grid columns={{ initial: '1', md: '2' }} gap="4">
         {entry.shelf === 'CURRENTLY_READING' && (
@@ -642,10 +668,32 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         )}
         <Rating entry={entry} edit={edit} busy={busy} />
         <Review key={`review-${entry.id}`} entry={entry} edit={edit} busy={busy} />
-        <Move key={`move-${entry.id}`} entry={entry} move={move} busy={busy} />
+        <Move
+          key={`move-${entry.id}`}
+          entry={entry}
+          move={move}
+          readAgain={(reportFailure) => void readAgain(reportFailure)}
+          showReads={() => focusBelowHeader(readsList.current)}
+          headingRef={moveHeading}
+          busy={busy}
+          answered={answered}
+        />
         {/* After "Move to", so that moving a book to Read does not push that panel down. */}
+        <ReadsPanel
+          key={`reads-${entry.id}`}
+          entry={entry}
+          profileId={profileId}
+          edit={edit}
+          busy={busy}
+          answered={answered}
+          listRef={readsList}
+          onReadsChanging={closeCardInPlace}
+          onPanelGone={() => {
+            if (document.activeElement === document.body) focusBelowHeader(moveHeading.current);
+          }}
+        />
         {/* Keyed by the shelf too, so that nothing typed for a field that was hidden comes back. */}
-        {entry.shelf !== 'TO_READ' && (
+        {entry.shelf !== 'TO_READ' && !readSeveralTimes && (
           <EditDates
             key={`dates-${entry.id}-${entry.shelf}`}
             entry={entry}
