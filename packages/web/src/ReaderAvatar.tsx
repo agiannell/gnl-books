@@ -2,7 +2,7 @@ import { PersonIcon } from '@radix-ui/react-icons';
 import type { ProfileSummary } from './queries.ts';
 import { readerColor } from './readerLook.ts';
 
-/** The reader's face in their color, for the eye only: their name is always beside it. */
+// Hidden from screen readers because the name is always beside it.
 export default function ReaderAvatar({ reader, size }: { reader: ProfileSummary; size?: 'sm' | 'xs' }) {
   return (
     <span
