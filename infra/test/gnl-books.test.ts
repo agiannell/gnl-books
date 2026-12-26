@@ -596,5 +596,34 @@ describe('api', () => {
     it('is not sent to the site bucket', () => {
       expect(originOf(distributionConfig().DefaultCacheBehavior).OriginCustomHeaders).toBeUndefined();
     });
+
+    const apiFunction = () => {
+      const [entry] = Object.entries(template.findResources('AWS::Lambda::Function')).filter(([id]) =>
+        id.startsWith('GraphqlFunction'),
+      );
+      return entry![1];
+    };
+
+    it('tells the API which secret to check the header against', () => {
+      expect(apiFunction().Properties.Environment.Variables.ORIGIN_SECRET_ARN).toEqual({ Ref: originSecret().id });
+    });
+
+    it('lets the API read it, at any version stage, and no secret beyond the other two', () => {
+      const roleId = apiFunction().Properties.Role['Fn::GetAtt'][0];
+      const statements = Object.values(template.findResources('AWS::IAM::Policy'))
+        .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(roleId))
+        .flatMap((policy) => policy.Properties.PolicyDocument.Statement as { Action: unknown; Resource: unknown }[])
+        .filter((statement) => JSON.stringify(statement.Action).includes('secretsmanager:'));
+      expect(statements).toHaveLength(3);
+      expect(statements).toContainEqual({
+        Effect: 'Allow',
+        Action: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
+        Resource: { Ref: originSecret().id },
+      });
+    });
+
+    it('updates the API only after its role has the new permissions', () => {
+      expect(apiFunction().DependsOn).toContainEqual(expect.stringContaining('GraphqlFunctionServiceRoleDefaultPolicy'));
+    });
   });
 });
