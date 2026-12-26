@@ -516,6 +516,19 @@ describe('sign-in branding', () => {
     expect(Buffer.from(assets[2]!.Bytes, 'base64').toString()).toContain('fill="#f76b15"');
   });
 
+  // Cognito fails the deploy for a logo outside this range.
+  it('gives every logo a width to height ratio from 1:1 to 4:1', () => {
+    const logos = (branding().Assets as { Category: string; Bytes: string }[]).filter((a) => a.Category.includes('LOGO'));
+    expect(logos.length).toBeGreaterThan(0);
+    for (const logo of logos) {
+      const png = Buffer.from(logo.Bytes, 'base64');
+      expect(png.toString('ascii', 12, 16)).toBe('IHDR');
+      const ratio = png.readUInt32BE(16) / png.readUInt32BE(20);
+      expect(ratio).toBeGreaterThanOrEqual(1);
+      expect(ratio).toBeLessThanOrEqual(4);
+    }
+  });
+
   it('follows the reader’s light or dark setting', () => {
     expect(branding().Settings.categories.global.colorSchemeMode).toBe('DYNAMIC');
   });
