@@ -1,5 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatDate, stars } from '../src/format.ts';
+import { formatClockTime, formatDate, formatLocalDay, stars } from '../src/format.ts';
+
+const inTimeZone = <Result>(zone: string, read: () => Result) => {
+  vi.stubEnv('TZ', zone);
+  try {
+    return read();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+};
+
+describe('formatLocalDay', () => {
+  it.each([
+    ['America/Los_Angeles', 'Nov 10, 2026'],
+    ['Asia/Tokyo', 'Nov 11, 2026'],
+  ])('writes the day it was in %s', (zone, text) => {
+    expect(inTimeZone(zone, () => formatLocalDay('2026-11-11T02:00:00.000Z'))).toBe(text);
+  });
+});
+
+describe('formatClockTime', () => {
+  it.each([
+    ['America/Los_Angeles', /^6:00\sPM$/],
+    ['Asia/Tokyo', /^11:00\sAM$/],
+  ])('writes the time it was in %s', (zone, text) => {
+    expect(inTimeZone(zone, () => formatClockTime(new Date('2026-11-11T02:00:00.000Z')))).toMatch(text);
+  });
+});
 
 describe('formatDate', () => {
   it.each([

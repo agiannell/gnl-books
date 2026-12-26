@@ -1,3 +1,12 @@
+// US English like the words around them, not the browser's language.
+const LANGUAGE = 'en-US';
+const DAY = { year: 'numeric', month: 'short', day: 'numeric' } as const;
+
+export const formatLocalDay = (iso: string) => new Date(iso).toLocaleDateString(LANGUAGE, DAY);
+
+export const formatClockTime = (moment: Date) =>
+  moment.toLocaleTimeString(LANGUAGE, { hour: 'numeric', minute: '2-digit' });
+
 /**
  * `2026-02-14` as "Feb 14, 2026". The API sends calendar dates with no time or
  * zone, so the date is built and formatted in UTC: formatting in the browser's
@@ -5,12 +14,7 @@
  */
 export function formatDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number) as [number, number, number];
-  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString('en-US', {
-    timeZone: 'UTC',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(LANGUAGE, { timeZone: 'UTC', ...DAY });
 }
 
 /** "Dog Man #2", "Dog Man #2.5", or just the series name when the position is unknown; null outside a series. */

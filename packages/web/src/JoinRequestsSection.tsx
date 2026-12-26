@@ -1,5 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Flex, Text } from '@radix-ui/themes';
+import { formatLocalDay } from './format.ts';
 import {
   APPROVE_JOIN_REQUEST,
   DENY_JOIN_REQUEST,
@@ -8,9 +9,6 @@ import {
 } from './queries.ts';
 import { Alert, ErrorAlert, Loading, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /**
  * People who signed up and asked to join this family. Approving one makes them an adult of the
@@ -48,7 +46,7 @@ export default function JoinRequestsSection() {
                 <Flex direction="column">
                   <Text weight="medium">{request.email}</Text>
                   <Text size="2" color="gray">
-                    Asked on {when(request.requestedAt)}
+                    Asked on {formatLocalDay(request.requestedAt)}
                   </Text>
                 </Flex>
                 <Flex gap="2">
