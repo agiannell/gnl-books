@@ -20,10 +20,12 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as triggers from 'aws-cdk-lib/triggers';
 import { Construct } from 'constructs';
+import { signInBrandingAssets, signInBrandingSettings } from './sign-in-branding';
 
 const ZONE_NAME = 'gnlfamily.com';
 const SITE_DOMAIN = 'books.gnlfamily.com';
 const AUTH_DOMAIN_PREFIX = 'gnl-books';
+const SIGN_IN_DOMAIN = 'books-auth.gnlfamily.com';
 // Published by aws-foundation, which must be deployed before this stack.
 const CERTIFICATE_PARAMETER = '/foundation/certificate/gnlfamily-wildcard';
 // The stack-owned secret; the API reads PARENT_TOKEN_KEY out of its JSON.
@@ -168,7 +170,7 @@ export class GnlBooksStack extends cdk.Stack {
       "style-src-attr 'unsafe-inline'",
       "img-src 'self' https://assets.hardcover.app data:",
       "font-src 'self'",
-      `connect-src 'self' https://cognito-idp.${this.region}.amazonaws.com https://${AUTH_DOMAIN_PREFIX}.auth.${this.region}.amazoncognito.com https://books-auth.${ZONE_NAME}`,
+      `connect-src 'self' https://cognito-idp.${this.region}.amazonaws.com https://${AUTH_DOMAIN_PREFIX}.auth.${this.region}.amazoncognito.com https://${SIGN_IN_DOMAIN}`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -258,14 +260,14 @@ export class GnlBooksStack extends cdk.Stack {
       signInAliases: { email: true },
       autoVerify: { email: true },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      // Managed login needs Essentials or above.
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
       // The users are the data, so a stack teardown must not delete them.
       removalPolicy: cdk.RemovalPolicy.RETAIN,
       deletionProtection: true,
     });
 
-    // Hosted UI. A Cognito-owned prefix domain: a custom domain adds DNS and
-    // certificate wiring for no benefit at family scale. The prefix is unique
-    // per region, so the first deploy fails if someone else has it.
+    // The prefix is unique per region, so the first deploy fails if someone else has it.
     const userPoolDomain = this.userPool.addDomain('HostedUiDomain', {
       cognitoDomain: { domainPrefix: AUTH_DOMAIN_PREFIX },
     });
@@ -287,6 +289,29 @@ export class GnlBooksStack extends cdk.Stack {
       refreshTokenValidity: cdk.Duration.days(365),
       enableTokenRevocation: true,
       preventUserExistenceErrors: true,
+    });
+
+    // Cognito refuses this unless ZONE_NAME itself has an address record, which this stack does not own.
+    const signInDomain = this.userPool.addDomain('SignInDomain', {
+      customDomain: { domainName: SIGN_IN_DOMAIN, certificate },
+      managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN,
+    });
+    const signInAlias = route53.RecordTarget.fromAlias(new targets.UserPoolDomainTarget(signInDomain));
+    new route53.ARecord(this, 'SignInARecord', {
+      zone: hostedZone,
+      recordName: SIGN_IN_DOMAIN,
+      target: signInAlias,
+    });
+    new route53.AaaaRecord(this, 'SignInAaaaRecord', {
+      zone: hostedZone,
+      recordName: SIGN_IN_DOMAIN,
+      target: signInAlias,
+    });
+    new cognito.CfnManagedLoginBranding(this, 'SignInBranding', {
+      userPoolId: this.userPool.userPoolId,
+      clientId: this.webClient.userPoolClientId,
+      settings: signInBrandingSettings,
+      assets: signInBrandingAssets(),
     });
 
     // API

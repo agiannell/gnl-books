@@ -3,10 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 // Talks to the real Cognito user pool (public discovery and Hosted UI endpoints,
 // no credentials), so it only runs with VITE_LIVE_COGNITO=1.
 describe.skipIf(!import.meta.env.VITE_LIVE_COGNITO)('sign-in settings (live)', () => {
-  it('writes down the same addresses the pool’s OIDC discovery document lists', async () => {
-    const { authority, oidcMetadata } = await import('../src/config.ts');
+  it('writes down the issuer and paths the pool’s OIDC discovery document lists', async () => {
+    const { authority, COGNITO, oidcMetadata } = await import('../src/config.ts');
     const discovered = await (await fetch(`${authority}/.well-known/openid-configuration`)).json();
-    expect(discovered).toMatchObject(oidcMetadata);
+    expect(discovered.issuer).toBe(oidcMetadata.issuer);
+    for (const endpoint of ['authorization_endpoint', 'token_endpoint'] as const) {
+      const ownAddress = oidcMetadata[endpoint].replace(COGNITO.hostedUi, 'https://books-auth.gnlfamily.com');
+      expect([oidcMetadata[endpoint], ownAddress]).toContain(discovered[endpoint]);
+    }
   });
 
   it('builds an authorization-code + PKCE request for the app client, back to this origin', async () => {
