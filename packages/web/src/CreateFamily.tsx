@@ -3,6 +3,7 @@ import { useApolloClient, useMutation } from '@apollo/client/react';
 import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
+import PinBox from './PinBox.tsx';
 import { CREATE_FAMILY, ME } from './queries.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
@@ -12,7 +13,6 @@ import { Alert, Field } from './ui.tsx';
 // bounds and the PIN's digits need checking. The PIN pattern is the one in
 // packages/core/src/pin.ts.
 const MAX_NAME = 60;
-const MAX_PIN = 8;
 const PIN = /^\d{4,8}$/;
 
 /** What is wrong with the form, or undefined when it is fine to send. */
@@ -85,26 +85,10 @@ export default function CreateFamily() {
             with the other adults.
           </Text>
           <Field label="Parent PIN">
-            <TextField.Root
-              size="3"
-              type="password"
-              inputMode="numeric"
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              maxLength={MAX_PIN}
-              autoComplete="off"
-            />
+            <PinBox value={pin} onChange={setPin} />
           </Field>
           <Field label="Parent PIN again">
-            <TextField.Root
-              size="3"
-              type="password"
-              inputMode="numeric"
-              value={pinAgain}
-              onChange={(e) => setPinAgain(e.target.value)}
-              maxLength={MAX_PIN}
-              autoComplete="off"
-            />
+            <PinBox value={pinAgain} onChange={setPinAgain} />
           </Field>
           {(invalid ?? error) && <Alert>{invalid ?? describeError(error)}</Alert>}
           <Button type="submit" size="3" disabled={loading}>

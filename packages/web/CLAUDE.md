@@ -27,6 +27,7 @@ The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` eleme
 - The UI is **Radix Themes** plus plain CSS files (`src/index.css` for what the theme lacks). Do not add a CSS-in-JS library (Emotion, styled-components, MUI, Chakra, Mantine), and avoid Radix components that inject a style tag or lock scroll (Dialog, Select, Popover, DropdownMenu). Native `<select className="native">` is used instead.
 - Inline `style="…"` **attributes** are allowed (`style-src-attr`). Fonts and images must come from `'self'`; book covers only from `https://assets.hardcover.app` (`Cover.tsx` renders https only, no-referrer).
 - If a change needs one of these, loosen the policy in the stack on purpose rather than working around it.
+- A PIN is typed only into `PinBox`, whose own font (`src/pin-dots.ttf`) draws every character as a dot, so the box never draws a digit. Vite would inline so small a file as a `data:` URL, which `font-src` blocks, hence `?no-inline`.
 
 ## Architecture
 
