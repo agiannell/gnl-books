@@ -281,6 +281,88 @@ describe('the goals section of the settings', () => {
     });
   });
 
+  describe('after the time zone is saved', () => {
+    const zone = (timezone: string) => ({ data: { family: { __typename: 'Family', id: 'f-1', timezone } } });
+    // A function, because fakeApi uses up the list it is given.
+    const newZone = () => ({
+      SettingsTimezone: [zone('America/Chicago'), zone('Europe/Paris')],
+      SetTimezone: { data: { setTimezone: { __typename: 'Family', id: 'f-1', timezone: 'Europe/Paris' } } },
+    });
+
+    const saveNewZone = async (user: ReturnType<typeof userEvent.setup>) => {
+      const s = within(screen.getByRole('region', { name: 'Time zone' }));
+      await user.selectOptions(await s.findByLabelText('Time zone'), 'Europe/Paris');
+      await user.click(s.getByRole('button', { name: 'Save time zone' }));
+    };
+
+    it.each([
+      { direction: 'forward', before: `${thisYear}-12-31`, after: `${thisYear + 1}-01-01`, year: thisYear + 1 },
+      { direction: 'back', before: `${thisYear}-01-01`, after: `${thisYear - 1}-12-31`, year: thisYear - 1 },
+    ])('follows the family’s year $direction, with that year’s goals', async ({ before, after, year }) => {
+      renderSettings({
+        ...newZone(),
+        SettingsGoals: [goals(goal(thisYear, 12, 11), null, before), goals(goal(year, 30, 4), null, after)],
+      });
+      const user = userEvent.setup();
+      const s = await section();
+      await s.findByText(row(/Pat: 11 of 12 books read/));
+      await saveNewZone(user);
+      expect(await s.findByText(row(/Pat: 4 of 30 books read/))).toBeTruthy();
+      expect(s.getByText(String(year), { selector: 'strong' })).toBeTruthy();
+      expect((s.getByLabelText(`Books to read in ${year} for Pat`) as HTMLInputElement).value).toBe('30');
+    });
+
+    it('stays on a year picked with the arrows, even the one it started on', async () => {
+      const newYear = `${thisYear + 1}-01-01`;
+      const api = renderSettings({
+        ...newZone(),
+        SettingsGoals: [
+          goals(goal(thisYear, 12), null, `${thisYear}-12-31`),
+          goals(goal(thisYear - 1, 20), null, `${thisYear}-12-31`),
+          goals(goal(thisYear, 12), null, `${thisYear}-12-31`),
+          goals(goal(thisYear, 12, 9), null, newYear),
+        ],
+      });
+      const user = userEvent.setup();
+      const s = await section();
+      await s.findByText(row(/Pat: 0 of 12 books read/));
+      await user.click(s.getByRole('button', { name: 'Earlier year' }));
+      await s.findByText(row(/Pat: 0 of 20 books read/));
+      await user.click(s.getByRole('button', { name: 'Later year' }));
+      await s.findByText(row(/Pat: 0 of 12 books read/));
+      await saveNewZone(user);
+      expect(await s.findByText(row(/Pat: 9 of 12 books read/))).toBeTruthy();
+      expect(s.getByText(String(thisYear), { selector: 'strong' })).toBeTruthy();
+      expect(goalCalls(api).at(-1)!.variables).toEqual({ year: thisYear });
+    });
+
+    it('keeps what was typed when the year is the same', async () => {
+      const api = renderSettings({ ...newZone(), SettingsGoals: [goals(goal(thisYear, 12)), goals(goal(thisYear, 12, 1))] });
+      const user = userEvent.setup();
+      const s = await section();
+      await s.findByText(row(/Pat: 0 of 12 books read/));
+      await user.type(s.getByLabelText(`Books to read in ${thisYear} for Sam`), '7');
+      await saveNewZone(user);
+      await s.findByText(row(/Pat: 1 of 12 books read/));
+      expect((s.getByLabelText(`Books to read in ${thisYear} for Sam`) as HTMLInputElement).value).toBe('7');
+      expect(goalCalls(api)).toHaveLength(2);
+    });
+
+    it('blames only the goals when they cannot be refreshed', async () => {
+      renderSettings({
+        ...newZone(),
+        SettingsGoals: [goals(goal(thisYear, 12)), failure('Not authorized', 'FORBIDDEN')],
+      });
+      const user = userEvent.setup();
+      const s = await section();
+      await s.findByText(row(/Pat: 0 of 12 books read/));
+      await saveNewZone(user);
+      expect((await s.findByRole('alert')).textContent).toContain('Not authorized');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect((screen.getByRole('combobox', { name: 'Time zone' }) as HTMLSelectElement).value).toBe('Europe/Paris');
+    });
+  });
+
   it('shows the API’s message when the goals cannot be loaded', async () => {
     renderSettings({ SettingsGoals: failure('Not authorized') });
     expect((await (await section()).findByRole('alert')).textContent).toContain('Not authorized');
