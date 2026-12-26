@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, isRetryable, withTransaction } from '../src';
+import { createDb, withTransaction } from '../src/db';
+import { isRetryable } from '../src/retry';
 
 // Runs against a real DSQL cluster, so it only runs when DSQL_ENDPOINT is set
 // (with AWS credentials and AWS_REGION in the environment). It writes two

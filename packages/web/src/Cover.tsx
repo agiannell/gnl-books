@@ -1,7 +1,7 @@
 import { ReaderIcon } from '@radix-ui/react-icons';
 import { useState } from 'react';
 
-export type CoverSize = 'xs' | 'sm' | 'md' | 'lg';
+export type CoverSize = 'xs' | 'md' | 'lg';
 
 /**
  * A book's cover, or a plain book on a coloured tile when there is none or it will not load. The
