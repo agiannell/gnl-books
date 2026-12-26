@@ -582,7 +582,7 @@ describe('BookPage', () => {
       const { api } = await start(started);
       await progressHeading();
       expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Reading now');
-      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'CURRENTLY_READING' });
+      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'CURRENTLY_READING', seenRead: null });
     });
 
     it('takes focus to the Progress heading', async () => {
@@ -787,7 +787,12 @@ describe('BookPage', () => {
       const { api, user } = await openRead();
       await user.click(screen.getByRole('button', { name: 'Move it' }));
       await waitFor(() => expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Want to read'));
-      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'TO_READ' });
+      expect(lastCall(api)).toEqual({
+        profileId: 'p-2',
+        bookId: 'b-1',
+        shelf: 'TO_READ',
+        seenRead: { id: 'r-1', dateStarted: null, dateRead: '2026-02-14' },
+      });
       expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
     });
 
@@ -820,7 +825,7 @@ describe('BookPage', () => {
       expect(names(api)).not.toContain('AddToShelf');
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await waitFor(() => expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Read'));
-      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'READ', dateUnknown: true });
+      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'READ', dateUnknown: true, seenRead: null });
       expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
     });
 
@@ -884,13 +889,13 @@ describe('BookPage', () => {
 
   describe('the finish date of a read book', () => {
     const open = async (dateRead: string | null, saved: unknown) => {
-      const api = renderAt(PATH, { BookPage: bookPage({ shelf: 'READ', dateRead }), SetReadingDates: saved });
+      const api = renderAt(PATH, { BookPage: bookPage({ shelf: 'READ', dateRead }), SetReadDates: saved });
       const user = userEvent.setup();
       const input = (await screen.findByLabelText('Date finished')) as HTMLInputElement;
       const save = screen.getByRole('button', { name: 'Save dates' }) as HTMLButtonElement;
       return { api, user, input, save };
     };
-    const savedAs = (dateRead: string | null) => reply('setReadingDates', { shelf: 'READ', dateRead });
+    const savedAs = (dateRead: string | null) => reply('setReadDates', { shelf: 'READ', dateRead });
 
     it('can be added', async () => {
       const { api, user, input, save } = await open(null, savedAs('2004-06-01'));
@@ -898,7 +903,7 @@ describe('BookPage', () => {
       await user.type(input, '2004-06-01');
       await user.click(save);
       expect(await screen.findByText(/Finished Jun 1, 2004/)).toBeTruthy();
-      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateRead: '2004-06-01' });
+      expect(lastCall(api)).toEqual({ readId: 'r-1', dateRead: '2004-06-01' });
       expect(datesStatus().textContent).toBe('Finish date saved');
       expect(document.activeElement).toBe(input);
     });
@@ -917,7 +922,7 @@ describe('BookPage', () => {
       const { api, user, input } = await open('2026-02-14', savedAs(null));
       await user.click(screen.getByRole('button', { name: 'I don’t remember' }));
       await waitFor(() => expect(screen.queryByText(/Finished Feb/)).toBeNull());
-      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateRead: null });
+      expect(lastCall(api)).toEqual({ readId: 'r-1', dateRead: null });
       expect(input.value).toBe('');
       expect(datesStatus().textContent).toBe('Finish date cleared');
     });
@@ -961,7 +966,7 @@ describe('BookPage', () => {
   it('drops the reader’s cached goals when a finish date changes', async () => {
     const api = fakeApi({
       BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14' }),
-      SetReadingDates: reply('setReadingDates', { shelf: 'READ', dateRead: null }),
+      SetReadDates: reply('setReadDates', { shelf: 'READ', dateRead: null }),
     });
     const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
     const goal = gql`
@@ -996,9 +1001,11 @@ describe('BookPage', () => {
   describe('the start date', () => {
     const reading = (dateStarted: string | null) => bookPage({ shelf: 'CURRENTLY_READING', dateStarted });
     const read = (dateStarted: string | null, dateRead: string | null) => bookPage({ shelf: 'READ', dateStarted, dateRead });
-    const savedAs = (over: Record<string, unknown>) => reply('setReadingDates', { shelf: 'CURRENTLY_READING', ...over });
+    // A read book's dates are those of its one read, so they are saved to it.
+    const savedAs = (over: Record<string, unknown>) =>
+      reply(over.shelf === 'READ' ? 'setReadDates' : 'setReadingDates', { shelf: 'CURRENTLY_READING', ...over });
     const open = async (page: unknown, saved: unknown = savedAs({})) => {
-      const api = renderAt(PATH, { BookPage: page, SetReadingDates: saved });
+      const api = renderAt(PATH, { BookPage: page, SetReadingDates: saved, SetReadDates: saved });
       const user = userEvent.setup();
       const started = (await screen.findByLabelText('Date started')) as HTMLInputElement;
       const save = screen.getByRole('button', { name: /^Save dates?$/ });
@@ -1058,7 +1065,7 @@ describe('BookPage', () => {
       await retype(user, started, '2026-02-03');
       await user.click(save);
       await screen.findByText(/Started Feb 3, 2026/);
-      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-02-03' });
+      expect(lastCall(api)).toEqual({ readId: 'r-1', dateStarted: '2026-02-03' });
     });
 
     it('is sent together with the finish date when both changed', async () => {
@@ -1070,7 +1077,7 @@ describe('BookPage', () => {
       await retype(user, screen.getByLabelText('Date finished') as HTMLInputElement, '2026-03-09');
       await user.click(save);
       await screen.findByText(/Started Mar 1, 2026 · Finished Mar 9, 2026/);
-      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-03-01', dateRead: '2026-03-09' });
+      expect(lastCall(api)).toEqual({ readId: 'r-1', dateStarted: '2026-03-01', dateRead: '2026-03-09' });
       expect(datesStatus().textContent).toBe('Dates saved');
     });
 
@@ -1081,7 +1088,7 @@ describe('BookPage', () => {
       );
       await user.click(forgetStart());
       await waitFor(() => expect(summary()).toBe('On Sam’s shelf: Read · Finished Feb 14, 2026'));
-      expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: null });
+      expect(lastCall(api)).toEqual({ readId: 'r-1', dateStarted: null });
       expect(started.value).toBe('');
       expect(datesStatus().textContent).toBe('Start date cleared');
       expect(document.activeElement).toBe(started);
@@ -1223,7 +1230,7 @@ describe('BookPage', () => {
     });
 
     it('keeps the reader’s cached goals when only it changes', async () => {
-      const api = renderAt(PATH, { BookPage: read(null, '2026-02-14'), SetReadingDates: savedAs({ shelf: 'READ' }) });
+      const api = renderAt(PATH, { BookPage: read(null, '2026-02-14'), SetReadDates: savedAs({ shelf: 'READ' }) });
       const user = userEvent.setup();
       const started = await screen.findByLabelText('Date started');
       const query = gql`

@@ -77,7 +77,14 @@ export {
   type ShelfEntry,
   type StoredBook,
 } from './shelf';
-export { MAX_READS, TooManyReadsError, type Read, type ReadingDates } from './reads';
+export {
+  MAX_READS,
+  ReadConflictError,
+  TooManyReadsError,
+  type Read,
+  type ReadDates,
+  type ReadingDates,
+} from './reads';
 export {
   getGoal,
   MAX_GOAL_TARGET,

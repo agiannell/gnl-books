@@ -9,9 +9,15 @@ export function StartButton({ label, start, busy, buttonRef }: {
   label: string;
   start: Press;
   busy: boolean;
-  buttonRef?: Ref<HTMLButtonElement>;
+  buttonRef?: Ref<HTMLButtonElement> | undefined;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
+
+  const [labelBefore, setLabelBefore] = useState(label);
+  if (label !== labelBefore) {
+    setLabelBefore(label);
+    setProblem(null);
+  }
 
   function press(event: MouseEvent<HTMLButtonElement>) {
     if (busy) return;

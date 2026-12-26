@@ -41,6 +41,7 @@ import {
   removeRead,
   stopReadingAgain,
   TooManyReadsError,
+  ReadConflictError,
   updateRead,
   type Read,
   listCurrentReads,
@@ -276,6 +277,28 @@ ReadRef.implement({
   }),
 });
 
+const SeenReadInput = builder.inputType('SeenReadInput', {
+  fields: (t) => ({
+    id: t.id(),
+    dateStarted: t.string({ required: false }),
+    dateRead: t.string({ required: false }),
+  }),
+});
+
+const SeenDatesInput = builder.inputType('SeenDatesInput', {
+  fields: (t) => ({
+    dateStarted: t.string({ required: false }),
+    dateRead: t.string({ required: false }),
+  }),
+});
+
+const readDates = (seen: { dateStarted?: string | null | undefined; dateRead?: string | null | undefined }) => ({
+  dateStarted: seen.dateStarted ?? null,
+  dateRead: seen.dateRead ?? null,
+});
+
+const conflict = (error: ReadConflictError) => new GraphQLError(error.message, { extensions: { code: 'CONFLICT' } });
+
 ShelfEntryRef.implement({
   fields: (t) => ({
     id: t.exposeID('id'),
@@ -479,6 +502,7 @@ async function changedEntry(change: () => Promise<ShelfEntry | undefined>, missi
   try {
     entry = await change();
   } catch (error) {
+    if (error instanceof ReadConflictError) throw conflict(error);
     if (error instanceof TooManyReadsError) {
       throw new GraphQLError(error.message, { extensions: { code: 'LIMIT_REACHED' } });
     }
@@ -676,17 +700,21 @@ builder.mutationType({
         shelf: t.arg({ type: ShelfEnum }),
         dateRead: t.arg.string({ required: false }),
         dateUnknown: t.arg.boolean({ required: false }),
+        // Left out by a page from before it, which is not the same as null: the page shows no read.
+        seenRead: t.arg({ type: SeenReadInput, required: false }),
       },
       resolve: async (_root, args, ctx) => {
         const finish = requestedFinish(args.shelf, args.dateRead?.trim() || undefined, args.dateUnknown ?? false);
         const profileId = String(args.profileId);
         const bookId = String(args.bookId);
+        const seenRead = args.seenRead && { id: String(args.seenRead.id), ...readDates(args.seenRead) };
         try {
-          const entry = await addToShelf(ctx.db, ctx.familyId!, profileId, bookId, args.shelf, finish);
+          const entry = await addToShelf(ctx.db, ctx.familyId!, profileId, bookId, args.shelf, finish, seenRead);
           if (!entry) throw new GraphQLError('Profile or book not found', { extensions: { code: 'NOT_FOUND' } });
           return entry;
         } catch (error) {
           if (error instanceof DateInFutureError || error instanceof StartAfterFinishError) throw badInput(error.message);
+          if (error instanceof ReadConflictError) throw conflict(error);
           throw error;
         }
       },
@@ -892,9 +920,11 @@ builder.mutationType({
     removeRead: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
-      args: { readId: t.arg.id() },
-      resolve: (_root, args, ctx) =>
-        changedEntry(() => removeRead(ctx.db, ctx.familyId!, String(args.readId)), 'Read not found'),
+      args: { readId: t.arg.id(), seenDates: t.arg({ type: SeenDatesInput, required: false }) },
+      resolve: (_root, args, ctx) => {
+        const seen = args.seenDates ? readDates(args.seenDates) : undefined;
+        return changedEntry(() => removeRead(ctx.db, ctx.familyId!, String(args.readId), seen), 'Read not found');
+      },
     }),
 
     // For a book the catalog cannot find. It is kept like an imported one, so it

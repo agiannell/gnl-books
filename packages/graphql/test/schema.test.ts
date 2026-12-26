@@ -142,6 +142,7 @@ import {
   ProgressRejectedError,
   StartAfterFinishError,
   TooManyReadsError,
+  ReadConflictError,
   LastProfileError,
   TooManyFamiliesError,
   TooManyJoinRequestsError,
@@ -762,7 +763,7 @@ describe('addToShelf', () => {
     addToShelf.mockResolvedValue(entry);
     const result = await run(add(), { familyId: 'family-1' });
     expect(result.errors).toBeUndefined();
-    expect(addToShelf).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'b-1', 'currently-reading', 'today');
+    expect(addToShelf).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'b-1', 'currently-reading', 'today', undefined);
     expect(result.data).toEqual({
       addToShelf: {
         id: 'e-1',
@@ -814,7 +815,7 @@ describe('addToShelf', () => {
     ])('passes it on when %s', async (_name, args, finish) => {
       addToShelf.mockResolvedValue(entry);
       expect(await codeOf(addRead(args))).toBeUndefined();
-      expect(addToShelf).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'b-1', 'read', finish);
+      expect(addToShelf).toHaveBeenCalledWith(db, 'family-1', 'p-1', 'b-1', 'read', finish, undefined);
     });
 
     it.each([
@@ -837,6 +838,53 @@ describe('addToShelf', () => {
       addToShelf.mockRejectedValue(new Error('connection reset'));
       expect(await codeOf(addRead())).not.toBe('BAD_USER_INPUT');
     });
+  });
+});
+
+describe('the read the caller was shown', () => {
+  const family = { familyId: 'family-1' };
+  const move = (args: string) =>
+    `mutation { addToShelf(profileId: "p-1", bookId: "b-1", shelf: TO_READ${args}) { id } }`;
+  const seenRead = () => addToShelf.mock.calls[0]![6];
+  const seenDates = () => removeRead.mock.calls[0]![3];
+
+  beforeEach(() => {
+    addToShelf.mockResolvedValue({ id: 'e-1' });
+    removeRead.mockResolvedValue({ id: 'e-1' });
+  });
+
+  it.each([
+    ['left out', '', undefined],
+    ['null', ', seenRead: null', null],
+    ['a read', ', seenRead: { id: "r-1", dateRead: "2026-02-14" }', { id: 'r-1', dateStarted: null, dateRead: '2026-02-14' }],
+  ])('reaches addToShelf as %s is sent', async (_name, args, expected) => {
+    expect((await run(move(args), family)).errors).toBeUndefined();
+    expect(seenRead()).toEqual(expected);
+  });
+
+  it('is left out, not null, when the variable is declared and not given', async () => {
+    const source = `mutation M($seenRead: SeenReadInput) {
+      addToShelf(profileId: "p-1", bookId: "b-1", shelf: TO_READ, seenRead: $seenRead) { id } }`;
+    expect((await run(source, family)).errors).toBeUndefined();
+    expect(seenRead()).toBeUndefined();
+  });
+
+  it.each([
+    ['left out', '', undefined],
+    ['null', ', seenDates: null', undefined],
+    ['dates', ', seenDates: { dateStarted: "2026-02-01" }', { dateStarted: '2026-02-01', dateRead: null }],
+  ])('reaches removeRead when %s is sent', async (_name, args, expected) => {
+    expect((await run(`mutation { removeRead(readId: "r-1"${args}) { id } }`, family)).errors).toBeUndefined();
+    expect(seenDates()).toEqual(expected);
+  });
+
+  it.each([
+    ['addToShelf', addToShelf, move('')],
+    ['removeRead', removeRead, 'mutation { removeRead(readId: "r-1") { id } }'],
+  ])('has %s report a refusal as CONFLICT, with its message', async (_name, core, source) => {
+    core.mockRejectedValue(new ReadConflictError('It has changed'));
+    const result = await run(source, family);
+    expect(result.errors?.[0]).toMatchObject({ message: 'It has changed', extensions: { code: 'CONFLICT' } });
   });
 });
 
@@ -954,7 +1002,7 @@ describe('reads', () => {
     ['stopReadingAgain', stopReadingAgain, 'stopReadingAgain(shelfEntryId: "e-1")', ['e-1']],
     ['addRead', addRead, `addRead(shelfEntryId: "e-1", ${dates})`, ['e-1', changes]],
     ['setReadDates', updateRead, `setReadDates(readId: "r-1", ${dates})`, ['r-1', changes]],
-    ['removeRead', removeRead, 'removeRead(readId: "r-1")', ['r-1']],
+    ['removeRead', removeRead, 'removeRead(readId: "r-1")', ['r-1', undefined]],
   ];
   const send = (call: string, context: Partial<Context> = family) =>
     run(`mutation { ${call} { id reads { id dateStarted dateRead } } }`, context);

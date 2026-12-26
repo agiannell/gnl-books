@@ -25,11 +25,12 @@ import {
   RATE_BOOK,
   READ_AGAIN,
   REVIEW_BOOK,
+  SET_READ_DATES,
   SET_READING_DATES,
   type ShelfName,
   STOP_READING_AGAIN,
 } from './queries.ts';
-import { keptOnReadNotice, moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
+import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useAnswered } from './useAnswered.ts';
@@ -212,11 +213,15 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
   busy: boolean;
   onFinishDateSaved: () => void;
 }) {
+  // A book on Read shows one read's dates, and by the time of the save another can be the latest.
+  const read = entry.shelf === 'READ' ? entry.reads[0] : undefined;
+
   function save(changes: DateChanges, reportFailure: (message: string) => void) {
     return edit(
       {
-        mutation: SET_READING_DATES,
-        variables: { shelfEntryId: entry.id, ...changes },
+        ...(read
+          ? { mutation: SET_READ_DATES, variables: { readId: read.id, ...changes } }
+          : { mutation: SET_READING_DATES, variables: { shelfEntryId: entry.id, ...changes } }),
         ...('dateRead' in changes && {
           update: (cache) => {
             dropCachedGoals(profileId)(cache);
@@ -233,7 +238,7 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
     <Panel id="dates-heading" title="Edit dates">
       <DatesForm
         fields={entry.shelf === 'READ' ? ['dateStarted', 'dateRead'] : ['dateStarted']}
-        savedDates={entry}
+        savedDates={read ?? entry}
         busy={busy}
         onSave={save}
       />
@@ -489,7 +494,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     return run(
       () =>
         celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, async () => {
-          const variables = { profileId, bookId: book.id, shelf, ...finishedOn };
+          const variables = { profileId, bookId: book.id, shelf, ...finishedOn, seenRead: seenRead(entry) };
           const { data } = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
           return data!.addToShelf;
         }),
@@ -603,21 +608,14 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       )}
       {editError && <Alert>{editError}</Alert>}
 
-      {entry.shelf === 'TO_READ' && (
+      {/* One button for both, so that a refused "Start reading" keeps it when the book turns out to be Read. */}
+      {entry.shelf !== 'CURRENTLY_READING' && (
         <StartButton
           key={`start-${entry.id}`}
-          label="Start reading"
-          start={(reportFailure) => void startReading(reportFailure)}
+          label={entry.shelf === 'READ' ? 'Read it again' : 'Start reading'}
+          start={(reportFailure) => void (entry.shelf === 'READ' ? readAgain : startReading)(reportFailure)}
           busy={busy}
-        />
-      )}
-      {entry.shelf === 'READ' && (
-        <StartButton
-          key={`again-${entry.id}`}
-          label="Read it again"
-          start={(reportFailure) => void readAgain(reportFailure)}
-          busy={busy}
-          buttonRef={focusReadItAgain}
+          buttonRef={entry.shelf === 'READ' ? focusReadItAgain : undefined}
         />
       )}
       {readingAgain && (

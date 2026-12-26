@@ -13,14 +13,15 @@ import PageHeading from './PageHeading.tsx';
 import {
   ADD_TO_SHELF,
   IMPORT_BOOK,
+  type Read,
   SEARCH_BOOKS,
   SEARCH_SHELF,
   type SearchHit,
   type SearchShelfData,
   type ShelfName,
 } from './queries.ts';
-import { keptOnReadNotice, moveQuestion, READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
-import { describeError } from './errors.ts';
+import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES } from './shelfMoves.ts';
+import { describeError, isConflict } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import YearAndPages from './YearAndPages.tsx';
@@ -31,7 +32,7 @@ const MAX_QUERY_LENGTH = 200;
 /** What happened the last time a button on this hit was pressed. */
 type Outcome = { kind: 'adding' } | { kind: 'added'; text: string } | { kind: 'failed'; message: string };
 
-type Shelved = { shelf: ShelfName; dateRead: string | null; readCount: number; book: { id: string } };
+type Shelved = { shelf: ShelfName; dateRead: string | null; readCount: number; reads: Read[]; book: { id: string } };
 
 type Pending =
   | { kind: 'move'; shelf: ShelfName; question: string }
@@ -129,15 +130,17 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
         const saved = await client.mutate<{ addToShelf: SavedEntry }>({
           mutation: ADD_TO_SHELF,
-          variables: { profileId, bookId, shelf, ...finishedOn },
+          variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(current) },
         });
-        const { dateRead, readCount } = saved.data!.addToShelf;
-        setAdded({ shelf, dateRead, readCount, book: { id: bookId } });
+        const { dateRead, readCount, reads } = saved.data!.addToShelf;
+        setAdded({ shelf, dateRead, readCount, reads, book: { id: bookId } });
         return saved.data!.addToShelf;
       });
       setOutcome(celebrating ? null : { kind: 'added', text: done });
     } catch (error) {
       setOutcome({ kind: 'failed', message: describeError(error) });
+      // What this page saved is out of date too, and would otherwise stand over the reload.
+      if (isConflict(error)) setAdded(null);
       // The save may have reached the server even though the reply did not.
       reloadShelf();
     }

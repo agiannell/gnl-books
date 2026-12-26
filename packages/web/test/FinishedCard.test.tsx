@@ -167,11 +167,11 @@ describe('the card for a finished book', () => {
     it('after a change in the “Edit dates” panel', async () => {
       const { api, user } = renderAt(PATH, {
         BookPage: bookPage({ shelf: 'READ' }),
-        SetReadingDates: { data: { setReadingDates: saved() } },
+        SetReadDates: { data: { setReadDates: saved() } },
       });
       await user.type(await screen.findByLabelText('Date finished'), TODAY);
       await user.click(screen.getByRole('button', { name: 'Save dates' }));
-      await settled(api, 'SetReadingDates');
+      await settled(api, 'SetReadDates');
       noCard();
     });
 
@@ -402,7 +402,7 @@ describe('the card for a finished book', () => {
   });
 
   describe('a change in “Edit dates”', () => {
-    const changed = (over: Record<string, unknown>) => ({ data: { setReadingDates: saved(over) } });
+    const changed = (over: Record<string, unknown>) => ({ data: { setReadDates: saved(over) } });
 
     const changeDate = async (user: ReturnType<typeof userEvent.setup>, label: string, date: string) => {
       await user.clear(panel('Edit dates').getByLabelText(label));
@@ -418,35 +418,35 @@ describe('the card for a finished book', () => {
     const panelHoldsFocus = () => screen.getByRole('region', { name: 'Edit dates' }).contains(document.activeElement);
 
     it('of the finish date closes the card and keeps focus in the panel', async () => {
-      const { user } = await finished({ SetReadingDates: changed({ dateRead: '2026-12-01' }) });
+      const { user } = await finished({ SetReadDates: changed({ dateRead: '2026-12-01' }) });
       await changeDate(user, 'Date finished', '2026-12-01');
       await waitFor(noCard);
       expect(panelHoldsFocus()).toBe(true);
     });
 
     it('that clears the finish date closes the card and keeps focus in the panel', async () => {
-      const { user } = await finished({ SetReadingDates: changed({ dateRead: null }) });
+      const { user } = await finished({ SetReadDates: changed({ dateRead: null }) });
       await clearFinishDate(user);
       await waitFor(noCard);
       expect(panelHoldsFocus()).toBe(true);
     });
 
     it('that is refused leaves the card', async () => {
-      const { user } = await finished({ SetReadingDates: refused });
+      const { user } = await finished({ SetReadDates: refused });
       await clearFinishDate(user);
       await panel('Edit dates').findByRole('alert');
       expect(await heading()).toBeTruthy();
     });
 
     it('of only the start date leaves the card', async () => {
-      const { user } = await finished({ SetReadingDates: changed({ dateStarted: '2026-12-01' }) });
+      const { user } = await finished({ SetReadDates: changed({ dateStarted: '2026-12-01' }) });
       await changeDate(user, 'Date started', '2026-12-01');
       await panel('Edit dates').findByText('Start date saved');
       expect(await heading()).toBeTruthy();
     });
 
     const clearOnBarelyScrolledPage = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
-      const page = await finished({ SetReadingDates: changed({ dateRead: null }), ...handlers });
+      const page = await finished({ SetReadDates: changed({ dateRead: null }), ...handlers });
       const place = (await heading()).closest('section')!.parentElement!;
       Object.defineProperty(place, 'offsetHeight', { value: 500 });
       window.scrollTo(0, 100);
@@ -521,7 +521,7 @@ describe('the card for a finished book', () => {
       expect(link.getAttribute('href')).toBe('/p/p-2/book/b-2');
       expect(document.activeElement).toBe(link);
       const sent = api.variables[api.calls.findIndex((call) => call.operationName === 'AddToShelf')];
-      expect(sent).toEqual({ profileId: 'p-2', bookId: 'b-2', shelf: 'CURRENTLY_READING' });
+      expect(sent).toEqual({ profileId: 'p-2', bookId: 'b-2', shelf: 'CURRENTLY_READING', seenRead: null });
     });
 
     it('leaves focus on a star pressed after a book was started', async () => {

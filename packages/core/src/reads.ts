@@ -18,6 +18,18 @@ export class TooManyReadsError extends Error {
   }
 }
 
+export class ReadConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReadConflictError';
+  }
+}
+
+export type ReadDates = Pick<Read, 'dateStarted' | 'dateRead'>;
+
+export const sameDates = (one: ReadDates, other: ReadDates) =>
+  one.dateStarted === other.dateStarted && one.dateRead === other.dateRead;
+
 /** The dates to set: one left out stays as it is, and null clears it. */
 export interface ReadingDates {
   dateStarted?: string | null | undefined;
@@ -148,6 +160,9 @@ export const findLatestRead = async (trx: Db, entryId: string): Promise<Read | u
   const row = await latestFirst(trx).where('shelf_entry_id', '=', entryId).limit(1).executeTakeFirst();
   return row && toRead(row);
 };
+
+export const findReads = async (trx: Db, entryId: string): Promise<Read[]> =>
+  (await latestFirst(trx).where('shelf_entry_id', '=', entryId).execute()).map(toRead);
 
 export async function changeRead(trx: Db, readId: string, dates: ReadingDates): Promise<void> {
   const columns = dateColumns(dates);

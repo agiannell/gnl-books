@@ -21,6 +21,7 @@ const shelfOf = (...entries: [string | null, string, string?][]) => ({
         shelf,
         dateRead: dateRead ?? null,
         readCount: shelf === 'READ' ? 1 : 0,
+        reads: shelf === 'READ' ? [{ __typename: 'Read', id: `r-${i + 1}`, dateStarted: null, dateRead: dateRead ?? null }] : [],
         book: { __typename: 'Book', id: `book-${i + 1}`, sourceId },
       })),
     },
@@ -179,7 +180,9 @@ describe('SearchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Reading now' }));
     expect((await screen.findByRole('status')).textContent).toBe('Added to Reading now');
     expect(variablesOf(api, 'ImportBook')).toEqual([{ sourceId: 's-1' }]);
-    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' }]);
+    expect(variablesOf(api, 'AddToShelf')).toEqual([
+      { profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING', seenRead: null },
+    ]);
   });
 
   it('offers all three shelves', async () => {
@@ -221,7 +224,9 @@ describe('SearchPage', () => {
     expect(variablesOf(api, 'AddToShelf')).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Move it' }));
     expect(await screen.findByText('Moved to Want to read')).toBeTruthy();
-    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'TO_READ' }]);
+    expect(variablesOf(api, 'AddToShelf')).toEqual([
+      { profileId: 'p-2', bookId: 'book-1', shelf: 'TO_READ', seenRead: { id: 'r-1', dateStarted: null, dateRead: null } },
+    ]);
     const row = screen.getByText('Title s-1').closest('li')!;
     expect(row.textContent).toContain('On Sam’s shelf: Want to read');
     expect(row.contains(document.activeElement)).toBe(true);
@@ -239,7 +244,9 @@ describe('SearchPage', () => {
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Reading now' }));
     expect((await screen.findByRole('status')).textContent).toBe('Moved to Reading now');
-    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' }]);
+    expect(variablesOf(api, 'AddToShelf')).toEqual([
+      { profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING', seenRead: null },
+    ]);
     expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Reading now');
   });
 
@@ -272,7 +279,9 @@ describe('SearchPage', () => {
     expect(screen.getByRole('status').textContent).toMatch(/^Move it from Read to Reading now\?/);
     await user.click(screen.getByRole('button', { name: 'Move it' }));
     await screen.findByText('Moved to Reading now');
-    expect(variablesOf(api, 'AddToShelf')).toEqual([{ profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING' }]);
+    expect(variablesOf(api, 'AddToShelf')).toEqual([
+      { profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING', seenRead: { id: 'r-1', dateStarted: null, dateRead: null } },
+    ]);
   });
 
   it('keeps the book on its shelf when a confirmed move fails, and checks the shelf again', async () => {
@@ -325,7 +334,7 @@ describe('SearchPage', () => {
       return { api, user, row };
     };
     const sent = (api: ReturnType<typeof fakeApi>) => variablesOf(api, 'AddToShelf');
-    const added = { profileId: 'p-2', bookId: 'book-1', shelf: 'READ' };
+    const added = { profileId: 'p-2', bookId: 'book-1', shelf: 'READ', seenRead: null };
 
     it('adds nothing until answered, and focuses the first choice', async () => {
       const { api, row } = await open();

@@ -217,8 +217,8 @@ export const SET_READ_DATES = gql`
 `;
 
 export const REMOVE_READ = gql`
-  mutation RemoveRead($readId: ID!) {
-    removeRead(readId: $readId) {
+  mutation RemoveRead($readId: ID!, $seenDates: SeenDatesInput) {
+    removeRead(readId: $readId, seenDates: $seenDates) {
       ${ENTRY_FIELDS}
     }
   }
@@ -437,6 +437,11 @@ export const SEARCH_SHELF = gql`
         shelf
         dateRead
         readCount
+        reads {
+          id
+          dateStarted
+          dateRead
+        }
         book {
           id
           sourceId
@@ -465,8 +470,22 @@ export const ADD_MANUAL_BOOK = gql`
 `;
 
 export const ADD_TO_SHELF = gql`
-  mutation AddToShelf($profileId: ID!, $bookId: ID!, $shelf: Shelf!, $dateRead: String, $dateUnknown: Boolean) {
-    addToShelf(profileId: $profileId, bookId: $bookId, shelf: $shelf, dateRead: $dateRead, dateUnknown: $dateUnknown) {
+  mutation AddToShelf(
+    $profileId: ID!
+    $bookId: ID!
+    $shelf: Shelf!
+    $dateRead: String
+    $dateUnknown: Boolean
+    $seenRead: SeenReadInput
+  ) {
+    addToShelf(
+      profileId: $profileId
+      bookId: $bookId
+      shelf: $shelf
+      dateRead: $dateRead
+      dateUnknown: $dateUnknown
+      seenRead: $seenRead
+    ) {
       id
       shelf
       rating
@@ -649,6 +668,7 @@ export interface SearchShelfData {
       shelf: ShelfName;
       dateRead: string | null;
       readCount: number;
+      reads: Read[];
       book: { id: string; sourceId: string | null };
     }[];
   } | null;

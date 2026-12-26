@@ -54,7 +54,8 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
     const added = await run(async () => {
       // Adding a shelved book would move it, and this page may be older than the shelf.
       if (await fetchShelfEntry()) return;
-      await client.mutate({ mutation: ADD_TO_SHELF, variables: { profileId, bookId: book.id, shelf: 'TO_READ' } });
+      const variables = { profileId, bookId: book.id, shelf: 'TO_READ', seenRead: null };
+      await client.mutate({ mutation: ADD_TO_SHELF, variables });
       await fetchShelfEntry();
     });
     if (!added) release();

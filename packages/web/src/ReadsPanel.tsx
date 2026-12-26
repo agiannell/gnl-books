@@ -85,6 +85,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
 }) {
   const [editing, setEditing] = useState<{ id: string; order: string[] } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [sendingRemoval, setSendingRemoval] = useState(false);
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('pick-a-date');
   const [problem, setProblem] = useState<{ line: string; message: string } | null>(null);
@@ -101,12 +102,17 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   const listed = !onRead || reads.length > 1;
   const { lines, undated } = splitReads(reads, editing);
 
+  // A refused removal can take its own line with it, and its message still has to show.
+  const problemLines = listed ? [...lines.map(({ id }) => id), ...(undated.length > 0 ? [UNDATED] : [])] : [];
+  const problemAt = problem && (problemLines.includes(problem.line) ? problem.line : 'add');
+
   // What was asked about the reads as they were must not be answered about others.
   const readsNow = JSON.stringify(reads);
   const [readsBefore, setReadsBefore] = useState(readsNow);
   if (readsNow !== readsBefore) {
     setReadsBefore(readsNow);
-    if (removing) {
+    // A refused removal reloads the reads, and its question stays to ask about them as they are.
+    if (removing && !sendingRemoval) {
       setRemoving(null);
       setFocusNext('add');
     }
@@ -117,7 +123,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     if (!focusRequest) return;
     // `useHeldPosition` may have put focus on its row already.
     const lost = document.activeElement === document.body || document.activeElement === addRow.current;
-    if (lost) focusBelowHeader(buttons.current.get(focusRequest.button) ?? null);
+    if (lost) focusBelowHeader(buttons.current.get(focusRequest.button) ?? buttons.current.get('add') ?? null);
   }, [focusRequest]);
 
   const buttonRef = (name: string) => (button: HTMLButtonElement | null) => void buttons.current.set(name, button);
@@ -152,8 +158,12 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     // With no read left off Read, the panel goes, and there is nothing here to hold.
     const panelStays = onRead || left > 0;
     if (panelStays) hold();
-    const change = { mutation: REMOVE_READ, variables: { readId: read.id }, update };
-    if (!(await edit(change, reportAt(line)))) return;
+    const seenDates = { dateStarted: read.dateStarted, dateRead: read.dateRead };
+    const change = { mutation: REMOVE_READ, variables: { readId: read.id, seenDates }, update };
+    setSendingRemoval(true);
+    const removed = await edit(change, reportAt(line));
+    setSendingRemoval(false);
+    if (!removed) return setFocusNext(`remove-${line}`);
 
     setRemoving(null);
     setAnnouncement(left > 0 ? `Read removed. ${timesRead(left)}` : 'Read removed');
@@ -248,7 +258,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
                     ) : (
                       actions(read.id, read, 'Change dates', 'Remove', readName(read))
                     )}
-                    {problem?.line === read.id && <Alert>{problem.message}</Alert>}
+                    {problemAt === read.id && <Alert>{problem!.message}</Alert>}
                   </Flex>
                 </li>
               ))}
@@ -257,7 +267,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
                   <Flex direction="column" gap="2">
                     <Text size="3">{undatedText(undated.length, lines.length === 0)}</Text>
                     {actions(UNDATED, undated[0]!, 'Add a date', 'Remove one')}
-                    {problem?.line === UNDATED && <Alert>{problem.message}</Alert>}
+                    {problemAt === UNDATED && <Alert>{problem!.message}</Alert>}
                   </Flex>
                 </li>
               )}
@@ -294,7 +304,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
                 Add an earlier read
               </Button>
             )}
-            {problem?.line === 'add' && <Alert>{problem.message}</Alert>}
+            {problemAt === 'add' && <Alert>{problem!.message}</Alert>}
           </Flex>
         </Panel>
       )}

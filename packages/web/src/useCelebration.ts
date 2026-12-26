@@ -1,13 +1,14 @@
 import { useApolloClient } from '@apollo/client/react';
 import { useState } from 'react';
 import { type GoalStep, goalStep, isJustFinished } from './celebration.ts';
-import { FINISH_DAY, FINISH_GOAL, type FinishDayData, type FinishGoalData, type ShelfName } from './queries.ts';
+import { FINISH_DAY, FINISH_GOAL, type FinishDayData, type FinishGoalData, type Read, type ShelfName } from './queries.ts';
 
 export interface SavedEntry {
   id: string;
   shelf: ShelfName;
   dateRead: string | null;
   readCount: number;
+  reads: Read[];
   rating: number | null;
 }
 
