@@ -610,16 +610,36 @@ describe('api', () => {
 
     it('lets the API read it, at any version stage, and no secret beyond the other two', () => {
       const roleId = apiFunction().Properties.Role['Fn::GetAtt'][0];
-      const statements = Object.values(template.findResources('AWS::IAM::Policy'))
+      const [parentTokenSecretId] = Object.keys(
+        template.findResources('AWS::SecretsManager::Secret', { Properties: { Name: 'gnl-books/cdk' } }),
+      );
+      const nameOf = (resource: unknown) => {
+        const json = JSON.stringify(resource);
+        if (json === JSON.stringify({ Ref: originSecret().id })) return 'origin header';
+        if (json === JSON.stringify({ Ref: parentTokenSecretId })) return 'gnl-books/cdk';
+        return json.includes('secret:gnl-books/app-??????"') ? 'gnl-books/app' : json;
+      };
+      // CDK merges statements or not depending on its feature flags, so compare single grants.
+      const grants = Object.values(template.findResources('AWS::IAM::Policy'))
         .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(roleId))
-        .flatMap((policy) => policy.Properties.PolicyDocument.Statement as { Action: unknown; Resource: unknown }[])
-        .filter((statement) => JSON.stringify(statement.Action).includes('secretsmanager:'));
-      expect(statements).toHaveLength(3);
-      expect(statements).toContainEqual({
-        Effect: 'Allow',
-        Action: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'],
-        Resource: { Ref: originSecret().id },
-      });
+        .flatMap((policy) => policy.Properties.PolicyDocument.Statement)
+        .flatMap(({ Effect, Action, Resource, Condition }) =>
+          [Action]
+            .flat()
+            .filter((action: string) => action === '*' || action.startsWith('secretsmanager:'))
+            .flatMap((action) =>
+              [Resource].flat().map((resource) => ({ Effect, action, secret: nameOf(resource), Condition })),
+            ),
+        );
+      const expected = ['gnl-books/app', 'gnl-books/cdk', 'origin header'].flatMap((secret) =>
+        ['secretsmanager:DescribeSecret', 'secretsmanager:GetSecretValue'].map((action) => ({
+          Effect: 'Allow',
+          action,
+          secret,
+        })),
+      );
+      expect(grants).toHaveLength(expected.length);
+      expect(grants).toEqual(expect.arrayContaining(expected));
     });
 
     it('updates the API only after its role has the new permissions', () => {
