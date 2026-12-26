@@ -4,7 +4,6 @@ import { focusWithoutRing } from './focus.ts';
 
 export interface PageArrival {
   pathname: string;
-  /** Focuses the heading, once, if the reader has just come to this page. */
   focusHeading: (heading: HTMLElement | null) => void;
 }
 
@@ -28,7 +27,6 @@ export function usePageArrival(): PageArrival {
     const awaiting = awaitingHeading.current;
     if (!awaiting) return;
     awaitingHeading.current = null;
-    // Not from someone who has moved elsewhere while the page was loading.
     const movedOn = document.activeElement !== document.body && document.activeElement !== awaiting.focused;
     if (heading && !movedOn) focusWithoutRing(heading);
   }, []);

@@ -23,7 +23,7 @@ function wholeNumber(text: string): number | null | undefined {
 export default function ManualAddPage() {
   const { profileId = '' } = useParams();
   const client = useApolloClient();
-  // The header asks for the family; this only names the reader in the tab's title.
+  // Cache only: the header already asks for the family.
   const family = useQuery<FamilyData>(FAMILY, { fetchPolicy: 'cache-only' });
   const reader = family.data?.family.profiles.find((profile) => profile.id === profileId);
   const [title, setTitle] = useState('');
