@@ -147,7 +147,9 @@ describe('the real migrations in db/migrations', () => {
     migrations.forEach((x, i) => {
       expect(x.version.slice(0, 4)).toBe(String(i + 1).padStart(4, '0'));
       expect(() => assertSingleStatement(x)).not.toThrow();
-      expect(x.sql).toMatch(/if not exists/i);
+      const statement = x.sql.replace(/--.*$/gm, '').trim();
+      const guard = /^(create|alter)\b/i.test(statement) ? /if not exists/i : /\bnot exists\b/i;
+      expect(statement, x.version).toMatch(guard);
     });
   });
 

@@ -28,9 +28,18 @@ import {
   removeGoal,
   renameProfile,
   updateProfileLook,
+  addRead,
   addToShelf,
   DateInFutureError,
   finishEntry,
+  NotFinishedError,
+  NotReadingAgainError,
+  readAgain,
+  removeRead,
+  stopReadingAgain,
+  TooManyReadsError,
+  updateRead,
+  type Read,
   listCurrentReads,
   listShelf,
   logProgress,
@@ -255,6 +264,15 @@ BookRef.implement({
   }),
 });
 
+const ReadRef = builder.objectRef<Read>('Read');
+ReadRef.implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    dateStarted: t.string({ nullable: true, resolve: (read) => read.dateStarted }),
+    dateRead: t.string({ nullable: true, resolve: (read) => read.dateRead }),
+  }),
+});
+
 ShelfEntryRef.implement({
   fields: (t) => ({
     id: t.exposeID('id'),
@@ -268,6 +286,8 @@ ShelfEntryRef.implement({
     dateStarted: t.string({ nullable: true, resolve: (entry) => entry.dateStarted }),
     dateRead: t.string({ nullable: true, resolve: (entry) => entry.dateRead }),
     readCount: t.exposeInt('readCount'),
+    // Loaded with the entry, so asking for them on a whole shelf is not costed tenfold.
+    reads: t.field({ type: [ReadRef], complexity: { field: 1, multiplier: 1 }, resolve: (entry) => entry.reads }),
     currentPage: t.int({ nullable: true, resolve: (entry) => entry.currentPage }),
     owned: t.exposeBoolean('owned'),
     tags: t.stringList({ resolve: (entry) => entry.tags }),
@@ -448,6 +468,28 @@ function requestedFinish(shelf: Shelf, dateRead: string | undefined, dateUnknown
 
 function foundEntry(entry: ShelfEntry | undefined): ShelfEntry {
   if (!entry) throw new GraphQLError('Shelf entry not found', { extensions: { code: 'NOT_FOUND' } });
+  return entry;
+}
+
+async function changedEntry(change: () => Promise<ShelfEntry | undefined>, missing = 'Shelf entry not found') {
+  let entry: ShelfEntry | undefined;
+  try {
+    entry = await change();
+  } catch (error) {
+    if (error instanceof TooManyReadsError) {
+      throw new GraphQLError(error.message, { extensions: { code: 'LIMIT_REACHED' } });
+    }
+    if (
+      error instanceof DateInFutureError ||
+      error instanceof NotFinishedError ||
+      error instanceof NotReadingAgainError ||
+      error instanceof StartAfterFinishError
+    ) {
+      throw badInput(error.message);
+    }
+    throw error;
+  }
+  if (!entry) throw new GraphQLError(missing, { extensions: { code: 'NOT_FOUND' } });
   return entry;
 }
 
@@ -777,8 +819,8 @@ builder.mutationType({
       },
     }),
 
-    // Moves the book to "read". `dateRead` is a YYYY-MM-DD date (default: today
-    // in the family's zone, or the date already recorded); the future is refused.
+    // Moves the book to "read", adding a read. `dateRead` is a YYYY-MM-DD date
+    // (default: today in the family's zone); the future is refused.
     finishBook: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
@@ -799,6 +841,57 @@ builder.mutationType({
           throw error;
         }
       },
+    }),
+
+    readAgain: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: { shelfEntryId: t.arg.id() },
+      resolve: (_root, args, ctx) => changedEntry(() => readAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
+    }),
+
+    stopReadingAgain: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: { shelfEntryId: t.arg.id() },
+      resolve: (_root, args, ctx) => changedEntry(() => stopReadingAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
+    }),
+
+    addRead: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: {
+        shelfEntryId: t.arg.id(),
+        dateStarted: t.arg.string({ required: false }),
+        dateRead: t.arg.string({ required: false }),
+      },
+      resolve: (_root, args, ctx) => {
+        const dates = { dateStarted: dateChange(args.dateStarted), dateRead: dateChange(args.dateRead) };
+        return changedEntry(() => addRead(ctx.db, ctx.familyId!, String(args.shelfEntryId), dates));
+      },
+    }),
+
+    setReadDates: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: {
+        readId: t.arg.id(),
+        dateStarted: t.arg.string({ required: false }),
+        dateRead: t.arg.string({ required: false }),
+      },
+      resolve: (_root, args, ctx) => {
+        const dates = { dateStarted: dateChange(args.dateStarted), dateRead: dateChange(args.dateRead) };
+        return changedEntry(() => updateRead(ctx.db, ctx.familyId!, String(args.readId), dates), 'Read not found');
+      },
+    }),
+
+    // No PIN: moving a book off Read removes a read without one too.
+    removeRead: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: { readId: t.arg.id() },
+      resolve: (_root, args, ctx) =>
+        changedEntry(() => removeRead(ctx.db, ctx.familyId!, String(args.readId)), 'Read not found'),
     }),
 
     // For a book the catalog cannot find. It is kept like an imported one, so it

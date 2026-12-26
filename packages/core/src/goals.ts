@@ -1,13 +1,13 @@
 import { sql } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { isUuid } from './ids';
+import { countReadsFinished } from './reads';
 import { localToday } from './shelf';
 
 export interface ReadingGoal {
   profileId: string;
   year: number;
   target: number;
-  /** Books on the read shelf with a finish date in that year. */
   booksRead: number;
 }
 
@@ -15,18 +15,8 @@ export const MIN_GOAL_YEAR = 2000;
 export const MAX_GOAL_YEAR = 2100;
 export const MAX_GOAL_TARGET = 1000;
 
-/** Books finished in a calendar year. A read entry with no finish date (an import may lack one) counts for no year. */
-async function booksRead(db: Db, profileId: string, year: number): Promise<number> {
-  const { n } = await db
-    .selectFrom('shelf_entries')
-    .select((eb) => eb.fn.countAll<string>().as('n'))
-    .where('profile_id', '=', profileId)
-    .where('shelf', '=', 'read')
-    .where('date_read', '>=', `${year}-01-01`)
-    .where('date_read', '<=', `${year}-12-31`)
-    .executeTakeFirstOrThrow();
-  return Number(n);
-}
+const booksRead = (db: Db, profileId: string, year: number) =>
+  countReadsFinished(db, profileId, `${year}-01-01`, `${year}-12-31`);
 
 /** The profile's family's zone, only if the profile is in this family. */
 async function familyZone(db: Db, familyId: string, profileId: string) {

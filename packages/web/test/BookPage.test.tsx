@@ -42,6 +42,7 @@ const entryFields = (over: Record<string, unknown> = {}) => ({
   review: null,
   dateStarted: null,
   dateRead: null,
+  readCount: 0,
   currentPage: null,
   ...over,
 });
@@ -747,21 +748,61 @@ describe('BookPage', () => {
 
   describe('moving between shelves', () => {
 
-    it('moves a read book back, and the date it was finished stays out of the way', async () => {
-      renderAt(PATH, {
-        BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14' }),
-        AddToShelf: { data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'TO_READ', rating: null, dateStarted: null, dateRead: '2026-02-14', currentPage: null } } },
+    const openRead = async (entry: Record<string, unknown> = {}) => {
+      const api = renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14', readCount: 1, ...entry }),
+        AddToShelf: reply('addToShelf', { shelf: 'TO_READ' }),
       });
       const user = userEvent.setup();
-      await screen.findByText(/Finished Feb 14, 2026/);
+      await screen.findByRole('heading', { name: 'Dog Man' });
       await user.click(screen.getByRole('button', { name: 'Want to read' }));
+      return { api, user };
+    };
+
+    it('asks before moving a read book back, naming the finish date that will go', async () => {
+      const { api } = await openRead();
+      expect(screen.getByText(/finish date, Feb 14, 2026, will be removed/)).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Move it' }));
+      expect(names(api)).not.toContain('AddToShelf');
+    });
+
+    it('scrolls to the question no further than needed', async () => {
+      const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      await openRead();
+      const moveIt = screen.getByRole('button', { name: 'Move it' });
+      expect(focus.mock.calls[focus.mock.contexts.indexOf(moveIt)]).toEqual([{ preventScroll: true }]);
+      expect(scroll.mock.contexts).toContain(moveIt);
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+      scroll.mockRestore();
+      focus.mockRestore();
+    });
+
+    it('moves it once confirmed, keeping focus in the panel', async () => {
+      const { api, user } = await openRead();
+      await user.click(screen.getByRole('button', { name: 'Move it' }));
       await waitFor(() => expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Want to read'));
+      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'TO_READ' });
+      expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
+    });
+
+    it('leaves the book on Read on cancel, with focus back on the button', async () => {
+      const { api, user } = await openRead();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('button', { name: 'Move it' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Want to read' }));
+      expect(names(api)).not.toContain('AddToShelf');
+    });
+
+    it('says only the latest read goes for a book read more than once', async () => {
+      await openRead({ readCount: 2 });
+      expect(screen.getByText(/It has been read 2 times. Only the latest, finished Feb 14, 2026/)).toBeTruthy();
     });
   });
 
   describe('moving a book to Read', () => {
     const movedTo = (dateRead: string | null) => ({
-      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, currentPage: null } },
+      data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, readCount: 1, currentPage: null } },
     });
     const open = async (entry: Record<string, unknown> = {}) => {
       const api = renderAt(PATH, { BookPage: bookPage(entry), AddToShelf: movedTo(null) });
@@ -817,6 +858,7 @@ describe('BookPage', () => {
         });
         const user = userEvent.setup();
         await user.click(await screen.findByRole('button', { name: 'Reading now' }));
+        await user.click(screen.getByRole('button', { name: 'Move it' }));
         await screen.findByRole('alert');
         await user.click(screen.getByRole('button', { name: 'Want to read' }));
         expect(screen.queryByRole('alert')).toBeNull();
@@ -831,10 +873,10 @@ describe('BookPage', () => {
       expect(names(api)).not.toContain('AddToShelf');
     });
 
-    it('does not ask for a book that already has a finish date', async () => {
+    it('asks even for a book that has a finish date from before', async () => {
       const { api } = await open({ dateRead: '2004-06-01' });
-      await waitFor(() => expect(names(api)).toContain('AddToShelf'));
-      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'READ' });
+      expect(screen.getByRole('group', { name: 'When did you finish it?' })).toBeTruthy();
+      expect(names(api)).not.toContain('AddToShelf');
     });
   });
 
@@ -988,7 +1030,7 @@ describe('BookPage', () => {
     });
 
     it('shows as soon as a book is started', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, currentPage: null };
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null };
       renderAt(PATH, {
         BookPage: bookPage(),
         AddToShelf: { data: { addToShelf: { ...moved, dateStarted: '2026-02-01', dateRead: null } } },
@@ -1093,15 +1135,16 @@ describe('BookPage', () => {
     });
 
     it('forgets what was typed in a finish box once the book leaves Read', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, currentPage: null };
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null };
       renderAt(PATH, {
         BookPage: read(null, '2026-02-14'),
-        AddToShelf: { data: { addToShelf: { ...moved, dateStarted: null, dateRead: '2026-02-14' } } },
+        AddToShelf: { data: { addToShelf: { ...moved, dateStarted: null, dateRead: null } } },
         FinishBook: reply('finishBook', { shelf: 'READ', dateRead: '2026-02-14' }),
       });
       const user = userEvent.setup();
       await retype(user, (await screen.findByLabelText('Date finished')) as HTMLInputElement, '2026-02-20');
       await user.click(screen.getByRole('button', { name: 'Reading now' }));
+      await user.click(screen.getByRole('button', { name: 'Move it' }));
       await user.click(await screen.findByRole('button', { name: 'I finished it' }));
       expect(((await screen.findByLabelText('Date finished')) as HTMLInputElement).value).toBe('2026-02-14');
     });

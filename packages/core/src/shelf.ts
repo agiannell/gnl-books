@@ -3,6 +3,21 @@ import { sql, type RawBuilder } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { DEFAULT_TIMEZONE, getFamilyTimezone } from './families';
 import { isUuid } from './ids';
+import {
+  changeRead,
+  dateColumns,
+  deleteRead,
+  entryIdOfRead,
+  findLatestRead,
+  findRead,
+  followReads,
+  insertRead,
+  readsOfEntries,
+  recordLegacyReads,
+  requireRoomForRead,
+  type Read,
+  type ReadingDates,
+} from './reads';
 
 export const SHELVES = ['to-read', 'currently-reading', 'read'] as const;
 /** Goodreads' own `Exclusive Shelf` values, so the CSV export is a pass-through. */
@@ -41,6 +56,8 @@ export interface ShelfEntry {
   currentPage: number | null;
   owned: boolean;
   tags: string[];
+  /** Latest first. */
+  reads: Read[];
   book: StoredBook;
 }
 
@@ -83,7 +100,7 @@ function entries(db: Db) {
 
 type EntryRow = Awaited<ReturnType<ReturnType<typeof entries>['executeTakeFirstOrThrow']>>;
 
-const toEntry = (row: EntryRow): ShelfEntry => ({
+const toEntry = (row: EntryRow): Omit<ShelfEntry, 'reads'> => ({
   id: row.id,
   profileId: row.profile_id,
   shelf: row.shelf,
@@ -98,6 +115,21 @@ const toEntry = (row: EntryRow): ShelfEntry => ({
   tags: row.tags,
   book: toBook({ ...row, id: row.book_id }),
 });
+
+async function withReads(db: Db, rows: EntryRow[]): Promise<ShelfEntry[]> {
+  const found = rows.map(toEntry);
+  const reads = await readsOfEntries(db, found);
+  return found.map((entry) => {
+    const own = reads.get(entry.id)!;
+    // With no read, a finish date still stored was left behind by an earlier move off Read.
+    return { ...entry, dateRead: own.length === 0 ? null : entry.dateRead, reads: own };
+  });
+}
+
+async function getEntry(db: Db, entryId: string): Promise<ShelfEntry> {
+  const [entry] = await withReads(db, [await entries(db).where('e.id', '=', entryId).executeTakeFirstOrThrow()]);
+  return entry!;
+}
 
 type BookRow = Pick<
   Awaited<ReturnType<ReturnType<typeof entries>['executeTakeFirstOrThrow']>>,
@@ -144,10 +176,13 @@ const toBook = (row: BookRow): StoredBook => ({
 export const localToday = (timezone: string | null) =>
   sql<string>`(now() at time zone ${timezone ?? DEFAULT_TIMEZONE})::date`;
 
-export async function getFamilyToday(db: Db, familyId: string): Promise<string> {
-  const zone = await getFamilyTimezone(db, familyId);
-  const { rows } = await sql<{ today: string }>`select ${localToday(zone)} as today`.execute(db);
+async function todayIn(db: Db, timezone: string | null): Promise<string> {
+  const { rows } = await sql<{ today: string }>`select ${localToday(timezone)} as today`.execute(db);
   return rows[0]!.today;
+}
+
+export async function getFamilyToday(db: Db, familyId: string): Promise<string> {
+  return todayIn(db, await getFamilyTimezone(db, familyId));
 }
 
 export type Finish = 'today' | 'unknown' | { dateRead: string };
@@ -191,12 +226,6 @@ export class StartAfterFinishError extends Error {
   }
 }
 
-/** The dates to set on an entry: one left out stays as it is, and null clears it. */
-export interface ReadingDates {
-  dateStarted?: string | null | undefined;
-  dateRead?: string | null | undefined;
-}
-
 // `YYYY-MM-DD` strings sort as the dates do.
 const isAfter = (started: string | null, finished: string | null) =>
   started !== null && finished !== null && started > finished;
@@ -211,11 +240,30 @@ function refuseStartAfterFinish(given: ReadingDates, recorded: Pick<ShelfEntry, 
   throw new StartAfterFinishError(started, finished, which);
 }
 
+async function addFinishedRead(
+  trx: Db,
+  entry: { id: string; timezone: string | null; dateStarted: string | null },
+  readId: string,
+  finish: Finish,
+): Promise<void> {
+  const dateRead =
+    finish === 'unknown' ? null : finish === 'today' ? await todayIn(trx, entry.timezone) : finish.dateRead;
+  const dateStarted = isAfter(entry.dateStarted, dateRead) ? null : entry.dateStarted;
+  await insertRead(trx, entry.id, { id: readId, dateStarted, dateRead });
+  await followReads(trx, entry.id, 'read');
+}
+
+async function removeLatestRead(trx: Db, entryId: string, shelf: Shelf): Promise<void> {
+  const latest = await findLatestRead(trx, entryId);
+  if (latest) await deleteRead(trx, latest.id);
+  await followReads(trx, entryId, shelf);
+}
+
 /**
  * Puts a book on a profile's shelf, or moves it if it is already on one (a
- * profile has one entry per book). Moving to "currently-reading" or "read"
- * stamps the start or finish date the first time. A saved finish date is
- * replaced only by a given date.
+ * profile has one entry per book). Moving to "currently-reading" stamps the
+ * start date the first time. Moving to "read" adds a read, dated today unless
+ * told otherwise; moving off it removes the latest one.
  *
  * Returns undefined when the profile is not in this family or the book does not
  * exist, so another family's profile is indistinguishable from a missing one.
@@ -229,8 +277,9 @@ export async function addToShelf(
   finish: Finish = 'today',
 ): Promise<ShelfEntry | undefined> {
   if (!isUuid(profileId) || !isUuid(bookId)) return undefined;
+  const readId = randomUUID();
   let triedInsert = false;
-  const attempt = () => withTransaction(db, async (trx): Promise<ShelfEntry | undefined> => {
+  const move = () => withTransaction(db, async (trx): Promise<ShelfEntry | undefined> => {
     triedInsert = false;
     const profile = await trx
       .selectFrom('profiles as p')
@@ -266,31 +315,48 @@ export async function addToShelf(
           date_started: shelf === 'currently-reading' ? today : null,
           date_read: shelf === 'read' && finish !== 'unknown' ? (givenDate ?? today) : null,
           date_added: today,
+          read_count: shelf === 'read' ? 1 : 0,
         })
         .execute();
-    } else if (existing.shelf !== shelf) {
-      const finishGiven = shelf === 'read' ? givenDate : undefined;
-      // A book on Want to read shows no start date, so a refusal over one could not be acted on.
-      if (existing.shelf !== 'to-read') {
-        refuseStartAfterFinish({ dateRead: finishGiven }, { dateStarted: existing.date_started, dateRead: null });
+      if (shelf === 'read') {
+        const dateRead = finish === 'unknown' ? null : (givenDate ?? today);
+        await insertRead(trx, id, { id: readId, dateStarted: null, dateRead });
       }
-      const forgetStart = shelf === 'read' && isAfter(existing.date_started, finishGiven ?? existing.date_read);
+    } else if (existing.shelf !== shelf) {
+      if (shelf === 'read') {
+        // A book on Want to read shows no start date, so a refusal over one could not be acted on.
+        if (existing.shelf !== 'to-read') {
+          refuseStartAfterFinish({ dateRead: givenDate }, { dateStarted: existing.date_started, dateRead: null });
+        }
+        const entry = { id: existing.id, timezone: profile.timezone, dateStarted: existing.date_started };
+        await addFinishedRead(trx, entry, readId, finish);
+      } else if (existing.shelf === 'read') {
+        await removeLatestRead(trx, existing.id, shelf);
+      }
       await trx
         .updateTable('shelf_entries')
         .set({
           shelf,
           updated_at: sql`now()`,
-          ...(forgetStart && { date_started: null }),
           ...(shelf === 'currently-reading' && { date_started: sql<string>`coalesce(date_started, ${today})` }),
-          ...(shelf === 'read' &&
-            finish !== 'unknown' && { date_read: givenDate ?? sql<string>`coalesce(date_read, ${today})` }),
         })
         .where('id', '=', existing.id)
         .execute();
     }
 
-    return toEntry(await entries(trx).where('e.id', '=', id!).executeTakeFirstOrThrow());
+    return getEntry(trx, id!);
   });
+
+  const attempt = async () => {
+    const shelved = await db
+      .selectFrom('shelf_entries')
+      .select('id')
+      .where('profile_id', '=', profileId)
+      .where('book_id', '=', bookId)
+      .executeTakeFirst();
+    if (shelved) await recordLegacyReads(db, familyId, [shelved.id]);
+    return move();
+  };
 
   try {
     return await attempt();
@@ -327,13 +393,14 @@ interface EntryState {
 /**
  * Loads an entry only if it belongs to this family, applies the changes `edit`
  * returns, and returns the entry as it now is. An entry id comes from a client,
- * so another family's entry is the same as a missing one (undefined).
+ * so another family's entry is the same as a missing one (undefined). `edit`
+ * returns undefined, before writing, when what it was to change is missing.
  */
 async function editEntry(
   db: Db,
   familyId: string,
   entryId: string,
-  edit: (trx: Db, state: EntryState) => Promise<EntryChanges>,
+  edit: (trx: Db, state: EntryState) => Promise<EntryChanges | undefined>,
 ): Promise<ShelfEntry | undefined> {
   if (!isUuid(entryId)) return undefined;
   return withTransaction(db, async (trx) => {
@@ -356,13 +423,20 @@ async function editEntry(
       currentPage: owned.current_page,
       bookPages: owned.pages,
     });
+    if (!changes) return undefined;
     await trx
       .updateTable('shelf_entries')
       .set({ ...changes, updated_at: sql`now()` })
       .where('id', '=', entryId)
       .execute();
-    return toEntry(await entries(trx).where('e.id', '=', entryId).executeTakeFirstOrThrow());
+    return getEntry(trx, entryId);
   });
+}
+
+async function editReads(...[db, familyId, entryId, edit]: Parameters<typeof editEntry>) {
+  if (!isUuid(entryId)) return undefined;
+  await recordLegacyReads(db, familyId, [entryId]);
+  return editEntry(db, familyId, entryId, edit);
 }
 
 /** Sets the rating (1 to 5), or clears it with null. The caller validates the range. */
@@ -374,31 +448,35 @@ export const reviewEntry = (db: Db, familyId: string, entryId: string, review: s
   editEntry(db, familyId, entryId, async () => ({ review }));
 
 /**
- * Moves the entry to "read". The finish date is the one given, else the one
- * already recorded, else today in the family's zone. A rating, if given, is set;
- * otherwise the existing one stays. Throws DateInFutureError for a later date
- * than the family's today. Dates before the book was added are fine: logging a
- * book read last year is normal.
+ * Moves the entry to "read", adding a read finished on the date given, else today
+ * in the family's zone. On a book already on Read it adds none: a given date
+ * replaces the latest read's. A rating, if given, is set; otherwise the existing
+ * one stays. Throws DateInFutureError for a later date than the family's today.
+ * Dates before the book was added are fine: logging a book read last year is normal.
  */
-export const finishEntry = (
+export async function finishEntry(
   db: Db,
   familyId: string,
   entryId: string,
   options: { dateRead?: string | undefined; rating?: number | undefined } = {},
-) =>
-  editEntry(db, familyId, entryId, async (trx, state) => {
-    const today = localToday(state.timezone);
-    if (options.dateRead !== undefined) await refuseFutureDate(trx, options.dateRead, today);
+) {
+  const readId = randomUUID();
+  return editReads(db, familyId, entryId, async (trx, state) => {
+    if (options.dateRead !== undefined) await refuseFutureDate(trx, options.dateRead, localToday(state.timezone));
     refuseStartAfterFinish({ dateRead: options.dateRead }, state);
-    const forgetStart =
-      state.shelf !== 'read' && options.dateRead === undefined && isAfter(state.dateStarted, state.dateRead);
-    return {
-      shelf: 'read',
-      ...(forgetStart && { date_started: null }),
-      date_read: options.dateRead ?? sql<string>`coalesce(date_read, ${today})`,
-      ...(options.rating !== undefined && { rating: options.rating }),
-    };
+
+    if (state.shelf !== 'read') {
+      const finish = options.dateRead === undefined ? 'today' : { dateRead: options.dateRead };
+      await addFinishedRead(trx, { id: entryId, ...state }, readId, finish);
+    } else if (options.dateRead !== undefined || state.dateRead === null) {
+      const latest = await findLatestRead(trx, entryId);
+      await changeRead(trx, latest!.id, { dateRead: options.dateRead ?? (await todayIn(trx, state.timezone)) });
+      await followReads(trx, entryId, 'read');
+    }
+
+    return { shelf: 'read', ...(options.rating !== undefined && { rating: options.rating }) };
   });
+}
 
 export class NotOnReadShelfError extends Error {
   constructor() {
@@ -414,26 +492,98 @@ export class NotStartedError extends Error {
   }
 }
 
+async function refuseFutureDates(trx: Db, { dateStarted, dateRead }: ReadingDates, timezone: string | null) {
+  const today = localToday(timezone);
+  if (dateStarted) await refuseFutureDate(trx, dateStarted, today, 'started');
+  if (dateRead) await refuseFutureDate(trx, dateRead, today);
+}
+
 export const setReadingDates = (db: Db, familyId: string, entryId: string, dates: ReadingDates) =>
-  editEntry(db, familyId, entryId, async (trx, state) => {
+  editReads(db, familyId, entryId, async (trx, state) => {
     const { dateStarted, dateRead } = dates;
     if (dateRead !== undefined && state.shelf !== 'read') throw new NotOnReadShelfError();
     if (dateStarted !== undefined && state.shelf === 'to-read') throw new NotStartedError();
 
-    const today = localToday(state.timezone);
-    if (dateStarted) await refuseFutureDate(trx, dateStarted, today, 'started');
-    if (dateRead) await refuseFutureDate(trx, dateRead, today);
+    await refuseFutureDates(trx, dates, state.timezone);
     // Only the Read shelf shows the finish date, so elsewhere a refusal over it could not be acted on.
     const shownFinish = state.shelf === 'read' ? state.dateRead : null;
     refuseStartAfterFinish(dates, { dateStarted: state.dateStarted, dateRead: shownFinish });
-    return {
-      ...(dateStarted !== undefined && { date_started: dateStarted }),
-      ...(dateRead !== undefined && { date_read: dateRead }),
-    };
+    if (state.shelf !== 'read') return dateColumns(dates);
+
+    const latest = await findLatestRead(trx, entryId);
+    await changeRead(trx, latest!.id, dates);
+    await followReads(trx, entryId, 'read');
+    return {};
   });
 
 export const setDateRead = (db: Db, familyId: string, entryId: string, dateRead: string | null) =>
   setReadingDates(db, familyId, entryId, { dateRead });
+
+export class NotFinishedError extends Error {
+  constructor() {
+    super('Only a finished book can be read again');
+    this.name = 'NotFinishedError';
+  }
+}
+
+export class NotReadingAgainError extends Error {
+  constructor() {
+    super('This book is not being read again');
+    this.name = 'NotReadingAgainError';
+  }
+}
+
+export const readAgain = (db: Db, familyId: string, entryId: string) =>
+  editReads(db, familyId, entryId, async (trx, state) => {
+    if (state.shelf !== 'read') throw new NotFinishedError();
+    await requireRoomForRead(trx, entryId);
+    return { shelf: 'currently-reading', date_started: localToday(state.timezone), current_page: 0 };
+  });
+
+export const stopReadingAgain = (db: Db, familyId: string, entryId: string) =>
+  editReads(db, familyId, entryId, async (trx, state) => {
+    if (state.shelf !== 'currently-reading' || !(await findLatestRead(trx, entryId))) throw new NotReadingAgainError();
+    await followReads(trx, entryId, 'read');
+    return { shelf: 'read' };
+  });
+
+export async function addRead(db: Db, familyId: string, entryId: string, dates: ReadingDates) {
+  const readId = randomUUID();
+  return editReads(db, familyId, entryId, async (trx, state) => {
+    const read = { id: readId, dateStarted: dates.dateStarted ?? null, dateRead: dates.dateRead ?? null };
+    await refuseFutureDates(trx, read, state.timezone);
+    refuseStartAfterFinish(read, read);
+    await requireRoomForRead(trx, entryId);
+    await insertRead(trx, entryId, read);
+    await followReads(trx, entryId, state.shelf);
+    return {};
+  });
+}
+
+export async function updateRead(db: Db, familyId: string, readId: string, dates: ReadingDates) {
+  if (!isUuid(readId)) return undefined;
+  const entryId = await entryIdOfRead(db, familyId, readId);
+  return editReads(db, familyId, entryId, async (trx, state) => {
+    const read = await findRead(trx, entryId, readId);
+    if (!read) return undefined;
+    await refuseFutureDates(trx, dates, state.timezone);
+    refuseStartAfterFinish(dates, read);
+    await changeRead(trx, readId, dates);
+    await followReads(trx, entryId, state.shelf);
+    return {};
+  });
+}
+
+export async function removeRead(db: Db, familyId: string, readId: string) {
+  if (!isUuid(readId)) return undefined;
+  const entryId = await entryIdOfRead(db, familyId, readId);
+  return editReads(db, familyId, entryId, async (trx, state) => {
+    if (!(await findRead(trx, entryId, readId))) return undefined;
+    await deleteRead(trx, readId);
+    const left = await followReads(trx, entryId, state.shelf);
+    return state.shelf === 'read' && left === 0 ? { shelf: 'to-read' } : {};
+  });
+}
 
 /** The furthest page that can be logged, so a typo cannot overflow the integer column. */
 export const MAX_PAGE = 100_000;
@@ -455,8 +605,8 @@ export class ProgressRejectedError extends Error {
  * Records reading progress: appends to the progress log and moves the entry's
  * current page. Logging on a to-read book starts it (moves it to
  * currently-reading, stamping the start date once). A finished book refuses:
- * re-reading is not designed yet, and "I read 20 pages" about a finished book is
- * more likely a mistake than a re-read.
+ * reading it again starts with `readAgain`, and "I read 20 pages" about a finished
+ * book is more likely a mistake.
  *
  * With `page`, the logged `pages_read` is how far that moved forward (zero when
  * it moved back, a correction). With `pagesRead`, the new page is the current
@@ -489,12 +639,12 @@ export async function logProgress(db: Db, familyId: string, entryId: string, inp
   });
 }
 
-/** Progress events deleted per transaction; DSQL caps a transaction at 3,000 rows. */
-export const EVENT_DELETE_BATCH = 1000;
+/** Child rows deleted per transaction; DSQL caps a transaction at 3,000 rows. */
+export const CHILD_DELETE_BATCH = 1000;
 
 /**
- * Takes a book off a profile's shelf, with its progress log. The log is
- * unbounded and has no cascade (see PLAN.md), so it goes in batches, each its
+ * Takes a book off a profile's shelf, with its reads and progress log. Those are
+ * unbounded and have no cascade (see PLAN.md), so they go in batches, each its
  * own transaction, children first; the entry goes last, so an interrupted
  * removal leaves the entry in place to be removed again. A concurrent
  * `logProgress` updates the entry row this deletes, so one of the two retries
@@ -512,36 +662,43 @@ export async function removeEntry(db: Db, familyId: string, entryId: string): Pr
     .where('p.family_id', '=', familyId)
     .executeTakeFirst();
   if (!owned) return false;
-  return (await deleteEntries(db, [entryId])) > 0;
+  return (await deleteEntries(db, familyId, [entryId])) > 0;
 }
 
-/**
- * Deletes entries and their progress logs, which go in batches first (the entries
- * go last, so an interrupted delete can be run again). The caller has already
- * checked the entries are in the right family, and passes a bounded list: the
- * final transaction deletes all of them at once, under DSQL's row cap.
- * Returns how many entries were deleted.
- */
-export async function deleteEntries(db: Db, entryIds: string[]): Promise<number> {
-  if (entryIds.length === 0) return 0;
+async function deleteInBatches(db: Db, table: 'progress_events' | 'reads', entryIds: string[]): Promise<void> {
   for (;;) {
     const deleted = await withTransaction(db, async (trx) => {
       const batch = await trx
-        .selectFrom('progress_events')
+        .selectFrom(table)
         .select('id')
         .where('shelf_entry_id', 'in', entryIds)
-        .limit(EVENT_DELETE_BATCH)
+        .limit(CHILD_DELETE_BATCH)
         .execute();
       if (batch.length === 0) return 0;
-      await trx.deleteFrom('progress_events').where('id', 'in', batch.map((e) => e.id)).execute();
+      await trx.deleteFrom(table).where('id', 'in', batch.map((row) => row.id)).execute();
       return batch.length;
     });
-    if (deleted < EVENT_DELETE_BATCH) break;
+    if (deleted < CHILD_DELETE_BATCH) return;
   }
+}
+
+/**
+ * Deletes entries, after their reads and progress logs (the entries go last, so
+ * an interrupted delete can be run again). The caller has already checked the
+ * entries are in the family, and passes a bounded list: the final transaction
+ * deletes all of them at once, under DSQL's row cap. Returns how many entries
+ * were deleted.
+ */
+async function deleteEntries(db: Db, familyId: string, entryIds: string[]): Promise<number> {
+  // So that the migration cannot copy a read for an entry that is going.
+  await recordLegacyReads(db, familyId, entryIds);
+  await deleteInBatches(db, 'progress_events', entryIds);
+  await deleteInBatches(db, 'reads', entryIds);
 
   return withTransaction(db, async (trx) => {
-    // Anything logged since the last batch (a handful at most).
+    // Anything written since the last batch (a handful at most).
     await trx.deleteFrom('progress_events').where('shelf_entry_id', 'in', entryIds).execute();
+    await trx.deleteFrom('reads').where('shelf_entry_id', 'in', entryIds).execute();
     const result = await trx.deleteFrom('shelf_entries').where('id', 'in', entryIds).executeTakeFirst();
     return Number(result.numDeletedRows);
   });
@@ -550,8 +707,8 @@ export async function deleteEntries(db: Db, entryIds: string[]): Promise<number>
 /** Entries deleted per round when a whole profile goes. */
 export const PROFILE_DELETE_BATCH = 500;
 
-/** Deletes every entry a profile has, with their logs, a batch of entries at a time. */
-export async function deleteProfileEntries(db: Db, profileId: string): Promise<void> {
+/** Deletes every entry a profile has, with their reads and logs, a batch of entries at a time. */
+export async function deleteProfileEntries(db: Db, familyId: string, profileId: string): Promise<void> {
   for (;;) {
     const batch = await db
       .selectFrom('shelf_entries')
@@ -560,7 +717,7 @@ export async function deleteProfileEntries(db: Db, profileId: string): Promise<v
       .limit(PROFILE_DELETE_BATCH)
       .execute();
     if (batch.length === 0) return;
-    await deleteEntries(db, batch.map((e) => e.id));
+    await deleteEntries(db, familyId, batch.map((e) => e.id));
   }
 }
 
@@ -596,6 +753,5 @@ export async function listShelf(db: Db, familyId: string, profileId: string, she
   if (!isUuid(profileId)) return [];
   let query = entries(db).where('e.profile_id', '=', profileId).where('p.family_id', '=', familyId);
   if (shelf) query = query.where('e.shelf', '=', shelf);
-  const rows = await query.orderBy('e.updated_at', 'desc').orderBy('e.id').execute();
-  return rows.map(toEntry);
+  return withReads(db, await query.orderBy('e.updated_at', 'desc').orderBy('e.id').execute());
 }

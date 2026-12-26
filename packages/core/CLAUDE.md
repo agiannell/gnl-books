@@ -15,8 +15,9 @@ yarn vitest run packages/core/test/shelf.live.test.ts     # one file
 yarn vitest run packages/core/test/pin.test.ts -t "name"  # one test
 # live tests need a real database: either the cluster ...
 zsh -ic 'assume agiannell >/dev/null 2>&1; export AWS_REGION=us-west-2 DSQL_ENDPOINT=<cluster>.dsql.us-west-2.on.aws; yarn vitest run packages/core/test/goals.live.test.ts'
-# ... or, for joinRequests.live.test.ts only, a throwaway local Postgres:
-LOCAL_PG_URL=postgres://postgres@127.0.0.1:54329/gnlcheck yarn vitest run packages/core/test/joinRequests.live.test.ts
+# ... or a throwaway local Postgres, for the files that take it (joinRequests, unlock, shelf, reads, goals, csv,
+# deleteProfile). One file at a time, or together they reach the cap on families:
+LOCAL_PG_URL=postgres://postgres@127.0.0.1:54329/gnlcheck yarn vitest run packages/core/test/*.live.test.ts --no-file-parallelism
 yarn workspace @gnl-books/core codegen                    # regenerate src/schema.ts; see the root CLAUDE.md for the DATABASE_URL recipe
 ```
 
@@ -24,7 +25,7 @@ Postgres 14 is installed through Homebrew. To get a local test database: `initdb
 
 ## Architecture
 
-`src/index.ts` is the public surface; the web package never imports core, only the API does. Modules are by domain: `families`, `profiles`, `shelf`, `goals`, `joinRequests`, `bootstrap`, `unlock` + `pin`, `csv`, `books/*` (Hardcover search, relevance ranking, the local book cache), `appRole`, `migrate`.
+`src/index.ts` is the public surface; the web package never imports core, only the API does. Modules are by domain: `families`, `profiles`, `shelf`, `reads`, `goals`, `joinRequests`, `bootstrap`, `unlock` + `pin`, `csv`, `books/*` (Hardcover search, relevance ranking, the local book cache), `appRole`, `migrate`.
 
 Rules every function follows, all because of Aurora DSQL:
 
@@ -38,7 +39,11 @@ Rules every function follows, all because of Aurora DSQL:
 
 ### Migrations and the database role
 
-Migrations live at the repo root in `db/migrations/NNNN_snake_case.sql`, applied by `migrate()`: **exactly one statement per file**, run in its own transaction and recorded in a second one, so write each idempotently (`if not exists`). Use `create index async`. No triggers, PL/pgSQL, temp tables or `truncate`; `add column` cannot be `NOT NULL` or have a default, so new columns are nullable. The API connects as the limited role `gnl_books_app`, which `provisionAppRole` creates and maps after the migrations run. New tables are covered by default privileges; `schema_migrations` is deliberately withheld. See `infra/CLAUDE.md` for the wiring.
+Migrations live at the repo root in `db/migrations/NNNN_snake_case.sql`, applied by `migrate()`: **exactly one statement per file**, run in its own transaction and recorded in a second one, so write each idempotently (`if not exists`; a change to rows leaves out the ones already done). Use `create index async`. No triggers, PL/pgSQL, temp tables or `truncate`; `add column` cannot be `NOT NULL` or have a default, so new columns are nullable. The API connects as the limited role `gnl_books_app`, which `provisionAppRole` creates and maps after the migrations run. New tables are covered by default privileges; `schema_migrations` is deliberately withheld. See `infra/CLAUDE.md` for the wiring.
+
+### Reads (non-obvious behavior)
+
+An entry's `date_read`, `date_started` and `read_count` follow its rows in `reads`; the rules for changing them are in the comments of `reads.ts`. A "legacy" entry (on Read with no row) counts as one read with the entry's dates and id. That fallback can go once there is no such entry.
 
 ### Join requests (non-obvious behavior)
 

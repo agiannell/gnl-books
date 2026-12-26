@@ -2,16 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
 import { addManualBook } from '../src/books/cache';
-import { createDb, type Db } from '../src/db';
+import type { Db } from '../src/db';
 import { getGoal, setGoal } from '../src/goals';
 import { createProfile, deleteProfile, getProfile, LastProfileError, listProfiles } from '../src/profiles';
 import { addToShelf, listShelf, logProgress, PROFILE_DELETE_BATCH } from '../src/shelf';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. Every row
-// it makes is removed afterwards.
-const endpoint = process.env.DSQL_ENDPOINT;
-
-describe.skipIf(!endpoint)('deleting a profile (live)', () => {
+describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
   let db: Db;
   const families: { familyId: string; sub: string }[] = [];
   const bookIds: string[] = [];
@@ -36,11 +33,20 @@ describe.skipIf(!endpoint)('deleting a profile (live)', () => {
     n(await db.selectFrom('shelf_entries').select((eb) => eb.fn.countAll<string>().as('n')).where('profile_id', '=', profileId).executeTakeFirstOrThrow());
   const eventCount = async (entryId: string) =>
     n(await db.selectFrom('progress_events').select((eb) => eb.fn.countAll<string>().as('n')).where('shelf_entry_id', '=', entryId).executeTakeFirstOrThrow());
+  const readCount = async (profileId: string) =>
+    n(
+      await db
+        .selectFrom('reads')
+        .innerJoin('shelf_entries', 'shelf_entries.id', 'reads.shelf_entry_id')
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .where('profile_id', '=', profileId)
+        .executeTakeFirstOrThrow(),
+    );
   const goalCount = async (profileId: string) =>
     n(await db.selectFrom('reading_goals').select((eb) => eb.fn.countAll<string>().as('n')).where('profile_id', '=', profileId).executeTakeFirstOrThrow());
 
   beforeAll(() => {
-    db = createDb({ host: endpoint!, max: 6 });
+    db = openLiveDatabase(6);
   });
 
   afterAll(async () => {
@@ -54,6 +60,7 @@ describe.skipIf(!endpoint)('deleting a profile (live)', () => {
         if (batch.length === 0) break;
         await db.deleteFrom('progress_events').where('id', 'in', batch.map((e) => e.id)).execute();
       }
+      await db.deleteFrom('reads').where('shelf_entry_id', 'in', entryIds).execute();
       for (;;) {
         const batch = await db.selectFrom('shelf_entries').select('id').where('profile_id', 'in', profiles).limit(1000).execute();
         if (batch.length === 0) break;
@@ -81,9 +88,11 @@ describe.skipIf(!endpoint)('deleting a profile (live)', () => {
     const parentEntry = (await addToShelf(db, f.familyId, f.parentId, b1, 'currently-reading'))!;
     await logProgress(db, f.familyId, parentEntry.id, { pagesRead: 5, source: 'web' });
     await setGoal(db, f.familyId, f.parentId, 2026, 30);
+    expect(await readCount(f.kidId)).toBe(1);
 
     expect(await deleteProfile(db, f.familyId, f.kidId)).toBe(true);
 
+    expect(await readCount(f.kidId)).toBe(0);
     expect(await getProfile(db, f.familyId, f.kidId)).toBeUndefined();
     expect(await entryCount(f.kidId)).toBe(0);
     expect(await eventCount(mine.id)).toBe(0);

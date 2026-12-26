@@ -15,6 +15,7 @@ const entry = (over: Partial<ShelfEntry> = {}, book: Partial<ShelfEntry['book']>
   currentPage: null,
   owned: false,
   tags: [],
+  reads: [],
   book: {
     id: 'b-1',
     sourceId: '1',

@@ -3,13 +3,14 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
 import { addManualBook } from '../src/books/cache';
-import { createDb, type Db } from '../src/db';
+import type { Db } from '../src/db';
 import { DEFAULT_TIMEZONE } from '../src/families';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 import { createProfile } from '../src/profiles';
 import {
   addToShelf,
+  CHILD_DELETE_BATCH,
   DateInFutureError,
-  EVENT_DELETE_BATCH,
   finishEntry,
   getBook,
   listCurrentReads,
@@ -19,6 +20,7 @@ import {
   NotOnReadShelfError,
   ProgressRejectedError,
   rateEntry,
+  readAgain,
   removeEntry,
   reviewEntry,
   setDateRead,
@@ -28,11 +30,7 @@ import {
 } from '../src/shelf';
 import { getGoal, setGoal } from '../src/goals';
 
-// Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. Every row
-// it makes is removed afterwards.
-const endpoint = process.env.DSQL_ENDPOINT;
-
-describe.skipIf(!endpoint)('shelves (live)', () => {
+describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
   let db: Db;
   const families: { familyId: string; sub: string }[] = [];
   const bookIds: string[] = [];
@@ -52,7 +50,7 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
   };
 
   beforeAll(() => {
-    db = createDb({ host: endpoint!, max: 4 });
+    db = openLiveDatabase(4);
   });
 
   afterAll(async () => {
@@ -70,6 +68,8 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
         if (batch.length === 0) break;
         await db.deleteFrom('progress_events').where('id', 'in', batch.map((e) => e.id)).execute();
       }
+      await db.deleteFrom('reading_goals').where('profile_id', 'in', profiles).execute();
+      await db.deleteFrom('reads').where('shelf_entry_id', 'in', entryIds).execute();
       await db.deleteFrom('shelf_entries').where('profile_id', 'in', profiles).execute();
       await db.deleteFrom('accounts').where('family_id', 'in', ids).execute();
       await db.deleteFrom('profiles').where('family_id', 'in', ids).execute();
@@ -94,7 +94,8 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       profileId: kidId,
       shelf: 'currently-reading',
       rating: null,
-      readCount: 1,
+      readCount: 0,
+      reads: [],
       owned: false,
       tags: [],
       dateRead: null,
@@ -218,16 +219,14 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       expect((await addRead('unknown', from)).entry).toMatchObject({ shelf: 'read', dateRead: null });
     });
 
-    it('keeps a saved date unless another is given', async () => {
+    it('is not remembered after the book is moved back', async () => {
       const s = await addRead(past);
       const move = async (shelf: 'to-read' | 'read', finish?: Finish) =>
         (await addToShelf(db, s.familyId, s.kidId, s.bookId, shelf, finish))!.dateRead;
+      expect(await move('to-read')).toBeNull();
+      expect(await move('read', 'today')).toBe(await today());
       await move('to-read');
-      expect(await move('read', 'today')).toBe('2004-06-01');
-      await move('to-read');
-      expect(await move('read', 'unknown')).toBe('2004-06-01');
-      await move('to-read');
-      expect(await move('read', { dateRead: '2005-01-02' })).toBe('2005-01-02');
+      expect(await move('read', 'unknown')).toBeNull();
     });
 
     it('does not change a book already on Read', async () => {
@@ -269,7 +268,6 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       await expect(setDateRead(db, s.familyId, s.entry.id, await today('Pacific/Kiritimati'))).rejects.toThrow(DateInFutureError);
       await addToShelf(db, s.familyId, s.kidId, s.bookId, 'to-read');
       await expect(setDateRead(db, s.familyId, s.entry.id, null)).rejects.toThrow(NotOnReadShelfError);
-      expect((await listShelf(db, s.familyId, s.kidId))[0]!.dateRead).toBe('2004-06-01');
     });
 
     it('cannot be set by another family', async () => {
@@ -284,7 +282,7 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
     const started = async (shelf: 'currently-reading' | 'read' = 'read') => {
       const family = await newFamily();
       const entry = (await addToShelf(db, family.familyId, family.kidId, await newBook(), shelf))!;
-      await db.updateTable('shelf_entries').set({ date_started: '2025-03-01' }).where('id', '=', entry.id).execute();
+      await setReadingDates(db, family.familyId, entry.id, { dateStarted: '2025-03-01' });
       return { ...family, entry };
     };
 
@@ -318,7 +316,7 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       const s = await started('currently-reading');
       await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-02-28' })).rejects.toThrow(StartAfterFinishError);
       await db.updateTable('shelf_entries').set({ date_started: '2999-01-01' }).where('id', '=', s.entry.id).execute();
-      expect((await finishEntry(db, s.familyId, s.entry.id))!.shelf).toBe('read');
+      expect(await finishEntry(db, s.familyId, s.entry.id)).toMatchObject({ shelf: 'read', dateStarted: null });
     });
 
     it('is cleared when a book on Want to read goes to Read with an earlier date', async () => {
@@ -333,28 +331,21 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       ['a move to Read', (s) => addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'read')],
       ['a move with no date known', (s) => addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'read', 'unknown')],
     ];
-    const moveBackAndFinish = async (start: string | null, finish: (typeof finishes)[number][1]) => {
+    it.each(finishes)('is the new read’s after reading again and %s, with the earlier read kept', async (_name, finish) => {
       const s = await started();
-      await db.updateTable('shelf_entries').set({ date_started: start }).where('id', '=', s.entry.id).execute();
       await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
-      const goal = () => getGoal(db, s.familyId, s.kidId, 2025);
-      await setGoal(db, s.familyId, s.kidId, 2025, 5);
-      const before = await goal();
-      await addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'currently-reading');
+      await readAgain(db, s.familyId, s.entry.id);
       await finish(s);
-      expect(await goal()).toEqual(before);
-      return (await listShelf(db, s.familyId, s.kidId))[0];
-    };
-
-    it.each(finishes)('is as it was after Read, Reading now and %s', async (_name, finish) => {
-      expect(await moveBackAndFinish(null, finish)).toMatchObject({ dateStarted: null, dateRead: '2025-03-10' });
-      expect(await moveBackAndFinish('2025-03-01', finish)).toMatchObject({ dateStarted: '2025-03-01', dateRead: '2025-03-10' });
+      const { reads } = (await listShelf(db, s.familyId, s.kidId))[0]!;
+      expect(reads).toHaveLength(2);
+      expect(reads).toContainEqual(expect.objectContaining({ dateStarted: '2025-03-01', dateRead: '2025-03-10' }));
+      expect(reads).toContainEqual(expect.objectContaining({ dateStarted: await today() }));
     });
 
     it('can be after the old finish date on a book being read again, and stays with a given finish', async () => {
       const s = await started();
       await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
-      await addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'currently-reading');
+      await readAgain(db, s.familyId, s.entry.id);
       const again = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-05-01' });
       expect(again).toMatchObject({ dateStarted: '2025-05-01', dateRead: '2025-03-10' });
       await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-04-30' })).rejects.toThrow(StartAfterFinishError);
@@ -406,6 +397,7 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
       const { familyId, entry } = await shelved('currently-reading');
       const done = await finishEntry(db, familyId, entry.id);
       expect(done).toMatchObject({ shelf: 'read', dateStarted: entry.dateStarted, rating: null, readCount: 1 });
+      expect(done!.reads).toHaveLength(1);
       expect(done!.dateRead).toBe(await today());
     });
 
@@ -502,7 +494,7 @@ describe.skipIf(!endpoint)('shelves (live)', () => {
     });
 
     // 3,200 is past DSQL's 3,000-row transaction limit, so one delete cannot do it.
-    it.each([0, EVENT_DELETE_BATCH, 3200])('removes an entry with %i log events', async (count) => {
+    it.each([0, CHILD_DELETE_BATCH, 3200])('removes an entry with %i log events', async (count) => {
       const s = await shelved();
       await addEvents(s.entry.id, count);
       expect(await eventCount(s.entry.id)).toBe(count);

@@ -153,7 +153,9 @@ Then copy rows back (step 3) or move the app (step 4).
 
 ### 3. Bring back one family's rows
 
-This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
+This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old reads and progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
+
+It also brings back reads removed since the backup. Goals count them, but the entry's own count and finish date don't change. The query after the block lists the books this happened to.
 
 ```bash
 dsql_psql <NEW_ENDPOINT> -c 'select id, name, created_at from families'
@@ -166,12 +168,29 @@ select format(:'insert', 'books', 'books', row_to_json(t)) from books t where id
   (select e.book_id from shelf_entries e join profiles p on p.id = e.profile_id where p.family_id = :'family');
 select format(:'insert', 'shelf_entries', 'shelf_entries', row_to_json(t)) from shelf_entries t where profile_id in
   (select id from profiles where family_id = :'family');
+select format(:'insert', 'reads', 'reads', row_to_json(t)) from reads t where shelf_entry_id in
+  (select e.id from shelf_entries e join profiles p on p.id = e.profile_id where p.family_id = :'family');
 select format(:'insert', 'progress_events', 'progress_events', row_to_json(t)) from progress_events t where shelf_entry_id in
   (select e.id from shelf_entries e join profiles p on p.id = e.profile_id where p.family_id = :'family');
 select format(:'insert', 'reading_goals', 'reading_goals', row_to_json(t)) from reading_goals t where profile_id in
   (select id from profiles where family_id = :'family');
 SQL
 dsql_psql <LIVE_ENDPOINT> -f ~/gnl-books-rows.sql
+```
+
+Books whose count of reads differs from their rows in `reads`:
+
+```bash
+dsql_psql <LIVE_ENDPOINT> -v family=<FAMILY_ID> <<'SQL'
+select p.name, b.title, e.id as entry_id, e.read_count, count(r.id) as read_rows
+from shelf_entries e
+join profiles p on p.id = e.profile_id
+join books b on b.id = e.book_id
+left join reads r on r.shelf_entry_id = e.id
+where p.family_id = :'family'
+group by p.name, b.title, e.id, e.read_count
+having e.read_count <> count(r.id);
+SQL
 ```
 
 ### 4. Move the app to the restored cluster

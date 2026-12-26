@@ -20,6 +20,7 @@ const shelfOf = (...entries: [string | null, string, string?][]) => ({
         id: `e-${i + 1}`,
         shelf,
         dateRead: dateRead ?? null,
+        readCount: shelf === 'READ' ? 1 : 0,
         book: { __typename: 'Book', id: `book-${i + 1}`, sourceId },
       })),
     },
@@ -56,7 +57,18 @@ const results = (...books: unknown[]) => ({ data: { searchBooks: books } });
 const imported = { data: { importBook: { __typename: 'Book', id: 'book-1' } } };
 /** The API's reply to AddToShelf: the entry, on the shelf it was asked to go to. */
 const addedAs = (shelf: string, dateRead: string | null = null) => ({
-  data: { addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf, rating: null, dateStarted: null, dateRead, currentPage: null } },
+  data: {
+    addToShelf: {
+      __typename: 'ShelfEntry',
+      id: 'e-1',
+      shelf,
+      rating: null,
+      dateStarted: null,
+      dateRead,
+      readCount: shelf === 'READ' ? 1 : 0,
+      currentPage: null,
+    },
+  },
 });
 const added = addedAs('TO_READ');
 
@@ -388,27 +400,16 @@ describe('SearchPage', () => {
       expect((next.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
     });
 
-    it.each([
-      ['a book being read now', shelfOf(['s-1', 'CURRENTLY_READING'])],
-      ['a book that already has a finish date', shelfOf(['s-1', 'TO_READ', '2004-06-01'])],
-    ])('is skipped for %s', async (_name, shelf) => {
-      const { api } = await open({ SearchShelf: shelf });
+    it('is skipped for a book being read now', async () => {
+      const { api } = await open({ SearchShelf: shelfOf(['s-1', 'CURRENTLY_READING']) });
       await screen.findByText('Moved to Read');
       expect(sent(api)).toEqual([added]);
     });
 
-    it('is skipped once this page has given the book a finish date', async () => {
-      const { api, user, row } = await open({
-        AddToShelf: [addedAs('READ', '2026-11-10'), addedAs('TO_READ', '2026-11-10'), addedAs('READ', '2026-11-10')],
-      });
-      await user.click(row.getByRole('button', { name: 'Just now' }));
-      await row.findByText('Added to Read');
-      await user.click(row.getByRole('button', { name: 'Want to read' }));
-      await user.click(row.getByRole('button', { name: 'Move it' }));
-      await row.findByText('Moved to Want to read');
-      await user.click(row.getByRole('button', { name: 'Read' }));
-      await row.findByText('Moved to Read');
-      expect(sent(api)).toHaveLength(3);
+    it('is asked even for a book with a finish date from an earlier read', async () => {
+      const { api } = await open({ SearchShelf: shelfOf(['s-1', 'TO_READ', '2004-06-01']) });
+      expect(screen.getByRole('group', { name: 'When did you finish it?' })).toBeTruthy();
+      expect(sent(api)).toEqual([]);
     });
   });
 

@@ -23,7 +23,7 @@ import {
   SET_READING_DATES,
   type ShelfName,
 } from './queries.ts';
-import { SHELF_NAMES } from './shelfMoves.ts';
+import { moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
@@ -364,22 +364,36 @@ function Move({ entry, move, busy }: {
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [confirming, setConfirming] = useState<ShelfName | null>(null);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
-  const readButton = useRef<HTMLButtonElement>(null);
+  const moveButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
+  const moveButton = useRef<HTMLButtonElement>(null);
   const { row: shelfButtons, hold } = useHeldPosition<HTMLDivElement>(!busy);
+  const question = confirming && moveQuestion(entry.shelf, confirming, entry);
+
+  useEffect(() => {
+    if (confirming) focusBelowHeader(moveButton.current);
+  }, [confirming]);
 
   // "Start reading" moves the book from outside this panel, which may still be asking or refusing.
   const [shelfBefore, setShelfBefore] = useState(entry.shelf);
   if (entry.shelf !== shelfBefore) {
     setShelfBefore(entry.shelf);
     setAsking(false);
+    setConfirming(null);
     setProblem(null);
   }
 
   function choose(shelf: ShelfName) {
     setProblem(null);
-    if (shelf === 'READ' && !entry.dateRead) return setAsking(true);
+    if (shelf === 'READ') return setAsking(true);
     setAsking(false);
+    if (entry.shelf === 'READ') return setConfirming(shelf);
+    moveBack(shelf);
+  }
+
+  function moveBack(shelf: ShelfName) {
+    setConfirming(null);
     // The pressed button is about to be disabled; a refused save must not leave focus on the page's top.
     shelfButtons.current?.focus({ preventScroll: true });
     // Moving off "Reading now" removes the panels above. The card for "Read" scrolls to itself.
@@ -396,8 +410,9 @@ function Move({ entry, move, busy }: {
   }
 
   function cancel() {
-    readButton.current?.focus();
+    moveButtons.current[confirming ?? 'READ']?.focus();
     setAsking(false);
+    setConfirming(null);
   }
 
   return (
@@ -406,7 +421,9 @@ function Move({ entry, move, busy }: {
         {MOVES[entry.shelf].map((shelf) => (
           <Button
             key={shelf}
-            ref={shelf === 'READ' ? readButton : undefined}
+            ref={(button) => {
+              moveButtons.current[shelf] = button;
+            }}
             type="button"
             variant="soft"
             disabled={busy}
@@ -418,6 +435,28 @@ function Move({ entry, move, busy }: {
       </Flex>
       {asking && (
         <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
+      )}
+      {confirming && (
+        <Flex direction="column" gap="2">
+          <Text size="3" role="status">
+            {question}
+          </Text>
+          <Flex gap="2">
+            <Button
+              ref={moveButton}
+              type="button"
+              size="3"
+              className="below-header"
+              disabled={busy}
+              onClick={() => moveBack(confirming)}
+            >
+              Move it
+            </Button>
+            <Button type="button" size="3" variant="soft" color="gray" onClick={cancel}>
+              Cancel
+            </Button>
+          </Flex>
+        </Flex>
       )}
       {problem && <Alert>{problem}</Alert>}
     </Panel>
