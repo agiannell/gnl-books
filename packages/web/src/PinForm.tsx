@@ -1,6 +1,7 @@
-import { Button, Flex, TextField } from '@radix-ui/themes';
+import { Button, Flex } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
 import { useParentSession } from './ParentSessionProvider.tsx';
+import PinBox from './PinBox.tsx';
 import { Alert, Field } from './ui.tsx';
 
 // The PIN is 4 to 8 digits (packages/core/src/pin.ts). The API does not count a malformed
@@ -56,15 +57,7 @@ export default function PinForm() {
     <form onSubmit={(event) => void submit(event)}>
       <Flex direction="column" gap="4" align="stretch">
         <Field label="Parent PIN">
-          <TextField.Root
-            size="3"
-            type="password"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={8}
-            value={pin}
-            onChange={(event) => setPin(event.target.value)}
-          />
+          <PinBox value={pin} onChange={setPin} />
         </Field>
         <Button type="submit" size="3" disabled={busy}>
           Unlock
