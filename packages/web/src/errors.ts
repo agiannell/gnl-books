@@ -20,6 +20,9 @@ const FAULT_CODES = new Set([
   'BAD_REQUEST',
 ]);
 
+export const isConflict = (error: unknown): boolean =>
+  CombinedGraphQLErrors.is(error) && error.errors[0]?.extensions?.code === 'CONFLICT';
+
 /** What to tell a reader about any error a request or the app raised. */
 export function describeError(error: unknown): string {
   if (CombinedGraphQLErrors.is(error)) {

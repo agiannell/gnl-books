@@ -8,7 +8,7 @@ import { addManualBook } from '../src/books/cache';
 import { withTransaction, type Db } from '../src/db';
 import { getGoal, setGoal } from '../src/goals';
 import { createProfile, MAX_PROFILES } from '../src/profiles';
-import { MAX_READS, TooManyReadsError } from '../src/reads';
+import { MAX_READS, ReadConflictError, TooManyReadsError, type Read } from '../src/reads';
 import {
   addRead,
   addToShelf,
@@ -170,11 +170,76 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       await expect(stopReadingAgain(db, f.familyId, entry.id)).rejects.toThrow(NotReadingAgainError);
     });
 
-    it.each(['to-read', 'currently-reading'] as const)('removes only the latest read on a move to %s', async (shelf) => {
+    it.each(['to-read', 'currently-reading'] as const)('refuses a move to %s of a book read twice', async (shelf) => {
       const f = await read();
-      await addRead(db, f.familyId, f.entry.id, { dateRead: '2024-01-02' });
-      expect(await move(f, shelf)).toMatchObject({ shelf, readCount: 1, dateRead: '2024-01-02' });
-      expect((await rowsOf(f.entry.id)).map((r) => r.date_read)).toEqual(['2024-01-02']);
+      const added = await addRead(db, f.familyId, f.entry.id, { dateRead: '2024-01-02' });
+      for (const seenRead of [undefined, added!.reads[0]!]) {
+        await expect(addToShelf(db, f.familyId, f.kidId, f.entry.book.id, shelf, 'today', seenRead)).rejects.toThrow(
+          ReadConflictError,
+        );
+      }
+      expect(await current(f)).toEqual(added);
+    });
+  });
+
+  describe('the read that was shown', () => {
+    const moveOff = (f: Awaited<ReturnType<typeof read>>, seenRead?: Read | null) =>
+      addToShelf(db, f.familyId, f.kidId, f.entry.book.id, 'to-read', 'today', seenRead);
+
+    it('is removed by a move when it is exactly the one there', async () => {
+      const f = await read();
+      expect(await moveOff(f, f.entry.reads[0])).toMatchObject({ shelf: 'to-read', reads: [] });
+    });
+
+    it.each([
+      ['no read was shown', () => null],
+      ['its date has changed', (shown: Read) => ({ ...shown, dateRead: '2025-03-09' })],
+      ['it is another read', (shown: Read) => ({ ...shown, id: randomUUID() })],
+    ])('keeps a move from changing anything when %s', async (_name, seen) => {
+      const f = await read();
+      const before = await current(f);
+      await expect(moveOff(f, seen(f.entry.reads[0]!))).rejects.toThrow(ReadConflictError);
+      expect(await current(f)).toEqual(before);
+    });
+
+    it('works for a legacy read, under the entry’s id', async () => {
+      const f = await legacy({ dateRead: '2025-01-05' });
+      const [shown] = (await current(f)).reads;
+      expect(shown!.id).toBe(f.entry.id);
+      expect(await moveOff(f, shown)).toMatchObject({ shelf: 'to-read', reads: [] });
+    });
+
+    it('lets a read be removed only with its dates as they are', async () => {
+      const f = await read('2025-03-10');
+      const added = await addRead(db, f.familyId, f.entry.id, { dateRead: '2024-01-01' });
+      const [latest, earlier] = added!.reads;
+      await expect(removeRead(db, f.familyId, earlier!.id, { ...earlier!, dateRead: null })).rejects.toThrow(
+        ReadConflictError,
+      );
+      expect(await current(f)).toEqual(added);
+      expect(await removeRead(db, f.familyId, latest!.id, latest)).toMatchObject({ shelf: 'read', readCount: 1 });
+    });
+
+    it('keeps the only read of a book on Read, which removing would move', async () => {
+      const f = await read();
+      const before = await current(f);
+      await expect(removeRead(db, f.familyId, f.entry.reads[0]!.id, f.entry.reads[0])).rejects.toThrow(ReadConflictError);
+      expect(await current(f)).toEqual(before);
+    });
+
+    it('lets the only earlier read of a book being read be removed', async () => {
+      const f = await read();
+      await readAgain(db, f.familyId, f.entry.id);
+      const after = await removeRead(db, f.familyId, f.entry.reads[0]!.id, f.entry.reads[0]);
+      expect(after).toMatchObject({ shelf: 'currently-reading', reads: [] });
+    });
+
+    it('shows nothing about another family’s read', async () => {
+      const mine = { familyId: await createFamily() };
+      const theirs = await read();
+      const [shown] = theirs.entry.reads;
+      expect(await removeRead(db, mine.familyId, shown!.id, { ...shown!, dateRead: null })).toBeUndefined();
+      expect(await addToShelf(db, mine.familyId, theirs.kidId, theirs.entry.book.id, 'to-read', 'today', null)).toBeUndefined();
     });
   });
 
@@ -349,6 +414,43 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
         const after = await current(f);
         expect(await rowsOf(entry.id)).toHaveLength(after.shelf === 'read' ? 1 : 0);
         expect(after.readCount).toBe(after.shelf === 'read' ? 1 : 0);
+      });
+    });
+
+    it('removes only one of the two reads when both are removed, each as shown', async () => {
+      await pairs(async () => {
+        const f = await read();
+        const added = await addRead(db, f.familyId, f.entry.id, { dateRead: '2024-01-01' });
+        const results = await Promise.allSettled(added!.reads.map((one) => removeRead(db, f.familyId, one.id, one)));
+        expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+        expect(await current(f)).toMatchObject({ shelf: 'read', readCount: 1 });
+      });
+    });
+
+    it('never removes a finish made as the book, shown as being read, is moved back', async () => {
+      await pairs(async () => {
+        const f = await newReader();
+        const entry = await shelve(f, 'currently-reading');
+        const [, moved] = await Promise.allSettled([
+          finishEntry(db, f.familyId, entry.id),
+          addToShelf(db, f.familyId, f.kidId, entry.book.id, 'to-read', 'today', null),
+        ]);
+        const after = await current(f);
+        // Either the move came first and the finish after it, or the finish did and the move was refused.
+        if (moved!.status === 'rejected') expect(moved!.reason).toBeInstanceOf(ReadConflictError);
+        expect(after).toMatchObject({ shelf: 'read', readCount: 1 });
+      });
+    });
+
+    it('never removes a read added as the book is moved off Read', async () => {
+      await pairs(async () => {
+        const f = await read();
+        const [adding] = await Promise.allSettled([
+          addRead(db, f.familyId, f.entry.id, { dateRead: '2024-01-01' }),
+          addToShelf(db, f.familyId, f.kidId, f.entry.book.id, 'to-read', 'today', f.entry.reads[0]),
+        ]);
+        expect(adding!.status).toBe('fulfilled');
+        expect((await rowsOf(f.entry.id)).map((r) => r.date_read)).toContain('2024-01-01');
       });
     });
 

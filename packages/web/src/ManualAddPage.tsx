@@ -105,7 +105,7 @@ export default function ManualAddPage() {
         if (!bookId) throw new Error('The book could not be saved');
         saved.current = { key, bookId };
       }
-      const variables = { profileId, bookId, shelf, ...finishedOn };
+      const variables = { profileId, bookId, shelf, ...finishedOn, seenRead: null };
       const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
         const result = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
         return result.data!.addToShelf;

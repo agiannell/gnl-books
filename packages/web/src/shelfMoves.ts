@@ -1,5 +1,5 @@
 import { formatDate } from './format.ts';
-import type { ShelfName } from './queries.ts';
+import type { Read, ShelfName } from './queries.ts';
 
 export const SHELF_NAMES: Record<ShelfName, string> = {
   TO_READ: 'Want to read',
@@ -8,6 +8,13 @@ export const SHELF_NAMES: Record<ShelfName, string> = {
 };
 
 export const READING_ORDER: ShelfName[] = ['TO_READ', 'CURRENTLY_READING', 'READ'];
+
+export function seenRead(shown: { shelf: ShelfName; reads: Read[] } | undefined): Read | null {
+  const latest = shown?.shelf === 'READ' ? shown.reads[0] : undefined;
+  if (!latest) return null;
+  const { id, dateStarted, dateRead } = latest;
+  return { id, dateStarted, dateRead };
+}
 
 function whatIsRemoved({ dateRead }: { dateRead: string | null }): string {
   const finished = dateRead && formatDate(dateRead);

@@ -385,7 +385,7 @@ describe('removing a read', () => {
     await user.click(button('Remove it'));
 
     await waitFor(() => expect(focused()).toBe(button('Add an earlier read')));
-    expect(sent(api, 'RemoveRead')).toEqual([{ readId: 'r-2' }]);
+    expect(sent(api, 'RemoveRead')).toEqual([{ readId: 'r-2', seenDates: { dateStarted: null, dateRead: '2026-03-05' } }]);
     expect(summary()).toBe('On Sam’s shelf: Read · Finished Feb 14, 2025');
     expect(within(region('Earlier reads')!).queryByRole('list')).toBeNull();
     expect(announced()).toContain('Read removed. Read once');
@@ -404,7 +404,7 @@ describe('removing a read', () => {
     await user.click(button('Remove it'));
 
     await waitFor(() => expect(lines()).toEqual(['Finished Feb 14, 2025', '1 more, date not known']));
-    expect(sent(api, 'RemoveRead')).toEqual([{ readId: 'r-0' }]);
+    expect(sent(api, 'RemoveRead')).toEqual([{ readId: 'r-0', seenDates: { dateStarted: null, dateRead: null } }]);
   });
 
   it('keeps a book being read again on Reading now when its last read goes, with focus on “Move to”', async () => {
@@ -499,6 +499,7 @@ describe('moving a book read several times off Read', () => {
               shelf: 'READ',
               dateRead: '2026-03-05',
               readCount: 2,
+              reads: twice,
               book: { __typename: 'Book', id: 'b-1', sourceId: 's-1' },
             },
           ],

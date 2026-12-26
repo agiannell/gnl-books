@@ -10,12 +10,16 @@ import {
   entryIdOfRead,
   findLatestRead,
   findRead,
+  findReads,
   followReads,
   insertRead,
+  ReadConflictError,
   readsOfEntries,
   recordLegacyReads,
   requireRoomForRead,
+  sameDates,
   type Read,
+  type ReadDates,
   type ReadingDates,
 } from './reads';
 
@@ -253,9 +257,17 @@ async function addFinishedRead(
   await followReads(trx, entry.id, 'read');
 }
 
-async function removeLatestRead(trx: Db, entryId: string, shelf: Shelf): Promise<void> {
-  const latest = await findLatestRead(trx, entryId);
-  if (latest) await deleteRead(trx, latest.id);
+async function removeOnlyRead(trx: Db, entryId: string, shelf: Shelf, seenRead: Read | null | undefined): Promise<void> {
+  const [only, another] = await findReads(trx, entryId);
+  if (another) {
+    throw new ReadConflictError(
+      'This book has been read more than once, so it stays on Read. Remove a read on the book’s page instead',
+    );
+  }
+  if (only && seenRead !== undefined && !(seenRead?.id === only.id && sameDates(seenRead, only))) {
+    throw new ReadConflictError('This book was finished or changed since you opened it, so it was not moved');
+  }
+  if (only) await deleteRead(trx, only.id);
   await followReads(trx, entryId, shelf);
 }
 
@@ -263,7 +275,9 @@ async function removeLatestRead(trx: Db, entryId: string, shelf: Shelf): Promise
  * Puts a book on a profile's shelf, or moves it if it is already on one (a
  * profile has one entry per book). Moving to "currently-reading" stamps the
  * start date the first time. Moving to "read" adds a read, dated today unless
- * told otherwise; moving off it removes the latest one.
+ * told otherwise; moving off it removes the only one, and is refused when there
+ * are several. `seenRead` is the read the caller was shown as the one to go, or
+ * null for none; a move that would remove any other is refused.
  *
  * Returns undefined when the profile is not in this family or the book does not
  * exist, so another family's profile is indistinguishable from a missing one.
@@ -275,6 +289,7 @@ export async function addToShelf(
   bookId: string,
   shelf: Shelf,
   finish: Finish = 'today',
+  seenRead?: Read | null,
 ): Promise<ShelfEntry | undefined> {
   if (!isUuid(profileId) || !isUuid(bookId)) return undefined;
   const readId = randomUUID();
@@ -331,7 +346,7 @@ export async function addToShelf(
         const entry = { id: existing.id, timezone: profile.timezone, dateStarted: existing.date_started };
         await addFinishedRead(trx, entry, readId, finish);
       } else if (existing.shelf === 'read') {
-        await removeLatestRead(trx, existing.id, shelf);
+        await removeOnlyRead(trx, existing.id, shelf, seenRead);
       }
       await trx
         .updateTable('shelf_entries')
@@ -574,14 +589,23 @@ export async function updateRead(db: Db, familyId: string, readId: string, dates
   });
 }
 
-export async function removeRead(db: Db, familyId: string, readId: string) {
+export async function removeRead(db: Db, familyId: string, readId: string, seenDates?: ReadDates) {
   if (!isUuid(readId)) return undefined;
   const entryId = await entryIdOfRead(db, familyId, readId);
   return editReads(db, familyId, entryId, async (trx, state) => {
-    if (!(await findRead(trx, entryId, readId))) return undefined;
+    const read = await findRead(trx, entryId, readId);
+    if (!read) return undefined;
+    if (seenDates && !sameDates(seenDates, read)) {
+      throw new ReadConflictError('This read has changed since you opened the page, so it was not removed');
+    }
     await deleteRead(trx, readId);
     const left = await followReads(trx, entryId, state.shelf);
-    return state.shelf === 'read' && left === 0 ? { shelf: 'to-read' } : {};
+    if (state.shelf !== 'read' || left > 0) return {};
+    // Only a page from before `seenDates` can have meant to move the book.
+    if (seenDates) {
+      throw new ReadConflictError('This is now the only time this book has been read, so it was not removed');
+    }
+    return { shelf: 'to-read' };
   });
 }
 

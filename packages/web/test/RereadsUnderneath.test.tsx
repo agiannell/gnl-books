@@ -180,6 +180,7 @@ describe('a question about a book whose reads then change', () => {
               shelf: 'READ',
               dateRead: '2026-03-05',
               readCount,
+              reads: [],
               book: { __typename: 'Book', id: 'b-1', sourceId: 's-1' },
             },
           ],

@@ -22,10 +22,11 @@ import {
   setReadingDates,
   StartAfterFinishError,
   addRead as addPastRead,
+  removeRead,
   type Finish,
   type Shelf,
 } from '../src/shelf';
-import type { ReadingDates } from '../src/reads';
+import { ReadConflictError, type Read, type ReadingDates } from '../src/reads';
 
 const familyId = randomUUID();
 const profileId = randomUUID();
@@ -42,6 +43,7 @@ interface Attempt {
   existing?: Shelf;
   dateStarted?: string;
   dateRead?: string;
+  secondRead?: boolean;
   dateIsLater?: boolean;
   insertError?: Error;
   updateError?: Error;
@@ -58,6 +60,7 @@ function fakeDb(...script: Attempt[]) {
   const readInserts: CompiledQuery[] = [];
   const readUpdates: CompiledQuery[] = [];
   let current: Attempt = {};
+  let deletedReads = 0;
   let began = 0;
   const connection: DatabaseConnection = {
     async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
@@ -75,8 +78,16 @@ function fakeDb(...script: Attempt[]) {
       if (sql.startsWith('update "shelf_entries"') && sql.includes('"read_count"')) return rows();
       if (sql.includes('not exists')) return rows();
       if (sql.includes('count(*)')) return rows({ n: '0' });
+      if (sql.startsWith('delete from "reads"')) {
+        log.push('DELETE');
+        deletedReads += 1;
+        return rows();
+      }
       if (sql.includes('from "reads"')) {
-        return current.existing === 'read' ? rows({ id: readId, shelf_entry_id: entryId, ...recorded }) : rows();
+        if (current.existing !== 'read') return rows();
+        const first = { id: readId, shelf_entry_id: entryId, ...recorded };
+        const found = current.secondRead ? [first, { ...first, id: randomUUID(), date_read: '2020-01-01' }] : [first];
+        return rows(...found.slice(deletedReads));
       }
       if (sql.includes(' as today')) return rows({ today: TODAY });
       if (sql.startsWith('insert into "shelf_entries"')) {
@@ -114,6 +125,7 @@ function fakeDb(...script: Attempt[]) {
     },
     async beginTransaction() {
       current = script[began++] ?? {};
+      deletedReads = 0;
       log.push('BEGIN');
     },
     async commitTransaction() {
@@ -381,6 +393,82 @@ describe('going to Read with no date given', () => {
     const { db, readInserts } = fakeDb({ existing, ...notLater, commitError: dbError('40001') }, { existing, ...later });
     await finishEntry(db, familyId, entryId);
     expect(startOfRead(readInserts[1]!)).toBeNull();
+  });
+});
+
+describe('a move off Read', () => {
+  const read = { existing: 'read' as const, dateRead: '2026-02-14' };
+  const shown = { id: readId, dateStarted: null, dateRead: '2026-02-14' };
+  const moveOff = (db: Db, seenRead?: Read | null) =>
+    addToShelf(db, familyId, profileId, bookId, 'to-read', 'today', seenRead);
+
+  it.each([
+    ['nothing is said about what was seen', undefined],
+    ['the read seen is the one there', shown],
+  ])('removes the only read when %s', async (_name, seenRead) => {
+    const { db, log } = fakeDb(read);
+    await moveOff(db, seenRead);
+    expect(log).toContain('DELETE');
+  });
+
+  it.each([
+    ['the page showed no read', null],
+    ['the read seen is another', { ...shown, id: randomUUID() }],
+    ['its start was not the one seen', { ...shown, dateStarted: '2026-02-01' }],
+    ['its finish was not the one seen', { ...shown, dateRead: null }],
+  ])('is refused, writing nothing, when %s', async (_name, seenRead) => {
+    const { db, log } = fakeDb(read);
+    await expect(moveOff(db, seenRead)).rejects.toThrow(ReadConflictError);
+    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+  });
+
+  it.each([
+    ['nothing is said', undefined],
+    ['the latest read is the one seen', shown],
+  ])('is refused for a book read twice when %s', async (_name, seenRead) => {
+    const { db, log } = fakeDb({ ...read, secondRead: true });
+    await expect(moveOff(db, seenRead)).rejects.toThrow('read more than once');
+    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+  });
+
+  it('checks the reads as they are when the transaction is retried', async () => {
+    const { db, log } = fakeDb({ ...read, commitError: dbError('40001') }, { ...read, secondRead: true });
+    await expect(moveOff(db, shown)).rejects.toThrow(ReadConflictError);
+    expect(log.filter((statement) => statement === 'DELETE')).toHaveLength(1);
+  });
+
+  it('asks nothing of a move that removes no read', async () => {
+    const { db } = fakeDb({ existing: 'currently-reading' });
+    await expect(moveOff(db, null)).resolves.toBeDefined();
+  });
+});
+
+describe('removeRead', () => {
+  const read = { existing: 'read' as const, dateRead: '2026-02-14' };
+  const shown = { dateStarted: null, dateRead: '2026-02-14' };
+
+  it('removes a read whose dates are the ones seen', async () => {
+    const { db, log } = fakeDb({ ...read, secondRead: true });
+    await removeRead(db, familyId, readId, shown);
+    expect(log).toEqual(['BEGIN', 'DELETE', 'UPDATE', 'COMMIT']);
+  });
+
+  it('is refused, writing nothing, when the dates are not the ones seen', async () => {
+    const { db, log } = fakeDb({ ...read, secondRead: true });
+    await expect(removeRead(db, familyId, readId, { ...shown, dateRead: null })).rejects.toThrow(ReadConflictError);
+    expect(log).toEqual(['BEGIN', 'ROLLBACK']);
+  });
+
+  it('is rolled back when the read has become the only one of a book on Read', async () => {
+    const { db, log } = fakeDb(read);
+    await expect(removeRead(db, familyId, readId, shown)).rejects.toThrow('the only time');
+    expect(log).toEqual(['BEGIN', 'DELETE', 'ROLLBACK']);
+  });
+
+  it('moves a book left with no read to Want to read when nothing is said', async () => {
+    const { db, updates } = fakeDb(read);
+    await removeRead(db, familyId, readId);
+    expect(updates.at(-1)!.parameters).toContain('to-read');
   });
 });
 

@@ -46,7 +46,7 @@ describe('ManualAddPage', () => {
     expect(api.variables[0]).toEqual({
       input: { title: 'Our Family Cookbook', authors: ['Ann Lee', 'Bo Lee'], pages: 120, releaseYear: 2020 },
     });
-    expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'CURRENTLY_READING' });
+    expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'CURRENTLY_READING', seenRead: null });
   });
 
   it('sends null for pages and year left empty, and clears the form after an add', async () => {
@@ -114,7 +114,7 @@ describe('ManualAddPage', () => {
     await submit(user);
     await screen.findByRole('status');
     expect(api.calls.map((c) => c.operationName)).toEqual(['AddManualBook', 'AddToShelf', 'AddManualBook', 'AddToShelf']);
-    expect(api.variables[3]).toEqual({ profileId: 'p-2', bookId: 'book-10', shelf: 'TO_READ' });
+    expect(api.variables[3]).toEqual({ profileId: 'p-2', bookId: 'book-10', shelf: 'TO_READ', seenRead: null });
   });
 
   it('saves a new book when the details changed after a failed shelving', async () => {
@@ -130,7 +130,7 @@ describe('ManualAddPage', () => {
     await submit(user);
     await screen.findByRole('status');
     expect(api.calls.map((c) => c.operationName)).toEqual(['AddManualBook', 'AddToShelf', 'AddManualBook', 'AddToShelf']);
-    expect(api.variables[3]).toEqual({ profileId: 'p-2', bookId: 'book-10', shelf: 'TO_READ' });
+    expect(api.variables[3]).toEqual({ profileId: 'p-2', bookId: 'book-10', shelf: 'TO_READ', seenRead: null });
   });
 
   describe('a book already read', () => {
@@ -155,7 +155,7 @@ describe('ManualAddPage', () => {
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       expect((await screen.findByRole('status')).textContent).toBe('Added “Zine” to Read');
       expect(names(api)).toEqual(['AddManualBook', 'AddToShelf']);
-      expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'READ', dateUnknown: true });
+      expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'READ', dateUnknown: true, seenRead: null });
     });
 
     it('takes a picked date', async () => {
@@ -168,6 +168,7 @@ describe('ManualAddPage', () => {
         bookId: 'book-9',
         shelf: 'READ',
         dateRead: '2004-06-01',
+        seenRead: null,
       });
     });
 

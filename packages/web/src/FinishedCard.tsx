@@ -96,7 +96,7 @@ function NextBookRow({ book, profileId }: { book: NextBook; profileId: string })
   }, [started]);
 
   async function start() {
-    const variables = { profileId, bookId: book.id, shelf: 'CURRENTLY_READING' };
+    const variables = { profileId, bookId: book.id, shelf: 'CURRENTLY_READING', seenRead: null };
     if (await edit({ mutation: ADD_TO_SHELF, variables })) setStarted(true);
   }
 

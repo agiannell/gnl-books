@@ -1,7 +1,7 @@
 import type { ApolloCache } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { useState } from 'react';
-import { describeError } from './errors.ts';
+import { describeError, isConflict } from './errors.ts';
 
 // Pages show their saved copy at once, so what was deleted has to be gone before the next refresh answers.
 export const dropFromCache = (__typename: string, id: string) => (cache: ApolloCache) => {
@@ -34,6 +34,8 @@ export function useEdit() {
       await change();
       return true;
     } catch (e) {
+      // Reload first, or drawing the newer state would clear the message. A failed reload shows through the query.
+      if (isConflict(e)) await client.refetchQueries({ include: 'active' }).catch(() => undefined);
       reportFailure(describeError(e));
       return false;
     } finally {
