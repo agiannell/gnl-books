@@ -3,16 +3,14 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
 import { addManualBook } from '../src/books/cache';
-import { createDb, type Db } from '../src/db';
+import type { Db } from '../src/db';
 import { getGoal, removeGoal, setGoal } from '../src/goals';
 import { createProfile } from '../src/profiles';
-import { addToShelf, type Shelf } from '../src/shelf';
+import { addRead, addToShelf, readAgain, type Shelf } from '../src/shelf';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. Every row
-// it makes is removed afterwards.
-const endpoint = process.env.DSQL_ENDPOINT;
-
-describe.skipIf(!endpoint)('reading goals (live)', () => {
+// Every row it makes is removed afterwards.
+describe.skipIf(!endpoint && !localUrl)('reading goals (live)', () => {
   let db: Db;
   const families: { familyId: string; sub: string }[] = [];
   const bookIds: string[] = [];
@@ -25,16 +23,19 @@ describe.skipIf(!endpoint)('reading goals (live)', () => {
     return { familyId: family.id, kidId: kid.id };
   };
 
-  /** A book on the shelf, with its finish date set directly (null for none). */
+  /** A book on the shelf. Off Read, a finish date is set directly, as one left from before would be. */
   const shelve = async (f: { familyId: string; kidId: string }, shelf: Shelf, dateRead: string | null = null) => {
     const bookId = await addManualBook(db, { title: 'Test Book', authors: ['A'] });
     bookIds.push(bookId);
-    const entry = (await addToShelf(db, f.familyId, f.kidId, bookId, shelf))!;
+    const entry = (await addToShelf(db, f.familyId, f.kidId, bookId, shelf, 'unknown'))!;
+    // Written directly, so that a test can use any year.
     await db.updateTable('shelf_entries').set({ date_read: dateRead }).where('id', '=', entry.id).execute();
+    await db.updateTable('reads').set({ date_read: dateRead }).where('shelf_entry_id', '=', entry.id).execute();
+    return { ...entry, dateRead };
   };
 
   beforeAll(() => {
-    db = createDb({ host: endpoint!, max: 4 });
+    db = openLiveDatabase(4);
   });
 
   afterAll(async () => {
@@ -43,6 +44,8 @@ describe.skipIf(!endpoint)('reading goals (live)', () => {
     if (ids.length) {
       const profiles = db.selectFrom('profiles').select('id').where('family_id', 'in', ids);
       await db.deleteFrom('reading_goals').where('profile_id', 'in', profiles).execute();
+      const entryIds = db.selectFrom('shelf_entries').select('id').where('profile_id', 'in', profiles);
+      await db.deleteFrom('reads').where('shelf_entry_id', 'in', entryIds).execute();
       await db.deleteFrom('shelf_entries').where('profile_id', 'in', profiles).execute();
       await db.deleteFrom('accounts').where('family_id', 'in', ids).execute();
       await db.deleteFrom('profiles').where('family_id', 'in', ids).execute();
@@ -103,6 +106,18 @@ describe.skipIf(!endpoint)('reading goals (live)', () => {
     expect((await getGoal(db, f.familyId, f.kidId, 2026))!.booksRead).toBe(2);
     // setGoal reports the same count.
     expect((await setGoal(db, f.familyId, f.kidId, 2026, 6))!.booksRead).toBe(2);
+  });
+
+  it('counts a book read twice in a year as two, and still counts it while it is read again', async () => {
+    const f = await newFamily();
+    const entry = await shelve(f, 'read', '2025-01-01');
+    await addRead(db, f.familyId, entry.id, { dateRead: '2025-06-01' });
+    await setGoal(db, f.familyId, f.kidId, 2025, 5);
+    const booksRead = async () => (await getGoal(db, f.familyId, f.kidId, 2025))!.booksRead;
+
+    expect(await booksRead()).toBe(2);
+    await readAgain(db, f.familyId, entry.id);
+    expect(await booksRead()).toBe(2);
   });
 
   it('counts only that profile’s books', async () => {

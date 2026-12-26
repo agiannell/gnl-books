@@ -66,9 +66,25 @@ export async function seedDemoFamily(db: Db): Promise<void> {
         current_page: entry.currentPage ?? null,
         rating: entry.rating ?? null,
         review: entry.review ?? null,
+        read_count: entry.shelf !== 'read' ? 0 : entry.readBefore ? 2 : 1,
         updated_at: lastUpdated(entry, now),
       })),
     )
+    .execute();
+  const onRead = shelves.filter((entry) => entry.shelf === 'read');
+  await db
+    .insertInto('reads')
+    .values([
+      ...onRead.map((entry) => ({
+        id: entry.id,
+        shelf_entry_id: entry.id,
+        date_started: entry.dateStarted ?? null,
+        date_read: entry.dateRead ?? null,
+      })),
+      ...onRead
+        .filter((entry) => entry.readBefore !== undefined)
+        .map((entry, index) => ({ id: fixedId(7, index + 1), shelf_entry_id: entry.id, date_read: entry.readBefore! })),
+    ])
     .execute();
   await db
     .insertInto('progress_events')

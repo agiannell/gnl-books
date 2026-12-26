@@ -109,6 +109,7 @@ const ENTRY_FIELDS = `
   review
   dateStarted
   dateRead
+  readCount
   currentPage
 `;
 
@@ -389,6 +390,7 @@ export const SEARCH_SHELF = gql`
         id
         shelf
         dateRead
+        readCount
         book {
           id
           sourceId
@@ -424,6 +426,7 @@ export const ADD_TO_SHELF = gql`
       rating
       dateStarted
       dateRead
+      readCount
       currentPage
     }
   }
@@ -547,6 +550,7 @@ export interface BookPageEntry {
   /** `YYYY-MM-DD`, as is `dateRead`. */
   dateStarted: string | null;
   dateRead: string | null;
+  readCount: number;
   currentPage: number | null;
   book: {
     id: string;
@@ -581,7 +585,13 @@ export interface SearchShelfData {
   profile: {
     id: string;
     name: string;
-    shelf: { id: string; shelf: ShelfName; dateRead: string | null; book: { id: string; sourceId: string | null } }[];
+    shelf: {
+      id: string;
+      shelf: ShelfName;
+      dateRead: string | null;
+      readCount: number;
+      book: { id: string; sourceId: string | null };
+    }[];
   } | null;
 }
 

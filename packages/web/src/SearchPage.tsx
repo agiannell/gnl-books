@@ -30,7 +30,7 @@ const MAX_QUERY_LENGTH = 200;
 /** What happened the last time a button on this hit was pressed. */
 type Outcome = { kind: 'adding' } | { kind: 'added'; text: string } | { kind: 'failed'; message: string };
 
-type Shelved = { shelf: ShelfName; dateRead: string | null };
+type Shelved = { shelf: ShelfName; dateRead: string | null; readCount: number };
 
 type Pending = { kind: 'move'; shelf: ShelfName; question: string } | { kind: 'finish' };
 
@@ -67,11 +67,11 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   }, [pending]);
 
   function choose(shelf: ShelfName) {
-    if (shelf === 'READ' && currentShelf !== 'CURRENTLY_READING' && !current?.dateRead) {
+    if (shelf === 'READ' && currentShelf !== 'CURRENTLY_READING') {
       setOutcome(null);
       return setPending({ kind: 'finish' });
     }
-    const question = currentShelf ? moveQuestion(currentShelf, shelf) : null;
+    const question = current ? moveQuestion(current.shelf, shelf, current) : null;
     if (question) setPending({ kind: 'move', shelf, question });
     else void add(shelf);
   }
@@ -106,7 +106,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
           mutation: ADD_TO_SHELF,
           variables: { profileId, bookId, shelf, ...finishedOn },
         });
-        setAdded({ shelf, dateRead: saved.data!.addToShelf.dateRead });
+        setAdded({ shelf, dateRead: saved.data!.addToShelf.dateRead, readCount: saved.data!.addToShelf.readCount });
         return saved.data!.addToShelf;
       });
       setOutcome(celebrating ? null : { kind: 'added', text: done });

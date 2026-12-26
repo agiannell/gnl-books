@@ -20,6 +20,11 @@ vi.mock('@gnl-books/core', async () => {
     renameProfile,
     updateProfileLook: vi.fn(),
     setReadingDates: vi.fn(),
+    readAgain: vi.fn(),
+    stopReadingAgain: vi.fn(),
+    addRead: vi.fn(),
+    updateRead: vi.fn(),
+    removeRead: vi.fn(),
     createDb: vi.fn(),
   };
 });
@@ -101,7 +106,12 @@ describe('unauthenticated access', () => {
     ['finishing a book', { query: 'mutation { finishBook(shelfEntryId: "e") { id } }' }],
     ['changing a finish date', { query: 'mutation { setDateRead(shelfEntryId: "e") { id } }' }],
     ['changing the reading dates', { query: 'mutation { setReadingDates(shelfEntryId: "e") { id } }' }],
-    ['shelving a book', { query: 'mutation { addToShelf(profileId: "p", bookId: "b", shelf: READ) { id } }' }],
+    ['reading a book again', { query: 'mutation { readAgain(shelfEntryId: "e") { id } }' }],
+    ['stopping reading a book again', { query: 'mutation { stopReadingAgain(shelfEntryId: "e") { id } }' }],
+    ['adding a past read', { query: 'mutation { addRead(shelfEntryId: "e") { id } }' }],
+    ['changing a read’s dates', { query: 'mutation { setReadDates(readId: "r") { id } }' }],
+    ['removing a read', { query: 'mutation { removeRead(readId: "r") { id } }' }],
+    ['shelving a book',{ query: 'mutation { addToShelf(profileId: "p", bookId: "b", shelf: READ) { id } }' }],
   ])('refuses %s with a 401 and no data', async (_name, body) => {
     catalogCalls.mockClear();
     const res = await request({ body });

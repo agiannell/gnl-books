@@ -37,7 +37,17 @@ const {
   approveJoinRequest,
   denyJoinRequest,
   wasJoinRequestDenied,
+  readAgain,
+  stopReadingAgain,
+  addRead,
+  updateRead,
+  removeRead,
 } = vi.hoisted(() => ({
+  readAgain: vi.fn(),
+  stopReadingAgain: vi.fn(),
+  addRead: vi.fn(),
+  updateRead: vi.fn(),
+  removeRead: vi.fn(),
   setReadingDates: vi.fn(),
   updateProfileLook: vi.fn(),
   renameProfile: vi.fn(),
@@ -113,6 +123,11 @@ vi.mock('@gnl-books/core', async () => {
     approveJoinRequest,
     denyJoinRequest,
     wasJoinRequestDenied,
+    readAgain,
+    stopReadingAgain,
+    addRead,
+    updateRead,
+    removeRead,
   };
 });
 import {
@@ -120,10 +135,13 @@ import {
   BookSourceError,
   DateInFutureError,
   InvalidTimezoneError,
+  NotFinishedError,
   NotOnReadShelfError,
+  NotReadingAgainError,
   NotStartedError,
   ProgressRejectedError,
   StartAfterFinishError,
+  TooManyReadsError,
   LastProfileError,
   TooManyFamiliesError,
   TooManyJoinRequestsError,
@@ -190,6 +208,11 @@ beforeEach(() => {
   approveJoinRequest.mockReset();
   denyJoinRequest.mockReset();
   wasJoinRequestDenied.mockReset();
+  readAgain.mockReset();
+  stopReadingAgain.mockReset();
+  addRead.mockReset();
+  updateRead.mockReset();
+  removeRead.mockReset();
   books.search.mockReset();
   books.getById.mockReset();
   parentTokens.issue.mockReset().mockResolvedValue({ token: 'new-token', expiresAt });
@@ -917,6 +940,65 @@ describe('setReadingDates', () => {
     const result = await run(set());
     expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
     expect(setReadingDates).not.toHaveBeenCalled();
+  });
+});
+
+describe('reads', () => {
+  const family = { familyId: 'family-1' };
+  const saved = { id: 'e-1', reads: [{ id: 'r-1', dateStarted: null, dateRead: '2026-02-14' }] };
+  const dates = 'dateStarted: " 2026-02-01 ", dateRead: ""';
+  const changes = { dateStarted: '2026-02-01', dateRead: null };
+
+  const mutations: [string, ReturnType<typeof vi.fn>, string, unknown[]][] = [
+    ['readAgain', readAgain, 'readAgain(shelfEntryId: "e-1")', ['e-1']],
+    ['stopReadingAgain', stopReadingAgain, 'stopReadingAgain(shelfEntryId: "e-1")', ['e-1']],
+    ['addRead', addRead, `addRead(shelfEntryId: "e-1", ${dates})`, ['e-1', changes]],
+    ['setReadDates', updateRead, `setReadDates(readId: "r-1", ${dates})`, ['r-1', changes]],
+    ['removeRead', removeRead, 'removeRead(readId: "r-1")', ['r-1']],
+  ];
+  const send = (call: string, context: Partial<Context> = family) =>
+    run(`mutation { ${call} { id reads { id dateStarted dateRead } } }`, context);
+
+  it.each(mutations)('%s acts in the caller’s family and returns the entry with its reads', async (name, core, call, args) => {
+    core.mockResolvedValue(saved);
+    const result = await send(call);
+    expect(result.data).toEqual({ [name]: saved });
+    expect(core).toHaveBeenCalledWith(db, 'family-1', ...args);
+  });
+
+  it.each(mutations)('%s is NOT_FOUND for what is not the family’s', async (_name, core, call) => {
+    core.mockResolvedValue(undefined);
+    expect((await send(call)).errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+  });
+
+  it.each(mutations)('%s is FORBIDDEN before there is a family', async (_name, core, call) => {
+    expect((await send(call, {})).errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['addRead', addRead, 'addRead(shelfEntryId: "e-1", dateRead: "2026-02-30")'],
+    ['setReadDates', updateRead, 'setReadDates(readId: "r-1", dateStarted: "yesterday")'],
+  ])('%s refuses what is not a real date, without touching the database', async (_name, core, call) => {
+    expect((await send(call)).errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+    expect(core).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a future date', new DateInFutureError(), 'BAD_USER_INPUT'],
+    ['a start after the finish', new StartAfterFinishError('2026-02-15', '2026-02-14', 'both'), 'BAD_USER_INPUT'],
+    ['a book not finished', new NotFinishedError(), 'BAD_USER_INPUT'],
+    ['a book not being read again', new NotReadingAgainError(), 'BAD_USER_INPUT'],
+    ['too many reads', new TooManyReadsError(), 'LIMIT_REACHED'],
+  ])('reports %s with its message', async (_name, error, code) => {
+    addRead.mockRejectedValue(error);
+    const result = await send('addRead(shelfEntryId: "e-1")');
+    expect(result.errors?.[0]).toMatchObject({ message: error.message, extensions: { code } });
+  });
+
+  it('does not dress an unexpected failure up as a user error', async () => {
+    removeRead.mockRejectedValue(new Error('connection reset'));
+    expect((await send('removeRead(readId: "r-1")')).errors?.[0]?.extensions?.code).toBeUndefined();
   });
 });
 

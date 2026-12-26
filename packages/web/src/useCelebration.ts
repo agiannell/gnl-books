@@ -7,6 +7,7 @@ export interface SavedEntry {
   id: string;
   shelf: ShelfName;
   dateRead: string | null;
+  readCount: number;
   rating: number | null;
 }
 

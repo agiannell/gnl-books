@@ -33,6 +33,7 @@ const saved = (over: Record<string, unknown> = {}) => ({
   review: null,
   dateStarted: null,
   dateRead: TODAY,
+  readCount: 1,
   currentPage: null,
   ...over,
 });
@@ -87,6 +88,11 @@ const panel = (name: string) => within(screen.getByRole('region', { name }));
 const moveToRead = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByRole('region', { name: 'Move to' });
   await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
+};
+
+const moveBack = async (user: ReturnType<typeof userEvent.setup>, shelf: string) => {
+  await user.click(panel('Move to').getByRole('button', { name: shelf }));
+  await user.click(panel('Move to').getByRole('button', { name: 'Move it' }));
 };
 
 const finished = async (handlers: Parameters<typeof fakeApi>[0] = {}, entry: { rating?: number; shelf?: string } = {}, others: unknown[] = []) => {
@@ -149,6 +155,7 @@ describe('the card for a finished book', () => {
         AddToShelf: moving({ dateRead: '2004-06-01' }),
       });
       await moveToRead(user);
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await settled(api, 'AddToShelf');
       noCard();
     });
@@ -176,10 +183,11 @@ describe('the card for a finished book', () => {
       const { user } = await finished({
         AddToShelf: [moving({ shelf: 'TO_READ' }), moving({ dateRead: '2004-06-01' })],
       });
-      await user.click(panel('Move to').getByRole('button', { name: 'Want to read' }));
+      await moveBack(user, 'Want to read');
       await waitFor(noCard);
       await waitFor(() => expect((panel('Move to').getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(false));
       await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await screen.findByLabelText('Date finished');
       noCard();
     });
@@ -204,9 +212,10 @@ describe('the card for a finished book', () => {
       await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Date finished (optional)')));
     });
 
-    it('keeps focus in the “Move to” panel for a direct move', async () => {
-      const { user } = renderAt(PATH, { BookPage: bookPage({ shelf: 'TO_READ', dateRead: '2004-06-01' }), AddToShelf: refused });
+    it('keeps focus in the “Move to” panel after a move from there', async () => {
+      const { user } = renderAt(PATH, { BookPage: bookPage({ shelf: 'TO_READ' }), AddToShelf: refused });
       await moveToRead(user);
+      await user.click(screen.getByRole('button', { name: 'Just now' }));
       await screen.findByRole('alert');
       expect(screen.getByRole('region', { name: 'Move to' }).contains(document.activeElement)).toBe(true);
       noCard();
@@ -290,7 +299,7 @@ describe('the card for a finished book', () => {
         FinishGoal: [finishGoal(3), late, ...secondFinishReads],
         AddToShelf: moving({ shelf: 'CURRENTLY_READING', dateRead: null }),
       });
-      await user.click(panel('Move to').getByRole('button', { name: 'Reading now' }));
+      await moveBack(user, 'Reading now');
       await finishIt(user);
       await screen.findByRole('heading', { name: /you finished/i }, { timeout: 2000 });
 
@@ -451,7 +460,7 @@ describe('the card for a finished book', () => {
       const { user, place } = await clearOnBarelyScrolledPage({
         AddToShelf: [moving({ shelf: 'TO_READ', dateRead: null }), moving({ dateRead: null })],
       });
-      await user.click(panel('Move to').getByRole('button', { name: 'Want to read' }));
+      await moveBack(user, 'Want to read');
       await waitFor(() => expect(place.isConnected).toBe(false));
 
       await waitFor(() => expect((panel('Move to').getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(false));
