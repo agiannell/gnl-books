@@ -599,7 +599,7 @@ export interface Read {
   dateRead: string | null;
 }
 
-/** One entry on the book page:what can be edited, and the book it is about. */
+/** One entry on the book page: what can be edited, and the book it is about. */
 export interface BookPageEntry {
   id: string;
   shelf: ShelfName;
@@ -609,7 +609,6 @@ export interface BookPageEntry {
   dateStarted: string | null;
   dateRead: string | null;
   readCount: number;
-  /** Latest first. */
   reads: Read[];
   currentPage: number | null;
   book: {

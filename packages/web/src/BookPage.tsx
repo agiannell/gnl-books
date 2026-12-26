@@ -1,13 +1,13 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Grid, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type FormEvent, type Ref, useEffect, useRef, useState } from 'react';
+import { type FocusEvent, type FormEvent, type Ref, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
 import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
-import { focusBelowHeader, refocus } from './focus.ts';
+import { focusBelowHeader, focusWithoutScrolling, refocus } from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
@@ -31,6 +31,7 @@ import {
 import { keptOnReadNotice, moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { useAnswered } from './useAnswered.ts';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import { dropCachedGoals, type Edit, useEdit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
@@ -248,13 +249,14 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
   );
 }
 
-function Move({ entry, move, readAgain, showReads, headingRef, busy }: {
+function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }: {
   entry: BookPageEntry;
   move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => void;
   readAgain: (reportFailure: (message: string) => void) => void;
   showReads: () => void;
   headingRef: Ref<HTMLHeadingElement>;
   busy: boolean;
+  answered: boolean;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -262,6 +264,11 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy }: {
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
   const [keptFrom, setKeptFrom] = useState<ShelfName | null>(null);
   const showReadsButton = useRef<HTMLButtonElement>(null);
+  const [focusInQuestion, setFocusInQuestion] = useState(false);
+  const trackFocus = {
+    onFocus: () => setFocusInQuestion(true),
+    onBlur: (event: FocusEvent) => setFocusInQuestion(event.currentTarget.contains(event.relatedTarget)),
+  };
   const moveButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
   const moveButton = useRef<HTMLButtonElement>(null);
   const { row: shelfButtons, hold } = useHeldPosition<HTMLDivElement>(!busy);
@@ -275,6 +282,23 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy }: {
   useEffect(() => {
     if (keptFrom) focusBelowHeader(showReadsButton.current);
   }, [keptFrom]);
+
+  // What was asked about the reads as they were must not be answered about others.
+  const reads = JSON.stringify(entry.reads);
+  const [readsBefore, setReadsBefore] = useState(reads);
+  const [closedUnderReader, setClosedUnderReader] = useState(0);
+  if (reads !== readsBefore) {
+    setReadsBefore(reads);
+    if ((confirming || keptFrom) && focusInQuestion) setClosedUnderReader((times) => times + 1);
+    setConfirming(null);
+    setKeptFrom(null);
+  }
+
+  useEffect(() => {
+    if (!closedUnderReader) return;
+    // The move buttons can still be disabled, so the group around them takes it.
+    if (document.activeElement === document.body) focusWithoutScrolling(shelfButtons.current);
+  }, [closedUnderReader]);
 
   // "Start reading" moves the book from outside this panel, which may still be asking or refusing.
   const [shelfBefore, setShelfBefore] = useState(entry.shelf);
@@ -345,18 +369,20 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy }: {
         <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
       )}
       {confirming && (
-        <Flex direction="column" gap="2">
+        <Flex {...trackFocus} direction="column" gap="2">
           <Text size="3" role="status">
             {question}
           </Text>
           <Flex gap="2">
+            {/* Not `disabled`, which could not take the focus while the page is still loading. */}
             <Button
               ref={moveButton}
               type="button"
               size="3"
               className="below-header"
-              disabled={busy}
-              onClick={() => moveBack(confirming)}
+              aria-disabled={busy || !answered}
+              data-disabled={busy || !answered || undefined}
+              onClick={() => !busy && answered && moveBack(confirming)}
             >
               Move it
             </Button>
@@ -367,7 +393,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy }: {
         </Flex>
       )}
       {notice && (
-        <Flex direction="column" gap="2">
+        <Flex {...trackFocus} direction="column" gap="2">
           <Text size="3" role="status">
             {notice}
           </Text>
@@ -415,6 +441,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });
+  const answered = useAnswered(loading, error);
   const { edit, run, busy, error: editError } = useEdit();
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const client = useApolloClient();
@@ -649,6 +676,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           showReads={() => focusBelowHeader(readsList.current)}
           headingRef={moveHeading}
           busy={busy}
+          answered={answered}
         />
         {/* After "Move to", so that moving a book to Read does not push that panel down. */}
         <ReadsPanel
@@ -657,6 +685,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           profileId={profileId}
           edit={edit}
           busy={busy}
+          answered={answered}
           listRef={readsList}
           onReadsChanging={closeCardInPlace}
           onPanelGone={() => {

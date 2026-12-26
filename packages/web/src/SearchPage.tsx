@@ -66,6 +66,23 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const currentShelf = current?.shelf;
   const seriesText = seriesLabel(hit);
 
+  // A question asked about the book as it was on the shelf must not be answered once that has changed.
+  const onShelfNow = current && `${current.shelf} ${current.dateRead} ${current.readCount}`;
+  const [onShelfBefore, setOnShelfBefore] = useState(onShelfNow);
+  const [closedUnderReader, setClosedUnderReader] = useState(0);
+  if (onShelfNow !== onShelfBefore) {
+    setOnShelfBefore(onShelfNow);
+    if (pending && pending.kind !== 'finish') {
+      setPending(null);
+      setClosedUnderReader((times) => times + 1);
+    }
+  }
+
+  useEffect(() => {
+    if (!closedUnderReader) return;
+    if (document.activeElement === document.body) card.current?.focus({ preventScroll: true });
+  }, [closedUnderReader]);
+
   useEffect(() => {
     if (pending?.kind === 'move') moveButton.current?.focus();
     if (pending?.kind === 'kept') bookLink.current?.focus();
@@ -208,7 +225,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   </Flex>
                 </Flex>
               )}
-              {pending?.kind === 'finish' &&<FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
+              {pending?.kind === 'finish' && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
               {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
               {outcome?.kind === 'added' && <Status>{outcome.text}</Status>}
               {outcome?.kind === 'failed' && <Alert>{outcome.message}</Alert>}

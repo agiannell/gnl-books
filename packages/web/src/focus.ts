@@ -5,7 +5,7 @@ export function focusClicked(event: MouseEvent<HTMLButtonElement>) {
   if (event.detail > 0) event.currentTarget.focus({ preventScroll: true });
 }
 
-export const focusWithoutScrolling =(element: HTMLElement | null) => {
+export const focusWithoutScrolling = (element: HTMLElement | null) => {
   element?.focus({ preventScroll: true });
 };
 

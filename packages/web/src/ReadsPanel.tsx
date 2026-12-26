@@ -26,7 +26,6 @@ function readName({ dateStarted, dateRead }: Read): string {
   return dateStarted ? `the read started ${formatDate(dateStarted)}` : 'the read with no date';
 }
 
-/** While a read is being corrected, the reads stay in the order they were in, though its date may move it. */
 function splitReads(reads: Read[], editing: { id: string; order: string[] } | null) {
   const ordered = editing ? [...reads].sort((a, b) => editing.order.indexOf(a.id) - editing.order.indexOf(b.id)) : reads;
   const ownLine = (read: Read) => hasDate(read) || read.id === editing?.id;
@@ -39,9 +38,9 @@ function undatedText(undated: number, alone: boolean): string {
   return undated === 1 ? 'Date not known' : 'Dates not known';
 }
 
-function RemoveQuestion({ question, busy, onRemove, onKeep }: {
+function RemoveQuestion({ question, unavailable, onRemove, onKeep }: {
   question: string;
-  busy: boolean;
+  unavailable: boolean;
   onRemove: () => void;
   onKeep: () => void;
 }) {
@@ -59,9 +58,9 @@ function RemoveQuestion({ question, busy, onRemove, onKeep }: {
           type="button"
           size="3"
           className="below-header"
-          aria-disabled={busy}
-          data-disabled={busy || undefined}
-          onClick={() => !busy && onRemove()}
+          aria-disabled={unavailable}
+          data-disabled={unavailable || undefined}
+          onClick={() => !unavailable && onRemove()}
         >
           Remove it
         </Button>
@@ -73,11 +72,12 @@ function RemoveQuestion({ question, busy, onRemove, onKeep }: {
   );
 }
 
-export default function ReadsPanel({ entry, profileId, edit, busy, listRef, onReadsChanging, onPanelGone }: {
+export default function ReadsPanel({ entry, profileId, edit, busy, answered, listRef, onReadsChanging, onPanelGone }: {
   entry: BookPageEntry;
   profileId: string;
   edit: Edit;
   busy: boolean;
+  answered: boolean;
   listRef: Ref<HTMLUListElement>;
   /** Called as a change reaches the cache, before the page is drawn again. */
   onReadsChanging: () => void;
@@ -89,7 +89,9 @@ export default function ReadsPanel({ entry, profileId, edit, busy, listRef, onRe
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('pick-a-date');
   const [problem, setProblem] = useState<{ line: string; message: string } | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const [focusNext, setFocusNext] = useState<string | null>(null);
+  // An object, so that asking for the same button again is still a change.
+  const [focusRequest, setFocusRequest] = useState<{ button: string } | null>(null);
+  const setFocusNext = (button: string) => setFocusRequest({ button });
   const buttons = useRef(new Map<string, HTMLButtonElement | null>());
   const { row: addRow, hold } = useHeldPosition<HTMLDivElement>(!busy);
 
@@ -99,14 +101,24 @@ export default function ReadsPanel({ entry, profileId, edit, busy, listRef, onRe
   const listed = !onRead || reads.length > 1;
   const { lines, undated } = splitReads(reads, editing);
 
+  // What was asked about the reads as they were must not be answered about others.
+  const readsNow = JSON.stringify(reads);
+  const [readsBefore, setReadsBefore] = useState(readsNow);
+  if (readsNow !== readsBefore) {
+    setReadsBefore(readsNow);
+    if (removing) {
+      setRemoving(null);
+      setFocusNext('add');
+    }
+  }
+
   // An effect, because the button to focus is only there once React has rendered.
   useEffect(() => {
-    if (!focusNext) return;
-    setFocusNext(null);
+    if (!focusRequest) return;
     // `useHeldPosition` may have put focus on its row already.
     const lost = document.activeElement === document.body || document.activeElement === addRow.current;
-    if (lost) focusBelowHeader(buttons.current.get(focusNext) ?? null);
-  }, [focusNext]);
+    if (lost) focusBelowHeader(buttons.current.get(focusRequest.button) ?? null);
+  }, [focusRequest]);
 
   const buttonRef = (name: string) => (button: HTMLButtonElement | null) => void buttons.current.set(name, button);
   const reportAt = (line: string) => (message: string) => setProblem({ line, message });
@@ -120,6 +132,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, listRef, onRe
     setAnnouncement('');
     setRemoving(null);
     setEditing(null);
+    setAsking(false);
   }
 
   async function add(answer: FinishAnswer) {
@@ -178,7 +191,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, listRef, onRe
   function actions(line: string, read: Read, changeLabel: string, removeLabel: string, named?: string) {
     if (removing === line) {
       const name = line === UNDATED && undated.length > 1 ? 'one of the reads with no date' : readName(read);
-      return <RemoveQuestion question={`Remove ${name}?`} busy={busy} onRemove={() => void remove(line, read)} onKeep={() => keep(line)} />;
+      return <RemoveQuestion question={`Remove ${name}?`} unavailable={busy || !answered} onRemove={() => void remove(line, read)} onKeep={() => keep(line)} />;
     }
     return (
       <Flex gap="2" wrap="wrap">
