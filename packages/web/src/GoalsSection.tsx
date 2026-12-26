@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Flex, Separator, Strong, Text, TextField } from '@radix-ui/themes';
+import { Button, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
 import { type GoalSummary, REMOVE_GOAL, SET_GOAL, SETTINGS_GOALS, type SettingsGoalsData } from './queries.ts';
@@ -96,9 +96,8 @@ export default function GoalsSection() {
       {error && <ErrorAlert error={error} onRetry={refetch} />}
       {!error && !data && <Loading />}
       {data && year !== null && (
-        <ul className="card-list">
-          {data.family.profiles.flatMap((profile, index) => [
-            index > 0 ? <Separator key={`sep-${profile.id}`} size="4" /> : null,
+        <ul className="card-list divided-list">
+          {data.family.profiles.map((profile) => (
             // Reset the box when the saved goal (or the year) changes.
             <Goal
               key={`${profile.id}-${year}-${profile.goal?.target ?? 'none'}`}
@@ -108,8 +107,8 @@ export default function GoalsSection() {
               goal={profile.goal}
               edit={edit}
               busy={busy}
-            />,
-          ])}
+            />
+          ))}
         </ul>
       )}
       {editError && <Alert>{editError}</Alert>}

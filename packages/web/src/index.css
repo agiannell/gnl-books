@@ -106,6 +106,10 @@ body {
   flex-direction: column;
   gap: var(--space-3);
 }
+.divided-list > li + li {
+  border-top: 1px solid var(--gray-a6);
+  padding-top: var(--space-3);
+}
 
 /* "Who's reading?": one big tap target per reader, ringed in their own colour. */
 .reader-card {
