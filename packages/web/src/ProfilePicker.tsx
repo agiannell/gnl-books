@@ -1,12 +1,13 @@
 import { useQuery } from '@apollo/client/react';
-import { GearIcon, PersonIcon } from '@radix-ui/react-icons';
+import { GearIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
-import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { type LatestRead, latestReads } from './currentReads.ts';
 import PageHeading from './PageHeading.tsx';
 import { CURRENT_READS, type CurrentReadsData, type ProfileSummary } from './queries.ts';
+import ReaderAvatar from './ReaderAvatar.tsx';
+import { readerColor } from './readerLook.ts';
 
 function ReaderCard({ profile, reading }: { profile: ProfileSummary; reading: LatestRead | undefined }) {
   return (
@@ -14,13 +15,10 @@ function ReaderCard({ profile, reading }: { profile: ProfileSummary; reading: La
       <Link
         to={`/p/${profile.id}`}
         className="reader-card"
-        // The API only accepts `#rrggbb` for a colour, so it is safe to put in a style.
-        style={profile.color ? ({ '--reader-color': profile.color } as CSSProperties) : undefined}
+        style={readerColor(profile.color)}
       >
         <Flex align="center" gap="4" height="100%">
-          <span className="reader-avatar" aria-hidden="true">
-            {profile.emoji ?? <PersonIcon width={28} height={28} />}
-          </span>
+          <ReaderAvatar reader={profile} />
           <div className="reader-words">
             <Text size="6" weight="bold" className="reader-name">
               {profile.name}

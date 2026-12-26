@@ -11,6 +11,7 @@ import { focusBelowHeader, focusWithoutScrolling, refocus } from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
+import PageProgress from './PageProgress.tsx';
 import { StartButton, StopReadingAgain } from './ReadingButtons.tsx';
 import ReadsPanel from './ReadsPanel.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
@@ -32,6 +33,7 @@ import { keptOnReadNotice, moveQuestion, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useAnswered } from './useAnswered.ts';
+import YearAndPages from './YearAndPages.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import { dropCachedGoals, type Edit, useEdit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
@@ -149,17 +151,7 @@ function Progress({ entry, edit, busy, headingRef }: {
   const { currentPage } = entry;
   return (
     <Panel id="progress-heading" title="Progress" headingRef={headingRef}>
-      {currentPage !== null && (
-        <>
-          <Text as="p" size="3">
-            {entry.book.pages ? `Page ${currentPage} of ${entry.book.pages}` : `Page ${currentPage}`}
-          </Text>
-          {/* The words above say it; the bar is only for the eye. */}
-          {entry.book.pages ? (
-            <progress aria-hidden="true" value={Math.min(currentPage, entry.book.pages)} max={entry.book.pages} />
-          ) : null}
-        </>
-      )}
+      {currentPage !== null && <PageProgress page={currentPage} pageCount={entry.book.pages} as="p" size="3" />}
       <form onSubmit={(event) => void save(event)}>
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 10rem' }}>
@@ -589,11 +581,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
                 {seriesText}
               </Text>
             )}
-            {(book.releaseYear || book.pages) && (
-              <Text as="p" size="3" color="gray">
-                {[book.releaseYear, book.pages && `${book.pages} pages`].filter(Boolean).join(' · ')}
-              </Text>
-            )}
+            <YearAndPages releaseYear={book.releaseYear} pages={book.pages} as="p" size="3" />
             <Text as="p" size="3">
               On {data.profile.name}’s shelf: <Strong>{SHELF_NAMES[entry.shelf]}</Strong>
               {readSeveralTimes ? (

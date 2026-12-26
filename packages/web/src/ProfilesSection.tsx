@@ -1,7 +1,6 @@
 import { useQuery } from '@apollo/client/react';
-import { PersonIcon } from '@radix-ui/react-icons';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type CSSProperties, type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
 import {
   CREATE_PROFILE,
@@ -11,6 +10,7 @@ import {
   type SettingsProfile,
   type SettingsProfilesData,
 } from './queries.ts';
+import ReaderAvatar from './ReaderAvatar.tsx';
 import { COLORS, emojiProblem } from './readerLook.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
@@ -190,14 +190,7 @@ function Reader({
     <li>
       <Flex direction="column" gap="2">
         <Flex align="center" gap="3" wrap="wrap">
-          <span
-            className="reader-avatar reader-avatar-sm"
-            aria-hidden="true"
-            // The API only accepts `#rrggbb` for a colour, so it is safe to put in a style.
-            style={profile.color ? ({ '--reader-color': profile.color } as CSSProperties) : undefined}
-          >
-            {profile.emoji ?? <PersonIcon />}
-          </span>
+          <ReaderAvatar reader={profile} size="sm" />
           <Text size="4">
             <Strong>{profile.name}</Strong>
           </Text>

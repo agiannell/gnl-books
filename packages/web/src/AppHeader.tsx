@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { GearIcon, PersonIcon, ReaderIcon } from '@radix-ui/react-icons';
+import { GearIcon, ReaderIcon } from '@radix-ui/react-icons';
 import { Button, Container, Flex, IconButton, Text } from '@radix-ui/themes';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from 'react-oidc-context';
@@ -8,7 +8,7 @@ import { logoutUrl } from './config.ts';
 import { hasEndedSession } from './endedSession.ts';
 import { focusWithoutScrolling } from './focus.ts';
 import { FAMILY, type FamilyData, ME, type MeData, type ProfileSummary } from './queries.ts';
-import { readerColor } from './readerLook.ts';
+import ReaderAvatar from './ReaderAvatar.tsx';
 
 export default function AppHeader() {
   const auth = useAuth();
@@ -136,9 +136,7 @@ function CurrentReader({ reader }: { reader: ProfileSummary }) {
   return (
     <Button asChild variant="soft" color="gray" highContrast>
       <Link to="/" className="header-reader" aria-label={`${reader.name} is reading. Switch reader`} title="Switch reader">
-        <span className="reader-avatar reader-avatar-xs" style={readerColor(reader.color)} aria-hidden="true">
-          {reader.emoji ?? <PersonIcon />}
-        </span>
+        <ReaderAvatar reader={reader} size="xs" />
         <span className="header-reader-name">{reader.name}</span>
       </Link>
     </Button>
