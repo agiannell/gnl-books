@@ -214,7 +214,7 @@ describe('the card for a finished book', () => {
 
     it('keeps focus in the Finish panel', async () => {
       await refuse();
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Date finished (optional)')));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'I finished it' }));
     });
 
     it('keeps focus in the “Move to” panel after a move from there', async () => {

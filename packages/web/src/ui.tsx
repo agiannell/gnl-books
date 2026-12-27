@@ -1,8 +1,9 @@
 import { CheckCircledIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import { Button, Callout, Card, Flex, Heading, Link as ThemeLink, Spinner, Text } from '@radix-ui/themes';
-import type { ReactNode, Ref } from 'react';
+import { Component, type ReactNode, type Ref } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router';
 import { describeError } from './errors.ts';
+import { keepMarkedRow } from './useHeldPosition.ts';
 
 /** A link inside a sentence, in the theme's colour: a router link, so it never reloads the page. */
 export function TextLink(props: LinkProps) {
@@ -91,13 +92,34 @@ export function SavedNote({ children, hidden }: { children: ReactNode; hidden?: 
   );
 }
 
-export function Confirmation({ children }: { children: ReactNode }) {
+// A class, because only `getSnapshotBeforeUpdate` can measure before a message changes the page.
+export class KeepsRowStill extends Component<{ said: string | null; children: ReactNode }> {
+  getSnapshotBeforeUpdate(before: { said: string | null }) {
+    return before.said === this.props.said ? null : keepMarkedRow();
+  }
+
+  componentDidUpdate(_props: unknown, _state: unknown, putBack: (() => void) | null) {
+    putBack?.();
+  }
+
+  render() {
+    return this.props.children;
+  }
+}
+
+export function Confirmation({ children }: { children: string | false | null }) {
   return (
-    // On the page even when empty, or a screen reader can miss what appears in it.
-    <div role="status" className="confirmation">
-      {children && <SavedNote>{children}</SavedNote>}
-    </div>
+    <KeepsRowStill said={children || null}>
+      {/* On the page even when empty, or a screen reader can miss what appears in it. */}
+      <div role="status" className="confirmation">
+        {children && <SavedNote>{children}</SavedNote>}
+      </div>
+    </KeepsRowStill>
   );
+}
+
+export function Problem({ children }: { children: string | null }) {
+  return <KeepsRowStill said={children}>{children && <Alert>{children}</Alert>}</KeepsRowStill>;
 }
 
 /** A spinner with words, for anything still on its way. */

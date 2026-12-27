@@ -960,9 +960,9 @@ describe('BookPage', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
 
-    it('returns focus to the date box when refused', async () => {
-      const { input } = await refuseFutureDate();
-      await waitFor(() => expect(document.activeElement).toBe(input));
+    it('keeps focus on the pressed button when refused', async () => {
+      const { save } = await refuseFutureDate();
+      expect(document.activeElement).toBe(save);
     });
 
     it('drops the refusal on the next try', async () => {
@@ -1178,11 +1178,11 @@ describe('BookPage', () => {
       return page;
     };
 
-    it('says why a save was refused and keeps what was typed, with focus on its box', async () => {
-      const { started } = await refused();
+    it('says why a save was refused and keeps what was typed, with focus on the button', async () => {
+      const { started, save } = await refused();
       expect((await screen.findByRole('alert')).textContent).toContain('finished on Feb 14, 2026');
       expect(started.value).toBe('2026-03-01');
-      expect(document.activeElement).toBe(started);
+      expect(document.activeElement).toBe(save);
     });
 
     it.each([
@@ -1272,13 +1272,12 @@ describe('BookPage', () => {
       const date = await screen.findByLabelText('Date finished (optional)');
       await user.type(date, '2026-01-01');
       await user.click(screen.getByRole('button', { name: 'I finished it' }));
-      return date;
     };
 
-    it('returns focus to its date box', async () => {
-      const date = await press(refusal);
+    it('keeps focus on its button', async () => {
+      await press(refusal);
       await screen.findByRole('alert');
-      await waitFor(() => expect(document.activeElement).toBe(date));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'I finished it' }));
     });
 
     it('leaves focus with someone who has moved on while it saved', async () => {

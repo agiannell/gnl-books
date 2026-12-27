@@ -32,8 +32,8 @@ import {
 } from './queries.ts';
 import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
-import { createTurns, type InTurn } from './turns.ts';
-import { Alert, Confirmation, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { type InTurn, turnsFor } from './turns.ts';
+import { Alert, Confirmation, ErrorAlert, Field, KeepsRowStill, Loading, Panel, Problem } from './ui.tsx';
 import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
@@ -53,17 +53,23 @@ const COUNTER_FROM_CHARACTERS_LEFT = 500;
 function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
   const { sending, saved, problem, save } = useSave<number | null>(inTurn);
   const clearing = sending !== null && sending.value === null;
+  const stars = useRef<HTMLDivElement>(null);
 
-  function rate(rating: number | null) {
-    if (sending && sending.value === rating) return;
+  async function rate(rating: number | null) {
+    if (sending && sending.value === rating) return false;
     const change = { mutation: RATE_BOOK, variables: { shelfEntryId: entry.id, rating } };
-    void save(rating, rating === null ? 'Rating cleared' : 'Rating saved', change);
+    return save(rating, rating === null ? 'Rating cleared' : 'Rating saved', change);
+  }
+
+  async function clear(pressed: HTMLButtonElement) {
+    // The button goes with the rating.
+    if (await rate(null)) refocus(stars.current!.querySelector('button'), pressed);
   }
 
   return (
     <Panel id="rating-heading" title="Rating">
-      <Flex gap="1" align="center" wrap="wrap">
-        <StarButtons rating={entry.rating} onRate={rate} />
+      <Flex ref={stars} gap="1" align="center" wrap="wrap">
+        <StarButtons rating={entry.rating} onRate={(rating) => void rate(rating)} />
         {entry.rating !== null && (
           <Button
             type="button"
@@ -73,7 +79,7 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
             data-disabled={clearing || undefined}
             onClick={(event) => {
               focusClicked(event);
-              rate(null);
+              void clear(event.currentTarget);
             }}
           >
             Clear rating
@@ -87,7 +93,7 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
         </Text>
       )}
       <Confirmation>{saved}</Confirmation>
-      {problem && <Alert>{problem}</Alert>}
+      <Problem>{problem}</Problem>
     </Panel>
   );
 }
@@ -156,11 +162,13 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
         </Flex>
       </form>
       <Confirmation>{confirmation}</Confirmation>
-      {problem && (
-        <div ref={scrollOntoScreen}>
-          <Alert>{problem}</Alert>
-        </div>
-      )}
+      <KeepsRowStill said={problem}>
+        {problem && (
+          <div ref={scrollOntoScreen}>
+            <Alert>{problem}</Alert>
+          </div>
+        )}
+      </KeepsRowStill>
     </Panel>
   );
 }
@@ -208,7 +216,7 @@ function Progress({ entry, inTurn, headingRef }: {
         </Flex>
       </form>
       <Confirmation>{saved}</Confirmation>
-      {problem && <Alert>{problem}</Alert>}
+      <Problem>{problem}</Problem>
     </Panel>
   );
 }
@@ -219,16 +227,13 @@ function Finish({ finish, busy }: {
 }) {
   const [date, setDate] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setProblem(null);
-    const pressed = (event.nativeEvent as SubmitEvent).submitter;
     // No date means today, in the family's time zone: the API works that out.
-    const worked = await finish(date || null, setProblem);
-    if (!worked) refocus(input.current, pressed);
+    await finish(date || null, setProblem);
   }
 
   return (
@@ -238,7 +243,6 @@ function Finish({ finish, busy }: {
           <div style={{ flex: '1 1 10rem' }}>
             <Field label="Date finished (optional)">
               <TextField.Root
-                ref={input}
                 size="3"
                 type="date"
                 value={date}
@@ -254,7 +258,7 @@ function Finish({ finish, busy }: {
           </Button>
         </Flex>
       </form>
-      {problem && <Alert>{problem}</Alert>}
+      <Problem>{problem}</Problem>
     </Panel>
   );
 }
@@ -411,7 +415,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
 
   return (
     <Panel id="move-heading" title="Move to" headingRef={headingRef}>
-      <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1}>
+      <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1} data-keep-still>
         {MOVES[entry.shelf].map((shelf) => (
           <Button
             key={shelf}
@@ -496,7 +500,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
         </Flex>
       )}
       <Confirmation>{movedTo === entry.shelf && `Moved to ${SHELF_NAMES[movedTo]}`}</Confirmation>
-      {problem && <Alert>{problem}</Alert>}
+      <Problem>{problem}</Problem>
     </Panel>
   );
 }
@@ -515,10 +519,10 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     fetchPolicy: 'cache-and-network',
   });
   const answered = useAnswered(loading, error);
-  const [inTurn] = useState(createTurns);
+  const client = useApolloClient();
+  const inTurn = turnsFor(client);
   const { edit, run, busy } = useEdit(inTurn);
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
-  const client = useApolloClient();
   const navigate = useNavigate();
   const title = useRef<HTMLHeadingElement>(null);
   const startedHere = useRef(false);
@@ -657,7 +661,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   return (
     <Flex direction="column" gap="5">
-      {error && <ErrorAlert error={error} onRetry={refetch} />}
+      <KeepsRowStill said={error?.message ?? null}>{error && <ErrorAlert error={error} onRetry={refetch} />}</KeepsRowStill>
       <div className="book-row">
         <Cover url={book.coverUrl} size="lg" />
         <div className="book-body">

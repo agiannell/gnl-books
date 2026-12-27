@@ -8,11 +8,11 @@ import { focusBelowHeader } from './focus.ts';
 import { ADD_TO_SHELF, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
-import { Alert } from './ui.tsx';
+import { Confirmation, Problem } from './ui.tsx';
 import type { InTurn } from './turns.ts';
 import type { Celebration } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
-import { useEdit } from './useEdit.ts';
+import { useEdit, useSave } from './useEdit.ts';
 
 const PIECES = Array.from({ length: 36 }, (_, index) => ({
   left: `${(index * 37) % 98}%`,
@@ -61,22 +61,26 @@ function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn | unde
     fragment: RATING,
     from: { __typename: 'ShelfEntry', id: entryId },
   });
-  const { edit, error } = useEdit(inTurn);
+  const { sending, saved, problem, save } = useSave<number>(inTurn);
   const questionId = useId();
   const rating = complete ? data.rating : null;
+
+  function rate(stars: number) {
+    if (sending?.value === stars) return;
+    void save(stars, 'Rating saved', { mutation: RATE_BOOK, variables: { shelfEntryId: entryId, rating: stars } });
+  }
+
   return (
     <Flex direction="column" gap="2" role="group" aria-labelledby={questionId}>
       <Text id={questionId} size="3" weight="medium">
         How was it?
       </Text>
-      {/* Not disabled while saving: a disabled button drops the focus. `edit` ignores a second press. */}
+      {/* Not disabled while saving: a disabled button drops the focus. */}
       <Flex gap="1" wrap="wrap">
-        <StarButtons
-          rating={rating}
-          onRate={(stars) => void edit({ mutation: RATE_BOOK, variables: { shelfEntryId: entryId, rating: stars } })}
-        />
+        <StarButtons rating={rating} onRate={rate} />
       </Flex>
-      {error && <Alert>{error}</Alert>}
+      <Confirmation>{saved}</Confirmation>
+      <Problem>{problem}</Problem>
     </Flex>
   );
 }
@@ -123,7 +127,7 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
           </Button>
         )}
       </Flex>
-      {error && <Alert>{error}</Alert>}
+      <Problem>{error}</Problem>
     </li>
   );
 }

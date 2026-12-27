@@ -62,15 +62,17 @@ export function useEdit(inTurn: InTurn = atOnce) {
 
 export type Edit = ReturnType<typeof useEdit>['edit'];
 
-export function useSave<Value>(inTurn: InTurn) {
+export function useSave<Value>(inTurn: InTurn = atOnce) {
   const client = useApolloClient();
   const attempt = useAttempt(inTurn);
   const [sending, setSending] = useState<{ value: Value } | null>(null);
   const [outcome, setOutcome] = useState<{ saved: string | null; problem: string | null }>(NO_OUTCOME);
   const presses = useRef(0);
+  const refusals = useRef(0);
 
   async function save(value: Value, confirmation: string, mutation: Parameters<typeof client.mutate>[0]) {
     const press = ++presses.current;
+    const refusalsBefore = refusals.current;
     setSending({ value });
     setOutcome(NO_OUTCOME);
     let problem: string | null = null;
@@ -80,12 +82,15 @@ export function useSave<Value>(inTurn: InTurn) {
     );
     if (press === presses.current) {
       setSending(null);
-      setOutcome({ saved: worked ? confirmation : null, problem });
+      if (refusalsBefore === refusals.current) setOutcome({ saved: worked ? confirmation : null, problem });
     }
     return worked;
   }
 
   const forget = () => setOutcome(NO_OUTCOME);
-  const refuse = (problem: string) => setOutcome({ saved: null, problem });
+  const refuse = (problem: string) => {
+    refusals.current++;
+    setOutcome({ saved: null, problem });
+  };
   return { sending, ...outcome, save, forget, refuse };
 }

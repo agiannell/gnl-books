@@ -1,7 +1,7 @@
 import { Button, Flex, TextField } from '@radix-ui/themes';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { focusBelowHeader, focusClicked, refocus } from './focus.ts';
-import { Alert, Confirmation, Field } from './ui.tsx';
+import { Confirmation, Field, Problem } from './ui.tsx';
 import { useHeldPosition } from './useHeldPosition.ts';
 
 const DATE_WORDS = {
@@ -40,9 +40,8 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
     setProblem(null);
     // What is above can grow or shrink by a line.
     hold();
-    const worked = await onSave(changes, setProblem);
+    if (!(await onSave(changes, setProblem))) return;
     refocus(inputs.current[sent[0]!] ?? null, pressed);
-    if (!worked) return;
 
     setTyped((now) => {
       const left = { ...now };
@@ -113,7 +112,7 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
         </Flex>
       </form>
       <Confirmation>{announcement}</Confirmation>
-      {problem && <Alert>{problem}</Alert>}
+      <Problem>{problem}</Problem>
     </>
   );
 }

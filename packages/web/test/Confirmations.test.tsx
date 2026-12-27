@@ -64,10 +64,13 @@ const held = () => {
   return { handler: () => answer, release };
 };
 
+const PATH = '/p/p-2/book/b-1';
+let router: ReturnType<typeof createMemoryRouter>;
+
 const open = async (handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({ ...finishReads, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
-  const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/p/p-2/book/b-1'] });
+  router = createMemoryRouter(routes[0]!.children!, { initialEntries: [PATH] });
   render(
     <ApolloProvider client={client}>
       <ParentSessionProvider session={createParentSession()}>
@@ -224,12 +227,116 @@ describe('after a save that fails', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
-  it.each(['4 stars', 'Clear rating', 'Save page', 'Want to read'])('keeps focus on “%s”', async (name) => {
-    const { user } = await open({ BookPage: bookPage({ rating: 2 }), RateBook: failure, LogProgress: failure, AddToShelf: failure });
+  const kept = ['4 stars', 'Clear rating', 'Save page', 'Want to read', 'I finished it', 'Save date', 'I don’t remember'];
+  it.each(kept)('keeps focus on “%s”', async (name) => {
+    const { user } = await open({
+      BookPage: bookPage({ rating: 2, dateStarted: '2026-02-01' }),
+      RateBook: failure,
+      LogProgress: failure,
+      AddToShelf: failure,
+      FinishBook: failure,
+      SetReadingDates: failure,
+    });
     if (name === 'Save page') await user.type(pageBox(), '12');
+    if (name === 'Save date') {
+      await user.clear(screen.getByLabelText('Date started'));
+      await user.type(screen.getByLabelText('Date started'), '2026-02-03');
+    }
     await user.click(button(name));
     await screen.findByRole('alert');
     expect(document.activeElement).toBe(button(name));
+  });
+
+  it('keeps focus on the button of an earlier read’s dates', async () => {
+    const { user } = await open({
+      BookPage: bookPage({ shelf: 'READ', reads: [read('r-2', '2026-03-05'), read('r-1', '2025-02-14')] }),
+      SetReadDates: failure,
+    });
+    await user.click(screen.getByRole('button', { name: 'Change dates of the read finished Mar 5, 2026' }));
+    await user.clear(screen.getByLabelText('Date finished'));
+    await user.type(screen.getByLabelText('Date finished'), '2026-03-06');
+    await user.click(button('Save dates'));
+    await screen.findByRole('alert');
+    expect(document.activeElement).toBe(button('Save dates'));
+  });
+
+  it('keeps a refused page’s message when the page before it is saved', async () => {
+    const first = held();
+    const { user } = await open({ BookPage: bookPage(), LogProgress: first.handler });
+    await savePage(user, '33');
+    await user.clear(pageBox());
+    await user.type(pageBox(), '4x{Enter}');
+    await act(async () => first.release(reply('logProgress', { currentPage: 33 })));
+    await screen.findByText('Page 33 of 240');
+    expect(panel('Progress').getByRole('alert').textContent).toBe('The page must be a whole number');
+    expect(said('Progress')).toBe('');
+  });
+});
+
+describe('a rating that is cleared', () => {
+  const clear = async (answer: unknown) => {
+    const page = await open({ BookPage: bookPage({ rating: 2 }), RateBook: answer });
+    await page.user.click(button('Clear rating'));
+    return page;
+  };
+
+  it('leaves focus on the stars, as its button goes', async () => {
+    await clear(reply('rateBook'));
+    await waitFor(() => expect(document.activeElement).toBe(button('1 star')));
+  });
+
+  it('leaves focus with someone who has moved on while it saved', async () => {
+    const save = held();
+    await clear(save.handler);
+    reviewBox().focus();
+    await act(async () => save.release(reply('rateBook')));
+    await waitFor(() => expect(said('Rating')).toBe('Rating cleared'));
+    expect(document.activeElement).toBe(reviewBox());
+  });
+});
+
+describe('a rating from the finished-book card', () => {
+  const rate = async (answer: unknown) => {
+    const { user } = await open({
+      BookPage: bookPage(),
+      FinishBook: reply('finishBook', { shelf: 'READ', dateRead: TODAY }),
+      RateBook: answer,
+    });
+    await user.click(button('I finished it'));
+    const card = within(await screen.findByRole('region', { name: /you finished/i }));
+    await user.click(card.getByRole('button', { name: '4 stars' }));
+    return card;
+  };
+
+  it('is confirmed in the card', async () => {
+    const card = await rate(reply('rateBook', { shelf: 'READ', dateRead: TODAY, rating: 4 }));
+    await waitFor(() => expect(card.getByRole('status').textContent).toBe('Rating saved'));
+  });
+
+  it('says in the card why it was refused', async () => {
+    const card = await rate(failure);
+    expect((await card.findByRole('alert')).textContent).toBe('Not that one');
+  });
+});
+
+describe('leaving the page while a save waits its turn', () => {
+  it('sends it before what is saved on coming back', async () => {
+    const rating = held();
+    const { api, user } = await open({
+      BookPage: bookPage(),
+      RateBook: rating.handler,
+      ReviewBook: [reply('reviewBook', { review: 'OLDER' }), reply('reviewBook', { review: 'NEWER' })],
+    });
+    await user.click(button('4 stars'));
+    await saveReview(user, 'OLDER');
+    await act(() => router.navigate('/nowhere'));
+    await act(() => router.navigate(PATH));
+    await screen.findByRole('heading', { name: 'Dog Man' });
+    await saveReview(user, 'NEWER');
+    await act(async () => rating.release(reply('rateBook', { rating: 4 })));
+    await waitFor(() => expect(names(api)).toEqual(['RateBook', 'ReviewBook', 'ReviewBook']));
+    const reviews = api.variables.map((sent) => sent.review).filter(Boolean);
+    expect(reviews).toEqual(['OLDER', 'NEWER']);
   });
 });
 
