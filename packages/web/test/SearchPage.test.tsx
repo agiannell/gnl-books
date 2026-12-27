@@ -80,6 +80,7 @@ const addedAs = (shelf: string, dateRead: string | null = null) => ({
         id: 'book-1',
         sourceId: 's-1',
         title: 'Title s-1',
+        subtitle: null,
         authors: ['Ann Lee'],
         pages: 200,
         releaseYear: 2019,

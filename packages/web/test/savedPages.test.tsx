@@ -51,7 +51,9 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
 const book = {
   __typename: 'Book',
   id: 'b-1',
+  sourceId: 's-1',
   title: 'Dog Man',
+  subtitle: null,
   authors: ['Dav Pilkey'],
   pages: 240,
   releaseYear: 2016,
