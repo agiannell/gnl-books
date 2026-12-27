@@ -1,6 +1,6 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
 import { JOIN_REQUEST_STATUS, REQUEST_TO_JOIN } from './queries.ts';
 import { describeError } from './errors.ts';
@@ -18,16 +18,26 @@ export default function JoinFamily({
   initialEmail = '',
   onCreateInstead,
   onSent,
+  onShowRequest,
 }: {
   initialEmail?: string;
   onCreateInstead: () => void;
-  onSent: (parentEmail: string) => void;
+  onSent: (parentEmail: string, readBack: boolean) => void;
+  /** Not called when they have left this form during the send: they stay where they went. */
+  onShowRequest: () => void;
 }) {
   const client = useApolloClient();
   const [requestToJoin, { error }] = useMutation(REQUEST_TO_JOIN);
   const [parentEmail, setParentEmail] = useState(initialEmail);
   const [invalid, setInvalid] = useState<string>();
   const [sending, setSending] = useState(false);
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -44,9 +54,12 @@ export default function JoinFamily({
       return;
     }
     // Not through the mutation's refetchQueries: a failure there would read as the request failing.
-    // NoFamily sees that failure on its own query.
-    await client.refetchQueries({ include: [JOIN_REQUEST_STATUS] }).catch(() => undefined);
-    onSent(trimmed);
+    const readBack = await client.refetchQueries({ include: [JOIN_REQUEST_STATUS] }).then(
+      () => true,
+      () => false,
+    );
+    onSent(trimmed, readBack);
+    if (onScreen.current) onShowRequest();
   };
 
   return (

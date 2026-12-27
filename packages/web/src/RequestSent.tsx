@@ -1,50 +1,62 @@
-import { useQuery } from '@apollo/client/react';
+import { useApolloClient } from '@apollo/client/react';
 import { Button, Card, Flex, Text } from '@radix-ui/themes';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import PageHeading from './PageHeading.tsx';
-import { JOIN_REQUEST_STATUS } from './queries.ts';
+import { JOIN_REQUEST_STATUS, type JoinRequestStatusData } from './queries.ts';
 import { describeError } from './errors.ts';
 import { formatClockTime, formatLocalDay } from './format.ts';
 import { Alert } from './ui.tsx';
 
 const CHECK_EVERY_MS = 30_000;
 
-// What a check brings back is not read here: it goes to the cache, where NoFamily and Home see it.
+// What a check brings back is not read for display here: it goes to the cache, where NoFamily and Home see it.
 export default function RequestSent({
   email,
   expiresAt,
+  onChecked,
   onChangeEmail,
   onCreateInstead,
 }: {
   /** Only known until a reload: it is not stored for an email that may belong to nobody. */
   email: string | undefined;
   expiresAt: string | null;
+  onChecked: () => void;
   onChangeEmail: () => void;
   onCreateInstead: () => void;
 }) {
-  const { refetch } = useQuery(JOIN_REQUEST_STATUS, {
-    pollInterval: CHECK_EVERY_MS,
-    skipPollAttempt: () => document.visibilityState === 'hidden',
-  });
+  const client = useApolloClient();
   const [checking, setChecking] = useState(false);
   const [nothingNewAt, setNothingNewAt] = useState<Date>();
   const [failure, setFailure] = useState<unknown>();
 
+  const check = useCallback(async () => {
+    const ask = () => client.query<JoinRequestStatusData>({ query: JOIN_REQUEST_STATUS, fetchPolicy: 'network-only' });
+    const { data } = await ask();
+    // The two join fields are looked up apart, so a denial made in between reads as neither.
+    if (data && !data.joinRequestExpiresAt && !data.joinRequestDenied) await ask();
+    setFailure(undefined);
+    onChecked();
+  }, [client, onChecked]);
+
   useEffect(() => {
-    const checkWhenShown = () => {
+    const checkIfShown = () => {
       // A failure here is left to the next check: nobody asked for this one.
-      if (document.visibilityState === 'visible') refetch().catch(() => undefined);
+      if (document.visibilityState === 'visible') check().catch(() => undefined);
     };
-    document.addEventListener('visibilitychange', checkWhenShown);
-    return () => document.removeEventListener('visibilitychange', checkWhenShown);
-  }, [refetch]);
+    const timer = setInterval(checkIfShown, CHECK_EVERY_MS);
+    document.addEventListener('visibilitychange', checkIfShown);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkIfShown);
+    };
+  }, [check]);
 
   const checkAgain = async () => {
     setChecking(true);
     setNothingNewAt(undefined);
     setFailure(undefined);
     try {
-      await refetch();
+      await check();
       setNothingNewAt(new Date());
     } catch (error) {
       setFailure(error);

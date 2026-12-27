@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Text } from '@radix-ui/themes';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import CreateFamily from './CreateFamily.tsx';
 import JoinFamily from './JoinFamily.tsx';
 import PageHeading from './PageHeading.tsx';
@@ -17,15 +17,19 @@ export default function NoFamily() {
   // The form they picked; null shows whatever their request calls for.
   const [chosen, setChosen] = useState<'join' | 'create' | null>(null);
   const [sentTo, setSentTo] = useState<string>();
+  // A request just went in but could not be read back, so what was read before says nothing about it.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const confirm = useCallback(() => setUnconfirmed(false), []);
   // A failed lookup is treated as no request: it must never stand between someone and setting up a family.
-  const { data, loading, error } = useQuery<JoinRequestStatusData>(JOIN_REQUEST_STATUS, {
+  const { data, loading } = useQuery<JoinRequestStatusData>(JOIN_REQUEST_STATUS, {
     fetchPolicy: 'cache-and-network',
   });
 
-  if (loading && !data) return <Loading />;
+  // Only the first lookup: after a failed one, a later read would take away the form they are in.
+  const [looked, setLooked] = useState(false);
+  if (!looked && !loading) setLooked(true);
+  if (!looked && loading && !data) return <Loading />;
 
-  // A request just went in but could not be read back, so what was read before says nothing about it.
-  const unconfirmed = sentTo !== undefined && error !== undefined;
   const expiresAt = data?.joinRequestExpiresAt ?? null;
   const waiting = expiresAt !== null || unconfirmed;
 
@@ -59,10 +63,11 @@ export default function NoFamily() {
       <JoinFamily
         initialEmail={sentTo}
         onCreateInstead={() => setChosen('create')}
-        onSent={(parentEmail) => {
+        onSent={(parentEmail, readBack) => {
           setSentTo(parentEmail);
-          setChosen(null);
+          setUnconfirmed(!readBack);
         }}
+        onShowRequest={() => setChosen(null)}
       />
     );
   }
@@ -72,6 +77,7 @@ export default function NoFamily() {
       <RequestSent
         email={sentTo}
         expiresAt={expiresAt}
+        onChecked={confirm}
         onChangeEmail={() => setChosen('join')}
         onCreateInstead={() => setChosen('create')}
       />

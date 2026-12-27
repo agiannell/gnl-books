@@ -101,7 +101,7 @@ describe('unauthenticated access', () => {
     ['removing a book from a shelf', { query: 'mutation { removeFromShelf(shelfEntryId: "e") }' }],
     ['asking whether a join request was denied', { query: '{ joinRequestDenied }' }],
     ['asking when a join request runs out', { query: '{ joinRequestExpiresAt }' }],
-    ['asking to join a family',{ query: 'mutation { requestToJoin(parentEmail: "p@example.test") }' }],
+    ['asking to join a family', {query: 'mutation { requestToJoin(parentEmail: "p@example.test") }' }],
     ['approving a join request', { query: 'mutation { approveJoinRequest(requestId: "r") }' }],
     ['denying a join request', { query: 'mutation { denyJoinRequest(requestId: "r") }' }],
     ['setting a goal', { query: 'mutation { setGoal(profileId: "p", year: 2026, target: 5) { year } }' }],

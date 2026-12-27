@@ -142,6 +142,49 @@ describe('a signed-in user with no family', () => {
     expect((screen.getByLabelText('Parent’s email') as HTMLInputElement).value).toBe('first@example.test');
   });
 
+  describe('who leaves the form while the request is being sent', () => {
+    const heldSend = () => {
+      let answer!: () => void;
+      const reply = () => new Promise((resolve) => (answer = () => resolve(sent)));
+      return { reply, finish: () => act(async () => answer()) };
+    };
+
+    const sendThenSetUp = async (handlers: Parameters<typeof fakeApi>[0]) => {
+      const send = heldSend();
+      const api = renderHome({ RequestToJoin: send.reply, ...handlers });
+      const user = await openJoin();
+      await ask(user, 'first@example.test');
+      await user.click(button('Set up my own family instead'));
+      return { api, user, send };
+    };
+
+    it('stays on the setup form, with what they typed, and finds the request from there', async () => {
+      const { api, user, send } = await sendThenSetUp({ JoinRequestStatus: [nothing, waiting] });
+      await user.type(screen.getByLabelText('Family name'), 'The Gnls');
+      await send.finish();
+      await waitFor(() => expect(sentOf(api, 'JoinRequestStatus')).toBe(2));
+      expect((screen.getByLabelText('Family name') as HTMLInputElement).value).toBe('The Gnls');
+      await user.click(button('Join someone else’s family instead'));
+      expect(screen.getByRole('heading', { name: 'Request sent' })).toBeTruthy();
+    });
+
+    it('stays on a new join form, with what they typed there', async () => {
+      const { api, user, send } = await sendThenSetUp({ JoinRequestStatus: [nothing, waiting] });
+      await user.click(button('Join someone else’s family instead'));
+      await user.type(screen.getByLabelText('Parent’s email'), 'second@');
+      await send.finish();
+      await waitFor(() => expect(sentOf(api, 'JoinRequestStatus')).toBe(2));
+      expect((screen.getByLabelText('Parent’s email') as HTMLInputElement).value).toBe('second@');
+    });
+  });
+
+  it('says it was sent when the first lookup had failed', async () => {
+    renderHome({ JoinRequestStatus: [failure('Something broke'), waiting], RequestToJoin: sent });
+    const user = await openJoin();
+    await ask(user, 'parent@example.test');
+    expect(await heading('Request sent')).toBeTruthy();
+  });
+
   describe('who is still waiting when they open the app', () => {
     it('sees that the request is sent and when it runs out, not the setup form', async () => {
       renderHome({ JoinRequestStatus: waiting });
@@ -201,6 +244,33 @@ describe('a signed-in user with no family', () => {
       await heading('Request sent');
       await wait(30);
       await waitFor(() => expect(document.body.textContent).toContain(words));
+    });
+
+    it('shows a denial that reads the same as the one before, after a send that could not be read back', async () => {
+      renderHome({ JoinRequestStatus: [denied, failure('Something broke'), denied], RequestToJoin: sent });
+      const typist = user();
+      await typist.click(await screen.findByRole('button', { name: 'Ask another family' }));
+      await ask(typist, 'other@example.test');
+      await heading('Request sent');
+      await wait(30);
+      expect(await heading('Request declined')).toBeTruthy();
+    });
+
+    it('takes away the complaint about a failed check once a later one is answered', async () => {
+      renderHome({ JoinRequestStatus: [waiting, failure('Something broke'), waiting] });
+      await heading('Request sent');
+      await user().click(button('Check again'));
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      await wait(30);
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+
+    // A denial made between the lookups of the two join fields reads as neither.
+    it('asks once more before believing there is nothing to wait for', async () => {
+      renderHome({ JoinRequestStatus: [waiting, nothing, denied] });
+      await heading('Request sent');
+      await wait(30);
+      expect(await heading('Request declined')).toBeTruthy();
     });
 
     it('shows a denial by itself', async () => {

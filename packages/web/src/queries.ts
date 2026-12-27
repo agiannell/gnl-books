@@ -367,8 +367,7 @@ export const REQUEST_TO_JOIN = gql`
   }
 `;
 
-// `me` comes along so that one answer tells approved, declined and waiting apart. The expiry is asked
-// first, so that a denial made between the two lookups is still seen.
+// `me` comes along so that one answer tells approved, declined and waiting apart.
 export const JOIN_REQUEST_STATUS = gql`
   query JoinRequestStatus {
     joinRequestExpiresAt
