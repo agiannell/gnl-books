@@ -99,6 +99,145 @@ describe('logs', () => {
   });
 });
 
+describe('alerts', () => {
+  const idOf = (type: string, prefix = '') => Object.keys(template.findResources(type)).find((id) => id.startsWith(prefix))!;
+  const topic = () => ({ Ref: idOf('AWS::SNS::Topic') });
+  const alarmNamed = (name: string) => {
+    const [alarm] = Object.values(template.findResources('AWS::CloudWatch::Alarm', { Properties: { AlarmName: name } }));
+    return alarm!.Properties;
+  };
+  const api = () => [{ Name: 'ApiId', Value: { Ref: idOf('AWS::ApiGatewayV2::Api') } }];
+  const functionNamed = (prefix: string) => [
+    { Name: 'FunctionName', Value: { Ref: idOf('AWS::Lambda::Function', prefix) } },
+  ];
+
+  const alarmNames = [
+    'gnl-books API errors logged',
+    'gnl-books API crashed or timed out',
+    'gnl-books API unreachable',
+    'gnl-books API throttled',
+    'gnl-books many refused requests',
+    'gnl-books API slow',
+    'gnl-books migration failed',
+  ];
+
+  it('has one topic and these alarms, and no others', () => {
+    template.resourceCountIs('AWS::SNS::Topic', 1);
+    const names = Object.values(template.findResources('AWS::CloudWatch::Alarm')).map((r) => r.Properties.AlarmName);
+    expect(names.sort()).toEqual([...alarmNames].sort());
+  });
+
+  it.each(alarmNames)('emails when "%s" starts and ends, and never for lack of data', (name) => {
+    expect(alarmNamed(name)).toMatchObject({
+      AlarmActions: [topic()],
+      OKActions: [topic()],
+      TreatMissingData: 'notBreaching',
+    });
+  });
+
+  it.each(alarmNames)('says in "%s" where to look', (name) => {
+    expect(alarmNamed(name).AlarmDescription).toMatch(/Look /);
+  });
+
+  it.each([
+    ['gnl-books API crashed or timed out', 'AWS/Lambda', 'Errors', () => functionNamed('GraphqlFunction'), 3, 900],
+    ['gnl-books API unreachable', 'AWS/ApiGateway', '5xx', api, 5, 900],
+    ['gnl-books API throttled', 'AWS/Lambda', 'Throttles', () => functionNamed('GraphqlFunction'), 1, 300],
+    ['gnl-books many refused requests', 'AWS/ApiGateway', '4xx', api, 100, 300],
+    ['gnl-books migration failed', 'AWS/Lambda', 'Errors', () => functionNamed('MigrationRunner'), 1, 300],
+  ])('fires "%s" on %s %s at its limit', (name, Namespace, MetricName, dimensions, Threshold, Period) => {
+    expect(alarmNamed(name)).toMatchObject({
+      Namespace,
+      MetricName,
+      Dimensions: dimensions(),
+      Statistic: 'Sum',
+      Threshold,
+      Period,
+      EvaluationPeriods: 1,
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+    });
+  });
+
+  it('counts the plain and the JSON error lines of the API, publishing nothing for other lines', () => {
+    template.resourceCountIs('AWS::Logs::MetricFilter', 1);
+    const [filter] = Object.values(template.findResources('AWS::Logs::MetricFilter'));
+    expect(filter!.Properties.LogGroupName).toEqual({ Ref: expect.stringContaining('ApiLogGroup') });
+    expect(filter!.Properties.FilterPattern).toBe('?"ERROR" ?"\\"level\\":\\"error\\""');
+    // With no DefaultValue, a quiet period is missing data rather than a zero.
+    expect(filter!.Properties.MetricTransformations).toEqual([
+      { MetricNamespace: 'GnlBooks', MetricName: 'ApiErrorLines', MetricValue: '1' },
+    ]);
+  });
+
+  it('fires on 5 logged errors in 15 minutes', () => {
+    expect(alarmNamed('gnl-books API errors logged')).toMatchObject({
+      Namespace: 'GnlBooks',
+      MetricName: 'ApiErrorLines',
+      Statistic: 'Sum',
+      Threshold: 5,
+      Period: 900,
+      EvaluationPeriods: 1,
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+    });
+  });
+
+  it('fires when p90 latency is over 8 seconds for two 15-minute periods of at least 10 calls', () => {
+    const alarm = alarmNamed('gnl-books API slow');
+    expect(alarm).toMatchObject({
+      Threshold: 8000,
+      EvaluationPeriods: 2,
+      ComparisonOperator: 'GreaterThanThreshold',
+    });
+    const [expression, ...inputs] = alarm.Metrics;
+    expect(expression.Expression).toBe('IF(calls >= 10, latency, 0)');
+    expect(inputs.map(({ Id, MetricStat }: any) => ({ Id, ...MetricStat }))).toEqual([
+      { Id: 'calls', Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Count', Dimensions: api() }, Period: 900, Stat: 'Sum' },
+      { Id: 'latency', Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Latency', Dimensions: api() }, Period: 900, Stat: 'p90' },
+    ]);
+  });
+
+  it('emails when a backup job fails or expires', () => {
+    template.hasResourceProperties('AWS::Events::Rule', {
+      EventPattern: {
+        source: ['aws.backup'],
+        'detail-type': ['Backup Job State Change'],
+        detail: { state: ['FAILED', 'EXPIRED'] },
+      },
+      Targets: [Match.objectLike({ Arn: topic() })],
+    });
+  });
+
+  it('lets CloudWatch and EventBridge publish to the topic, and nothing else', () => {
+    template.resourceCountIs('AWS::SNS::TopicPolicy', 1);
+    const [policy] = Object.values(template.findResources('AWS::SNS::TopicPolicy'));
+    expect(policy!.Properties.Topics).toEqual([topic()]);
+    // EventBridge cannot publish through a statement that has a condition.
+    expect(policy!.Properties.PolicyDocument.Statement).toEqual([
+      {
+        Sid: expect.any(String),
+        Effect: 'Allow',
+        Principal: { Service: 'cloudwatch.amazonaws.com' },
+        Action: 'sns:Publish',
+        Resource: topic(),
+        Condition: { StringEquals: { 'aws:SourceAccount': '111111111111' } },
+      },
+      {
+        Sid: expect.any(String),
+        Effect: 'Allow',
+        Principal: { Service: 'events.amazonaws.com' },
+        Action: 'sns:Publish',
+        Resource: topic(),
+      },
+    ]);
+  });
+
+  it('puts no subscription or email address in the template', () => {
+    template.resourceCountIs('AWS::SNS::Subscription', 0);
+    expect(Object.values(template.findResources('AWS::SNS::Topic'))[0]!.Properties.Subscription).toBeUndefined();
+    expect(JSON.stringify(template.toJSON())).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
+  });
+});
+
 describe('database', () => {
   it('creates exactly one DSQL cluster', () => {
     template.resourceCountIs('AWS::DSQL::Cluster', 1);
