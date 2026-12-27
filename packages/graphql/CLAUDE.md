@@ -27,7 +27,7 @@ In the Lambda the environment comes from the stack: `DSQL_ENDPOINT`, `DSQL_USER`
 - **Authorization is Pothos scopes**: `inFamily`, `noFamily`, `isParent` (the last means a valid PIN unlock). A refused field returns `FORBIDDEN` (not an internal error). Resolvers behind `inFamily` use `ctx.familyId!`; the scope is what makes that safe.
 - **Error codes are part of the contract the web relies on:** `UNAUTHENTICATED` (HTTP 401, before any field runs), `FORBIDDEN`, `BAD_USER_INPUT`, `NOT_FOUND`, `CONFLICT`, `LIMIT_REACHED`, `QUERY_TOO_COMPLEX` (over the cost budget), `UNLOCK_EXPIRED` (a renewal reached the unlock's maximum lifetime). A plain `Error` becomes a masked `INTERNAL_SERVER_ERROR`, so give expected failures a code.
 - **Validation lives here, not in core.** Lengths, ranges, patterns (name 60, review 5000, search 200, email 254, goal limits) are checked in `schema.ts` helpers (`badInput`, `requireName`, `requireEmail`, …). The web copies several of these constants by hand.
-- **Join requests:** `requestToJoin` answers `true` whether or not anything was recorded, by design. `joinRequestDenied` is its own root field (not on `me`, which has no id for the web cache to merge into) and is `false` for anyone with a family without querying.
+- **Join requests:** `requestToJoin` answers `true` whether or not anything was recorded, by design. `joinRequestDenied` is its own root field (not on `me`, which has no id for the web cache to merge into) and is `false` for anyone with a family without querying. `joinRequestExpiresAt` is the same kind of field, and must answer alike whoever was named.
 
 ## Adding or changing a field
 

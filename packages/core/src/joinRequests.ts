@@ -227,3 +227,20 @@ export async function wasJoinRequestDenied(db: Db, cognitoSub: string): Promise<
     .executeTakeFirst();
   return row !== undefined;
 }
+
+// Read from `join_attempts`, which has a row whoever was named, so the answer says nothing about the email.
+export async function findJoinRequestExpiry(db: Db, cognitoSub: string): Promise<Date | null> {
+  const latest = await db
+    .selectFrom('join_attempts')
+    .select(['created_at', 'denied_at'])
+    .where('cognito_sub', '=', cognitoSub)
+    .where('created_at', '>', alive)
+    .orderBy('created_at', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (!latest || latest.denied_at) return null;
+
+  const expiry = new Date(latest.created_at);
+  expiry.setUTCDate(expiry.getUTCDate() + REQUEST_LIFETIME_DAYS);
+  return expiry;
+}

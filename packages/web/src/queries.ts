@@ -367,14 +367,23 @@ export const REQUEST_TO_JOIN = gql`
   }
 `;
 
-// True when a parent turned down the request this user made. A root field of its own, because `me` has no
-// id for the cache to merge a second query into. Only a parent answering makes it true, so it says
-// nothing about an email that was only guessed.
-export const JOIN_REQUEST_DENIED = gql`
-  query JoinRequestDenied {
+// `me` comes along so that one answer tells approved, declined and waiting apart. The expiry is asked
+// first, so that a denial made between the two lookups is still seen.
+export const JOIN_REQUEST_STATUS = gql`
+  query JoinRequestStatus {
+    joinRequestExpiresAt
     joinRequestDenied
+    me {
+      familyId
+    }
   }
 `;
+
+export interface JoinRequestStatusData {
+  joinRequestExpiresAt: string | null;
+  joinRequestDenied: boolean;
+  me: MeData['me'];
+}
 
 // Parent-only: the open requests to join this family.
 export const SETTINGS_JOIN_REQUESTS = gql`

@@ -12,6 +12,7 @@ import {
   deleteProfile,
   approveJoinRequest,
   denyJoinRequest,
+  findJoinRequestExpiry,
   getBook,
   getFamily,
   getFamilyTimezone,
@@ -389,6 +390,14 @@ builder.queryType({
     joinRequestDenied: t.boolean({
       resolve: (_root, _args, ctx) =>
         ctx.familyId === null ? wasJoinRequestDenied(ctx.db, ctx.cognitoSub) : false,
+    }),
+    joinRequestExpiresAt: t.string({
+      nullable: true,
+      resolve: async (_root, _args, ctx) => {
+        if (ctx.familyId !== null) return null;
+        const expiry = await findJoinRequestExpiry(ctx.db, ctx.cognitoSub);
+        return expiry && expiry.toISOString();
+      },
     }),
     // Null for an id that is not one of this family's profiles, including a
     // malformed id or another family's: the caller learns nothing about those.
