@@ -12,8 +12,8 @@ export default function Home() {
 
   if (me.error) return <ErrorAlert error={me.error} onRetry={me.refetch} />;
   if (family.error) return <ErrorAlert error={family.error} onRetry={family.refetch} />;
-  // Only while there is nothing to show yet. A refetch (someone checking whether a parent has approved
-  // them) must not swap the page for a spinner, or the screen they are on would start over.
+  // Only while there is nothing to show yet. A refetch must not swap the page for a spinner, or the
+  // screen someone is on would start over.
   if ((me.loading && !me.data) || (family.loading && !family.data)) return <Loading />;
   if (!familyId) return <NoFamily />;
   if (!family.data) return <Loading />;

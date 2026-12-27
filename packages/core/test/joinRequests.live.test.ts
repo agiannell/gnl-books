@@ -8,6 +8,7 @@ import { backfillAccountEmail } from '../src/families';
 import {
   approveJoinRequest,
   denyJoinRequest,
+  findJoinRequestExpiry,
   listJoinRequests,
   MAX_PENDING_REQUESTS,
   MAX_REQUESTS_PER_DAY,
@@ -586,6 +587,110 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const [request] = await requestsFor(parent.familyId);
       expect(await denyJoinRequest(conflictingOnce(), parent.familyId, request.id)).toBe(true);
       expect(await attemptsBy(stranger)).toEqual([expect.objectContaining({ denied_at: expect.any(Date) })]);
+    });
+  });
+
+  describe('when a request runs out', () => {
+    type Stranger = ReturnType<typeof newStranger>;
+    type Parent = Awaited<ReturnType<typeof newFamily>>;
+    const ask = (who: Stranger, parentEmail: string) =>
+      requestToJoin(db, { cognitoSub: who.sub, email: who.email, parentEmail });
+    const unknownEmail = () => `nobody-${randomUUID()}@example.test`;
+    const daysFromNow = (expiry: Date | null) => expiry && Math.round((expiry.getTime() - Date.now()) / 86_400_000);
+    const waiting = async (who: Stranger) => daysFromNow(await findJoinRequestExpiry(db, who.sub));
+
+    async function answerNewest(who: Stranger, parent: Parent) {
+      const request = (await requestsFor(parent.familyId)).find((r) => r.email === who.email)!;
+      expect(await denyJoinRequest(db, parent.familyId, request.id)).toBe(true);
+    }
+
+    async function age(who: Stranger, interval: string) {
+      for (const table of ['join_attempts', 'join_requests'] as const) {
+        await db
+          .updateTable(table)
+          .set({ created_at: sql<Date>`created_at - ${interval}::interval`, denied_at: sql<Date>`denied_at - ${interval}::interval` })
+          .where('cognito_sub', '=', who.sub)
+          .execute();
+      }
+    }
+
+    async function fourWhoAsked() {
+      const [open, full, denying] = [await newFamily(), await newFamily(), await newFamily()];
+      for (let i = 0; i < MAX_PENDING_REQUESTS; i++) await ask(newStranger(), full.email);
+      const [real, unknown, crowdedOut, deniedBefore] = [newStranger(), newStranger(), newStranger(), newStranger()];
+      await ask(deniedBefore, denying.email);
+      await answerNewest(deniedBefore, denying);
+
+      const askAll = async () => {
+        await ask(real, open.email);
+        await ask(unknown, unknownEmail());
+        await ask(crowdedOut, full.email);
+        await ask(deniedBefore, denying.email);
+      };
+      await askAll();
+      const everyone = [real, unknown, crowdedOut, deniedBefore];
+      const answers = () => Promise.all(everyone.map(waiting));
+      return { open, full, denying, real, everyone, askAll, answers };
+    }
+
+    it('is 7 days after asking, whatever the email turns out to be', async () => {
+      const { answers } = await fourWhoAsked();
+      expect(await answers()).toEqual([7, 7, 7, 7]);
+    });
+
+    it('is the same whatever the email until the last moment, and null for all after it', async () => {
+      const { everyone, answers } = await fourWhoAsked();
+      for (const who of everyone) await age(who, '6 days 23 hours');
+      expect(await answers()).toEqual([0, 0, 0, 0]);
+      for (const who of everyone) await age(who, '2 hours');
+      expect(await answers()).toEqual([null, null, null, null]);
+    });
+
+    it('stays the same once old attempts have been removed, by the asker or through the family', async () => {
+      const { open, full, denying, everyone, askAll, answers } = await fourWhoAsked();
+      for (const who of everyone) await age(who, '8 days');
+      for (const family of [open, full, denying]) await ask(newStranger(), family.email);
+      expect(await answers()).toEqual([null, null, null, null]);
+      await askAll();
+      expect(await answers()).toEqual([7, 7, 7, 7]);
+    });
+
+    it('is null for someone who never asked', async () => {
+      expect(await waiting(newStranger())).toBeNull();
+    });
+
+    it('is null once a parent has denied the request, though the denial restarted the request’s clock', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await ask(stranger, parent.email);
+      await age(stranger, '6 days');
+      await answerNewest(stranger, parent);
+      expect(await waiting(stranger)).toBeNull();
+      await age(stranger, '2 days');
+      expect(await waiting(stranger)).toBeNull();
+    });
+
+    it('is given again when they ask after a denial, the same for that family and for an unknown email', async () => {
+      const parent = await newFamily();
+      const [again, elsewhere] = [newStranger(), newStranger()];
+      for (const who of [again, elsewhere]) {
+        await ask(who, parent.email);
+        await answerNewest(who, parent);
+      }
+      await ask(again, parent.email);
+      await ask(elsewhere, unknownEmail());
+      expect([await waiting(again), await waiting(elsewhere)]).toEqual([7, 7]);
+      for (const who of [again, elsewhere]) await age(who, '7 days 1 minute');
+      expect([await waiting(again), await waiting(elsewhere)]).toEqual([null, null]);
+    });
+
+    it('counts from the newest request', async () => {
+      const stranger = newStranger();
+      await ask(stranger, unknownEmail());
+      await age(stranger, '5 days');
+      expect(await waiting(stranger)).toBe(2);
+      await ask(stranger, unknownEmail());
+      expect(await waiting(stranger)).toBe(7);
     });
   });
 

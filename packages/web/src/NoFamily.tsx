@@ -1,29 +1,39 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Text } from '@radix-ui/themes';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import CreateFamily from './CreateFamily.tsx';
 import JoinFamily from './JoinFamily.tsx';
 import PageHeading from './PageHeading.tsx';
-import { JOIN_REQUEST_DENIED } from './queries.ts';
+import RequestSent from './RequestSent.tsx';
+import { JOIN_REQUEST_STATUS, type JoinRequestStatusData } from './queries.ts';
 import { Loading } from './ui.tsx';
 
 /**
  * A signed-in user with no family: they set one up, or ask a parent of an existing one to let them
- * in. Setting one up comes first, because that is what almost everyone signing in here wants. If a
- * parent turned their request down, they are told so first, and offered the same two choices.
+ * in. Setting one up comes first, because that is what almost everyone signing in here wants. Someone
+ * whose request is still open, or was turned down, is told so first.
  */
 export default function NoFamily() {
-  const [joining, setJoining] = useState(false);
-  // Set once they have read the notice; cleared when they ask again, so a second denial shows too.
-  const [seen, setSeen] = useState(false);
-  // A failed lookup is treated as "not denied": it must never stand between someone and setting up a family.
-  const { data, loading } = useQuery<{ joinRequestDenied: boolean }>(JOIN_REQUEST_DENIED, {
+  // The form they picked; null shows whatever their request calls for.
+  const [chosen, setChosen] = useState<'join' | 'create' | null>(null);
+  const [sentTo, setSentTo] = useState<string>();
+  // A request just went in but could not be read back, so what was read before says nothing about it.
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const confirm = useCallback(() => setUnconfirmed(false), []);
+  // A failed lookup is treated as no request: it must never stand between someone and setting up a family.
+  const { data, loading } = useQuery<JoinRequestStatusData>(JOIN_REQUEST_STATUS, {
     fetchPolicy: 'cache-and-network',
   });
 
-  if (loading && !data) return <Loading />;
+  // Only the first lookup: after a failed one, a later read would take away the form they are in.
+  const [looked, setLooked] = useState(false);
+  if (!looked && !loading) setLooked(true);
+  if (!looked && loading && !data) return <Loading />;
 
-  if (data?.joinRequestDenied && !seen) {
+  const expiresAt = data?.joinRequestExpiresAt ?? null;
+  const waiting = expiresAt !== null || unconfirmed;
+
+  if (chosen === null && data?.joinRequestDenied && !unconfirmed) {
     return (
       <Card size="4" className="centered-card">
         <Flex direction="column" gap="4" align="start">
@@ -36,25 +46,10 @@ export default function NoFamily() {
             your own.
           </Text>
           <Flex gap="3" wrap="wrap">
-            <Button
-              type="button"
-              size="3"
-              onClick={() => {
-                setSeen(true);
-                setJoining(true);
-              }}
-            >
+            <Button type="button" size="3" onClick={() => setChosen('join')}>
               Ask another family
             </Button>
-            <Button
-              type="button"
-              size="3"
-              variant="soft"
-              onClick={() => {
-                setSeen(true);
-                setJoining(false);
-              }}
-            >
+            <Button type="button" size="3" variant="soft" onClick={() => setChosen('create')}>
               Set up my own family
             </Button>
           </Flex>
@@ -63,11 +58,36 @@ export default function NoFamily() {
     );
   }
 
-  if (joining) return <JoinFamily onCreateInstead={() => setJoining(false)} onAsked={() => setSeen(false)} />;
+  if (chosen === 'join') {
+    return (
+      <JoinFamily
+        initialEmail={sentTo}
+        onCreateInstead={() => setChosen('create')}
+        onSent={(parentEmail, readBack) => {
+          setSentTo(parentEmail);
+          setUnconfirmed(!readBack);
+        }}
+        onShowRequest={() => setChosen(null)}
+      />
+    );
+  }
+
+  if (chosen === null && waiting) {
+    return (
+      <RequestSent
+        email={sentTo}
+        expiresAt={expiresAt}
+        onChecked={confirm}
+        onChangeEmail={() => setChosen('join')}
+        onCreateInstead={() => setChosen('create')}
+      />
+    );
+  }
+
   return (
     <Flex direction="column" gap="4" align="center">
       <CreateFamily />
-      <Button type="button" variant="ghost" onClick={() => setJoining(true)}>
+      <Button type="button" variant="ghost" onClick={() => setChosen(waiting ? null : 'join')}>
         Join someone else’s family instead
       </Button>
     </Flex>

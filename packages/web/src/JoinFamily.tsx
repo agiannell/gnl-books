@@ -1,8 +1,8 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
-import { JOIN_REQUEST_DENIED, ME, REQUEST_TO_JOIN } from './queries.ts';
+import { JOIN_REQUEST_STATUS, REQUEST_TO_JOIN } from './queries.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
 
@@ -15,19 +15,29 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * belongs to a family (so nobody can use this to find out), and so does this page.
  */
 export default function JoinFamily({
+  initialEmail = '',
   onCreateInstead,
-  onAsked,
+  onSent,
+  onShowRequest,
 }: {
+  initialEmail?: string;
   onCreateInstead: () => void;
-  /** Called once a request has gone in, so a notice about an earlier, declined one stops applying. */
-  onAsked: () => void;
+  onSent: (parentEmail: string, readBack: boolean) => void;
+  /** Not called when they have left this form during the send: they stay where they went. */
+  onShowRequest: () => void;
 }) {
   const client = useApolloClient();
-  const [requestToJoin, { loading, error }] = useMutation(REQUEST_TO_JOIN);
-  const [parentEmail, setParentEmail] = useState('');
+  const [requestToJoin, { error }] = useMutation(REQUEST_TO_JOIN);
+  const [parentEmail, setParentEmail] = useState(initialEmail);
   const [invalid, setInvalid] = useState<string>();
-  const [sent, setSent] = useState(false);
-  const [checking, setChecking] = useState(false);
+  const [sending, setSending] = useState(false);
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -35,58 +45,22 @@ export default function JoinFamily({
     const found = EMAIL.test(trimmed) ? undefined : 'Enter the email address of a parent in that family.';
     setInvalid(found);
     if (found) return;
+    setSending(true);
     try {
-      // A new request replaces a declined one, so the notice about it must be read again, not kept.
-      await requestToJoin({
-        variables: { parentEmail: trimmed },
-        refetchQueries: [JOIN_REQUEST_DENIED],
-        awaitRefetchQueries: true,
-      });
-      onAsked();
-      setSent(true);
+      await requestToJoin({ variables: { parentEmail: trimmed } });
     } catch {
       // The reason is in `error` below.
+      setSending(false);
+      return;
     }
-  };
-
-  // Home reads the family from `me`: once a parent has approved, it shows the family instead of this page.
-  // If a parent declined instead, the denied flag turns on and NoFamily says so.
-  const checkAgain = async () => {
-    setChecking(true);
-    try {
-      await client.refetchQueries({ include: [ME, JOIN_REQUEST_DENIED] });
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  if (sent) {
-    return (
-      <Card size="4" className="centered-card">
-        <Flex direction="column" gap="4" align="start">
-          <PageHeading titleParts={['Request sent']} size="7">
-            Request sent
-          </PageHeading>
-          <Text>
-            If <strong>{parentEmail.trim()}</strong> belongs to a family, a parent can now approve you in{' '}
-            <em>Parent settings</em>. Ask them to look there. The request lasts 7 days.
-          </Text>
-          <Text color="gray">Once they have approved you, check again to see the family.</Text>
-          <Flex gap="3" wrap="wrap">
-            <Button type="button" size="3" disabled={checking} onClick={() => void checkAgain()}>
-              {checking ? 'Checking…' : 'Check again'}
-            </Button>
-            <Button type="button" size="3" variant="soft" onClick={() => setSent(false)}>
-              Use a different email
-            </Button>
-          </Flex>
-          <Button type="button" variant="ghost" onClick={onCreateInstead}>
-            Set up my own family instead
-          </Button>
-        </Flex>
-      </Card>
+    // Not through the mutation's refetchQueries: a failure there would read as the request failing.
+    const readBack = await client.refetchQueries({ include: [JOIN_REQUEST_STATUS] }).then(
+      () => true,
+      () => false,
     );
-  }
+    onSent(trimmed, readBack);
+    if (onScreen.current) onShowRequest();
+  };
 
   return (
     <Card size="4" className="centered-card">
@@ -111,8 +85,8 @@ export default function JoinFamily({
             />
           </Field>
           {(invalid ?? error) && <Alert>{invalid ?? describeError(error)}</Alert>}
-          <Button type="submit" size="3" disabled={loading}>
-            {loading ? 'Sending…' : 'Ask to join'}
+          <Button type="submit" size="3" disabled={sending}>
+            {sending ? 'Sending…' : 'Ask to join'}
           </Button>
           <Button type="button" variant="ghost" onClick={onCreateInstead}>
             Set up my own family instead

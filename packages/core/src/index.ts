@@ -14,6 +14,7 @@ export { AlreadyBootstrappedError, bootstrapFamily, TooManyFamiliesError } from 
 export {
   approveJoinRequest,
   denyJoinRequest,
+  findJoinRequestExpiry,
   listJoinRequests,
   requestToJoin,
   TooManyJoinRequestsError,

@@ -37,6 +37,7 @@ const {
   approveJoinRequest,
   denyJoinRequest,
   wasJoinRequestDenied,
+  findJoinRequestExpiry,
   readAgain,
   stopReadingAgain,
   addRead,
@@ -82,6 +83,7 @@ const {
   approveJoinRequest: vi.fn(),
   denyJoinRequest: vi.fn(),
   wasJoinRequestDenied: vi.fn(),
+  findJoinRequestExpiry: vi.fn(),
 }));
 // Only what touches the database is mocked; the PIN rule and the error classes
 // are the real ones, so these tests cannot drift from core.
@@ -123,6 +125,7 @@ vi.mock('@gnl-books/core', async () => {
     approveJoinRequest,
     denyJoinRequest,
     wasJoinRequestDenied,
+    findJoinRequestExpiry,
     readAgain,
     stopReadingAgain,
     addRead,
@@ -209,6 +212,7 @@ beforeEach(() => {
   approveJoinRequest.mockReset();
   denyJoinRequest.mockReset();
   wasJoinRequestDenied.mockReset();
+  findJoinRequestExpiry.mockReset();
   readAgain.mockReset();
   stopReadingAgain.mockReset();
   addRead.mockReset();
@@ -256,6 +260,35 @@ describe('joinRequestDenied', () => {
   it('is not looked up by the ordinary family query', async () => {
     await run('{ me { familyId } }');
     expect(wasJoinRequestDenied).not.toHaveBeenCalled();
+  });
+});
+
+describe('joinRequestExpiresAt', () => {
+  const ask = '{ joinRequestExpiresAt }';
+
+  it('is when the caller’s request runs out, looked up by their own sub', async () => {
+    findJoinRequestExpiry.mockResolvedValue(new Date('2026-11-18T12:00:00Z'));
+    expect((await run(ask, { cognitoSub: 'sub-from-token' })).data).toEqual({
+      joinRequestExpiresAt: '2026-11-18T12:00:00.000Z',
+    });
+    expect(findJoinRequestExpiry).toHaveBeenCalledWith(db, 'sub-from-token');
+  });
+
+  it('is null when there is no request to wait for', async () => {
+    findJoinRequestExpiry.mockResolvedValue(null);
+    expect(await run(ask)).toEqual({ data: { joinRequestExpiresAt: null } });
+  });
+
+  it('is null for a family member, without looking anything up', async () => {
+    findJoinRequestExpiry.mockResolvedValue(new Date());
+    expect(await run(ask, { familyId: 'family-1' })).toEqual({ data: { joinRequestExpiresAt: null } });
+    expect(findJoinRequestExpiry).not.toHaveBeenCalled();
+  });
+
+  it('takes no argument, so nobody can ask about someone else', async () => {
+    const result = await run('{ joinRequestExpiresAt(cognitoSub: "someone-else") }');
+    expect(result.errors).toHaveLength(1);
+    expect(findJoinRequestExpiry).not.toHaveBeenCalled();
   });
 });
 
