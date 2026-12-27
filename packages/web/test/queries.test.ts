@@ -7,6 +7,7 @@ import {
   CURRENT_READS,
   FAMILY,
   FINISH_DAY,
+  JOIN_REQUEST_COUNT,
   PROFILE,
   SEARCH_BOOKS,
   SEARCH_SHELF,
@@ -90,6 +91,7 @@ describe('the queries that read the family', () => {
     ['SettingsGoals', SETTINGS_GOALS],
     ['SettingsTimezone', SETTINGS_TIMEZONE],
     ['SettingsJoinRequests', SETTINGS_JOIN_REQUESTS],
+    ['JoinRequestCount', JOIN_REQUEST_COUNT],
     ['FinishDay', FINISH_DAY],
     ['CurrentReads', CURRENT_READS],
   ])('%s asks for the family’s id', (_name, doc) => {

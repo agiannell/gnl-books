@@ -36,6 +36,7 @@ const {
   deleteProfile,
   requestToJoin,
   listJoinRequests,
+  countJoinRequests,
   approveJoinRequest,
   denyJoinRequest,
   wasJoinRequestDenied,
@@ -84,6 +85,7 @@ const {
   deleteProfile: vi.fn(),
   requestToJoin: vi.fn(),
   listJoinRequests: vi.fn(),
+  countJoinRequests: vi.fn(),
   approveJoinRequest: vi.fn(),
   denyJoinRequest: vi.fn(),
   wasJoinRequestDenied: vi.fn(),
@@ -128,6 +130,7 @@ vi.mock('@gnl-books/core', async () => {
     deleteProfile,
     requestToJoin,
     listJoinRequests,
+    countJoinRequests,
     approveJoinRequest,
     denyJoinRequest,
     wasJoinRequestDenied,
@@ -217,6 +220,7 @@ beforeEach(() => {
   deleteProfile.mockReset();
   requestToJoin.mockReset();
   listJoinRequests.mockReset();
+  countJoinRequests.mockReset();
   approveJoinRequest.mockReset();
   denyJoinRequest.mockReset();
   wasJoinRequestDenied.mockReset();
@@ -1796,16 +1800,43 @@ describe('requestToJoin', () => {
 
 describe('join requests, as a parent sees them', () => {
   const member = { familyId: 'family-1', isParent: true };
-  const request = { id: 'r-1', email: 'new@example.test', requestedAt: new Date('2026-11-11T12:00:00Z') };
+  const request = {
+    id: 'r-1',
+    email: 'new@example.test',
+    requestedAt: new Date('2026-11-11T12:00:00Z'),
+    expiresAt: new Date('2026-11-18T12:00:00Z'),
+  };
 
   it('lists the family’s open requests for an unlocked parent', async () => {
     getFamily.mockResolvedValue({ id: 'family-1', name: 'Giannell' });
     listJoinRequests.mockResolvedValue([request]);
-    const result = await run('{ family { joinRequests { id email requestedAt } } }', member);
+    const result = await run('{ family { joinRequests { id email requestedAt expiresAt } } }', member);
     expect(result.data).toEqual({
-      family: { joinRequests: [{ id: 'r-1', email: 'new@example.test', requestedAt: '2026-11-11T12:00:00.000Z' }] },
+      family: {
+        joinRequests: [
+          {
+            id: 'r-1',
+            email: 'new@example.test',
+            requestedAt: '2026-11-11T12:00:00.000Z',
+            expiresAt: '2026-11-18T12:00:00.000Z',
+          },
+        ],
+      },
     });
     expect(listJoinRequests).toHaveBeenCalledWith(db, 'family-1');
+  });
+
+  it('tells a family member who has not unlocked how many are open, in their own family', async () => {
+    getFamily.mockResolvedValue({ id: 'family-1', name: 'Giannell' });
+    countJoinRequests.mockResolvedValue(3);
+    const result = await run('{ family { joinRequestCount } }', { familyId: 'family-1', isParent: false });
+    expect(result.data).toEqual({ family: { joinRequestCount: 3 } });
+    expect(countJoinRequests).toHaveBeenCalledWith(db, 'family-1');
+  });
+
+  it('gives no number to someone with no family', async () => {
+    expect(codeOf(await run('{ family { joinRequestCount } }'))).toBe('FORBIDDEN');
+    expect(countJoinRequests).not.toHaveBeenCalled();
   });
 
   it('keeps them from a family member who has not unlocked with the PIN', async () => {

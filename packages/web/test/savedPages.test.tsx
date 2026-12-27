@@ -273,7 +273,7 @@ const requests = (...emails: string[]) => ({
     family: {
       __typename: 'Family',
       id: 'f-1',
-      joinRequests: emails.map((email) => ({ __typename: 'JoinRequest', id: email, email, requestedAt: '2026-12-01T00:00:00Z' })),
+      joinRequests: emails.map((email) => ({ __typename: 'JoinRequest', id: email, email, requestedAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-08T00:00:00Z' })),
     },
   },
 });

@@ -1,25 +1,32 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import Home from '../src/Home.tsx';
 import { fakeApi } from './fakeApi.ts';
 
+const joinRequestCount = (count: number) => ({
+  data: { family: { __typename: 'Family', id: 'f-1', joinRequestCount: count } },
+});
+
 const renderHome = (handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({
     CurrentReads: { data: { family: { __typename: 'Family', id: 'f-1', profiles: [], currentReads: [] } } },
+    JoinRequestCount: joinRequestCount(0),
     ...handlers,
   });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
-  render(
-    <MemoryRouter>
-      <ApolloProvider client={client}>
-        <Home />
-      </ApolloProvider>
-    </MemoryRouter>,
-  );
-  return api;
+  const show = () =>
+    render(
+      <MemoryRouter>
+        <ApolloProvider client={client}>
+          <Home />
+        </ApolloProvider>
+      </MemoryRouter>,
+    );
+  const page = show();
+  return { ...api, leaveAndReturn: () => (page.unmount(), show()) };
 };
 
 const family = (profiles: { id: string; name: string; emoji: string | null; color: string | null }[]) => ({
@@ -163,7 +170,71 @@ describe('Home', () => {
     expect(api.calls).toEqual([
       { operationName: 'Me', authorization: 'Bearer tok' },
       { operationName: 'Family', authorization: 'Bearer tok' },
+      { operationName: 'JoinRequestCount', authorization: 'Bearer tok' },
       { operationName: 'CurrentReads', authorization: 'Bearer tok' },
     ]);
+  });
+});
+
+describe('the note that someone is asking to join', () => {
+  const home = {
+    Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
+    Family: family([{ id: 'p-2', name: 'Sam', emoji: null, color: null }]),
+  };
+  const note = () => screen.queryByText(/asking to join your family/);
+  const asked = (api: ReturnType<typeof renderHome>) =>
+    api.calls.filter((c) => c.operationName === 'JoinRequestCount').length;
+
+  it.each([
+    [1, 'Someone is asking to join your family. A parent can answer in Parent settings.'],
+    [3, '3 people are asking to join your family. A parent can answer in Parent settings.'],
+  ])('says so once when %i asked, with a link to Parent settings', async (count, words) => {
+    renderHome({ ...home, JoinRequestCount: joinRequestCount(count) });
+    const shown = await screen.findByText(/asking to join your family/);
+    expect(shown.textContent).toBe(words);
+    expect(within(shown).getByRole('link', { name: 'Parent settings' }).getAttribute('href')).toBe('/settings');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('is not there when nobody is asking', async () => {
+    const api = renderHome(home);
+    await screen.findByRole('link', { name: 'Sam' });
+    await waitFor(() => expect(asked(api)).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(note()).toBeNull();
+  });
+
+  it('offers every reader before the number has arrived', async () => {
+    const api = renderHome({ ...home, JoinRequestCount: () => new Promise(() => {}) });
+    expect(await screen.findByRole('link', { name: 'Sam' })).toBeTruthy();
+    await waitFor(() => expect(asked(api)).toBe(1));
+    expect(note()).toBeNull();
+  });
+
+  it('shows nothing when the number cannot be loaded', async () => {
+    const api = renderHome({
+      ...home,
+      JoinRequestCount: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    await screen.findByRole('link', { name: 'Sam' });
+    await waitFor(() => expect(asked(api)).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(note()).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not come back from the cache once the last request is answered', async () => {
+    let waiting = 1;
+    const api = renderHome({ ...home, JoinRequestCount: () => Promise.resolve(joinRequestCount(waiting)) });
+    await screen.findByText(/asking to join your family/);
+
+    waiting = 0;
+    api.leaveAndReturn();
+
+    expect(note()).toBeNull();
+    await waitFor(() => expect(asked(api)).toBe(2));
+    expect(note()).toBeNull();
   });
 });

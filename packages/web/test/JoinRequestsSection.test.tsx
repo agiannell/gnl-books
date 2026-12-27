@@ -11,11 +11,17 @@ import { fakeApi } from './fakeApi.ts';
 
 vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
 
-const request = (id: string, email: string, requestedAt = '2026-11-11T12:00:00.000Z') => ({
+const request = (
+  id: string,
+  email: string,
+  requestedAt = '2026-11-11T12:00:00.000Z',
+  expiresAt = '2026-11-18T12:00:00.000Z',
+) => ({
   __typename: 'JoinRequest',
   id,
   email,
   requestedAt,
+  expiresAt,
 });
 const requests = (...items: ReturnType<typeof request>[]) => ({
   data: { family: { __typename: 'Family', id: 'f-1', joinRequests: items } },
@@ -60,6 +66,21 @@ describe('the join requests section of the settings', () => {
     expect(s.queryByRole('button')).toBeNull();
   });
 
+  it('says the day each request runs out, in the viewer’s own day', async () => {
+    renderSettings({
+      SettingsJoinRequests: requests(
+        request(
+          'r-1',
+          'alex@example.test',
+          new Date(2026, 11, 20, 23, 30).toISOString(),
+          new Date(2026, 11, 27, 23, 30).toISOString(),
+        ),
+      ),
+    });
+    const s = await section();
+    expect(await s.findByText('Asked on Dec 20, 2026. Runs out on Dec 27, 2026')).toBeTruthy();
+  });
+
   it('lists who is asking, by their email, with when', async () => {
     renderSettings({
       SettingsJoinRequests: requests(
@@ -70,7 +91,7 @@ describe('the join requests section of the settings', () => {
     const s = await section();
     expect(await s.findByText('alex@example.test')).toBeTruthy();
     expect(s.getByText('recruiter@example.test')).toBeTruthy();
-    expect(s.getByText('Asked on Nov 11, 2026')).toBeTruthy();
+    expect(s.getByText(/^Asked on Nov 11, 2026/)).toBeTruthy();
     expect(s.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
       'Approve alex@example.test',
       'Deny alex@example.test',

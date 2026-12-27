@@ -7,6 +7,7 @@ import { createDb, type Db } from '../src/db';
 import { backfillAccountEmail } from '../src/families';
 import {
   approveJoinRequest,
+  countJoinRequests,
   denyJoinRequest,
   findJoinRequestExpiry,
   listJoinRequests,
@@ -81,7 +82,7 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const stranger = newStranger();
       await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
       expect(await requestsFor(parent.familyId)).toEqual([
-        { id: expect.any(String), email: stranger.email, requestedAt: expect.any(Date) },
+        { id: expect.any(String), email: stranger.email, requestedAt: expect.any(Date), expiresAt: expect.any(Date) },
       ]);
     });
 
@@ -171,6 +172,35 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
 
       await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('cognito_sub', '=', b.sub).execute();
       expect((await requestsFor(parent.familyId)).map((r) => r.email)).toEqual([a.email]);
+    });
+
+    it('counts what it lists: not denied, expired or another family’s requests', async () => {
+      const parent = await newFamily();
+      const other = await newFamily();
+      const [open, expired, denied, elsewhere] = [newStranger(), newStranger(), newStranger(), newStranger()];
+      for (const who of [open, expired, denied]) {
+        await requestToJoin(db, { cognitoSub: who.sub, email: who.email, parentEmail: parent.email });
+      }
+      await requestToJoin(db, { cognitoSub: elsewhere.sub, email: elsewhere.email, parentEmail: other.email });
+      expect(await countJoinRequests(db, parent.familyId)).toBe(3);
+
+      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('cognito_sub', '=', expired.sub).execute();
+      const refused = (await requestsFor(parent.familyId)).find((r) => r.email === denied.email)!;
+      await denyJoinRequest(db, parent.familyId, refused.id);
+
+      expect((await requestsFor(parent.familyId)).map((r) => r.email)).toEqual([open.email]);
+      expect(await countJoinRequests(db, parent.familyId)).toBe(1);
+    });
+
+    it('says each request runs out 7 days after it was made, as the person asking is told', async () => {
+      const parent = await newFamily();
+      const stranger = newStranger();
+      await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
+
+      const [request] = await requestsFor(parent.familyId);
+
+      expect(request!.expiresAt.getTime() - request!.requestedAt.getTime()).toBe(7 * 86_400_000);
+      expect(Math.abs(request!.expiresAt.getTime() - (await findJoinRequestExpiry(db, stranger.sub))!.getTime())).toBeLessThan(1000);
     });
   });
 
