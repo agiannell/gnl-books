@@ -30,6 +30,7 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
     SettingsProfiles: { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [] } } },
     SettingsGoals: { data: { family: { __typename: 'Family', id: 'f-1', today: '2026-06-15', profiles: [] } } },
     SettingsTimezone: { data: { family: { __typename: 'Family', id: 'f-1', timezone: 'America/Chicago' } } },
+    SettingsAdults: { data: { family: { __typename: 'Family', id: 'f-1', adults: [] } } },
     RenewParentUnlock: renewed,
     ...handlers,
   });

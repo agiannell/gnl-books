@@ -240,6 +240,25 @@ export const SETTINGS_PROFILES = gql`
   }
 `;
 
+export const SETTINGS_ADULTS = gql`
+  query SettingsAdults {
+    family {
+      id
+      adults {
+        id
+        email
+        isYou
+      }
+    }
+  }
+`;
+
+export const REMOVE_ADULT = gql`
+  mutation RemoveAdult($accountId: ID!) {
+    removeAdult(accountId: $accountId)
+  }
+`;
+
 export const SETTINGS_GOALS = gql`
   query SettingsGoals($year: Int) {
     family {
@@ -568,6 +587,16 @@ export interface SettingsProfile extends ProfileSummary {
 
 export interface SettingsProfilesData {
   family: { name: string; profiles: SettingsProfile[] };
+}
+
+export interface Adult {
+  id: string;
+  email: string | null;
+  isYou: boolean;
+}
+
+export interface SettingsAdultsData {
+  family: { id: string; adults: Adult[] };
 }
 
 export interface SettingsGoalsData {

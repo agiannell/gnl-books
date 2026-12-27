@@ -27,6 +27,7 @@ const parentSession = createParentSession();
 const client = createApolloClient({
   getAccessToken: async () => (isSignedOut() ? undefined : person.token),
   getParentToken: parentSession.getToken,
+  onNoFamily: () => window.location.replace('/'),
 });
 
 root.render(

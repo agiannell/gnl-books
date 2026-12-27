@@ -1,6 +1,7 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
 import { useAuth } from 'react-oidc-context';
 import { Link } from 'react-router';
+import AdultsSection from './AdultsSection.tsx';
 import ExportSection from './ExportSection.tsx';
 import GoalsSection from './GoalsSection.tsx';
 import JoinRequestsSection from './JoinRequestsSection.tsx';
@@ -26,6 +27,7 @@ export default function SettingsPage() {
           )}
         </Flex>
         <ProfilesSection />
+        <AdultsSection />
         <JoinRequestsSection />
         <GoalsSection />
         <TimezoneSection />
