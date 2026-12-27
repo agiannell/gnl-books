@@ -13,7 +13,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 
 Since #170 the user pool (on the Essentials plan) has two sign-in pages: Cognito's classic one on its own prefix domain, which the app uses, and a branded managed login page at `books-auth.gnlfamily.com`, which nothing uses yet (#130).
 
-Unfinished: a tried database restore (#104), alerts and logs; some reliability and accessibility bugs; CI and dependency tooling; features such as a demo mode, rereads and reader editing; and cleanup, including the Alexa leftovers. The [open issues](https://github.com/agiannell/gnl-books/issues) have the detail and priority. Security work is tracked privately.
+Unfinished: a tried database restore (#104), searchable logs (#101); some reliability and accessibility bugs; CI and dependency tooling; features such as a demo mode, rereads and reader editing; and cleanup, including the Alexa leftovers. The [open issues](https://github.com/agiannell/gnl-books/issues) have the detail and priority. Security work is tracked privately.
 
 **Not yet verified live:** approving a join request (tested only in automated tests), and the "Request declined" screen after a deny (the API and migration are deployed; the user planned to click through it).
 
@@ -133,6 +133,39 @@ aws logs describe-log-groups --region us-west-2 --log-group-name-prefix /aws/lam
 
 To delete them instead, put `aws logs delete-log-group --region us-west-2 --log-group-name "$name"` in the loop. A helper that runs again makes a new group that is kept forever.
 
+## Alerts
+
+The stack sends alarms and failed backups to one SNS topic. **Nobody gets them until an address is subscribed.** Subscribe once (the address stays out of the repo):
+
+```bash
+aws sns subscribe --region us-west-2 --protocol email --notification-endpoint <EMAIL> \
+  --topic-arn "$(aws cloudformation describe-stacks --region us-west-2 --stack-name GnlBooksStack --output text \
+    --query "Stacks[0].Outputs[?OutputKey=='AlertTopicArn'].OutputValue")"
+```
+
+Then **open the email AWS sends and confirm**. Nothing is delivered before that.
+
+To test, set an alarm off by hand. An `ALARM` email should arrive, then an `OK` email within a few minutes, when CloudWatch next evaluates it:
+
+```bash
+aws cloudwatch set-alarm-state --region us-west-2 --alarm-name 'gnl-books API errors logged' \
+  --state-value ALARM --state-reason 'Testing the alert email'
+```
+
+If no email comes, the alarm's History tab in CloudWatch says whether sending it failed.
+
+| Alarm | Fires when | What it means, and where to look |
+| :- | :- | :- |
+| `gnl-books API errors logged` | 5 or more error lines in 15 minutes | Requests are failing inside the API, which still answers 200. `/gnl-books/api`. |
+| `gnl-books API crashed or timed out` | 3 or more Lambda errors in 15 minutes | The function crashed or ran past its timeout. `/gnl-books/api`. |
+| `gnl-books API unreachable` | 5 or more HTTP 5xx in 15 minutes | The app cannot get answers. `/gnl-books/requests`, then `/gnl-books/api`. |
+| `gnl-books API throttled` | 1 or more throttled Lambda calls in 5 minutes | Lambda had no capacity. Check the account's concurrency quota and its other users. |
+| `gnl-books many refused requests` | 100 or more HTTP 4xx in 5 minutes | A broken client, someone probing, or the API's rate limit (429). `/gnl-books/requests`. |
+| `gnl-books API slow` | the slowest tenth of calls took over 8 seconds, two 15-minute periods running (periods under 10 calls don't count) | `/gnl-books/requests` has each request's time. |
+| `gnl-books migration failed` | any error in the migration runner | The deploy failed. `/gnl-books/migrations`. |
+
+A failed or expired backup job sends an email too, for any backup job in the account and region. It is not an alarm, so it has no `OK` email and `set-alarm-state` cannot test it.
+
 ## Dependency updates
 
 Dependabot (`.github/dependabot.yml`) opens grouped PRs once a month for npm and GitHub Actions. **A Dependabot PR is a notice, not something to merge:** agents only act on work from the owner's account. The principal opens an issue for it, an engineer makes the same update on a `claude/` branch, and it is reviewed like any other change. Dependabot closes its own PR once the update is on `main`.
@@ -143,7 +176,7 @@ Security updates also need **Dependabot alerts** and **Dependabot security updat
 
 ## Backups and restore
 
-A copy goes to the vault `gnl-books` at 09:00 UTC daily and is kept 35 days. A restore makes a **new** cluster and leaves the old one alone. Nothing alerts on a failed backup yet (#105).
+A copy goes to the vault `gnl-books` at 09:00 UTC daily and is kept 35 days. A restore makes a **new** cluster and leaves the old one alone. A failed or expired backup job sends an email (see "Alerts").
 
 **A restore has not been tried yet.** No command here has been run against AWS. _Unchecked_ marks what could not be checked at all.
 

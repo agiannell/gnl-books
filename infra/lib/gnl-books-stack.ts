@@ -6,8 +6,11 @@ import * as apigwv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as backup from 'aws-cdk-lib/aws-backup';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cloudwatchActions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as events from 'aws-cdk-lib/aws-events';
+import * as eventTargets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -15,6 +18,7 @@ import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as sns from 'aws-cdk-lib/aws-sns';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
@@ -56,6 +60,19 @@ const ACCESS_LOG_FORMAT = JSON.stringify({
   responseBytes: '$context.responseLength',
   errorMessage: '$context.error.message',
 });
+const ALERT_METRIC_NAMESPACE = 'GnlBooks';
+// Today's console.error lines, and the JSON lines of #101.
+const API_ERROR_LINE_TERMS = ['ERROR', '"level":"error"'];
+const API_ERROR_LINE_LIMIT = 5;
+const API_FUNCTION_ERROR_LIMIT = 3;
+const API_SERVER_ERROR_LIMIT = 5;
+const API_THROTTLE_LIMIT = 1;
+const API_REFUSED_LIMIT = 100;
+const API_SLOW_LATENCY = cdk.Duration.seconds(8);
+const API_SLOW_PERIODS = 2;
+// CloudWatch's own low-sample setting would need 100 calls a period for p90, more than a family makes.
+const API_SLOW_MINIMUM_CALLS = 10;
+const MIGRATION_ERROR_LIMIT = 1;
 
 function createLogGroup(scope: Construct, id: string, logGroupName: string): logs.LogGroup {
   return new logs.LogGroup(scope, id, {
@@ -449,6 +466,119 @@ export class GnlBooksStack extends cdk.Stack {
       },
     );
 
+    // Alerts
+    const alertTopic = new sns.Topic(this, 'AlertTopic', { displayName: 'GNL Books alerts' });
+    // Any topic policy replaces the default one, so CloudWatch must be named too.
+    alertTopic.addToResourcePolicy(
+      new iam.PolicyStatement({
+        principals: [new iam.ServicePrincipal('cloudwatch.amazonaws.com')],
+        actions: ['sns:Publish'],
+        resources: [alertTopic.topicArn],
+        conditions: { StringEquals: { 'aws:SourceAccount': this.account } },
+      }),
+    );
+    const alertAction = new cloudwatchActions.SnsAction(alertTopic);
+    const addAlarm = (id: string, props: cloudwatch.AlarmProps) => {
+      const alarm = new cloudwatch.Alarm(this, id, {
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+        ...props,
+      });
+      alarm.addAlarmAction(alertAction);
+      alarm.addOkAction(alertAction);
+    };
+    const fiveMinutes = { statistic: 'Sum', period: cdk.Duration.minutes(5) };
+    const fifteenMinutes = { statistic: 'Sum', period: cdk.Duration.minutes(15) };
+
+    // A failed field is still HTTP 200, so only the log shows most failures.
+    const apiErrorLines = apiLogGroup.addMetricFilter('ApiErrorLines', {
+      filterPattern: logs.FilterPattern.anyTerm(...API_ERROR_LINE_TERMS),
+      metricNamespace: ALERT_METRIC_NAMESPACE,
+      metricName: 'ApiErrorLines',
+      metricValue: '1',
+    });
+    addAlarm('ApiErrorsLoggedAlarm', {
+      alarmName: 'gnl-books API errors logged',
+      alarmDescription: 'The API is logging errors. Look in the log group /gnl-books/api.',
+      metric: apiErrorLines.metric(fifteenMinutes),
+      threshold: API_ERROR_LINE_LIMIT,
+      evaluationPeriods: 1,
+    });
+    addAlarm('ApiFunctionErrorsAlarm', {
+      alarmName: 'gnl-books API crashed or timed out',
+      alarmDescription: 'The API function is crashing or timing out. Look in the log group /gnl-books/api.',
+      metric: graphqlFunction.metricErrors(fifteenMinutes),
+      threshold: API_FUNCTION_ERROR_LIMIT,
+      evaluationPeriods: 1,
+    });
+    addAlarm('ApiServerErrorsAlarm', {
+      alarmName: 'gnl-books API unreachable',
+      alarmDescription:
+        'API requests are failing with HTTP 5xx. Look in the log groups /gnl-books/requests and /gnl-books/api.',
+      metric: httpApi.metricServerError(fifteenMinutes),
+      threshold: API_SERVER_ERROR_LIMIT,
+      evaluationPeriods: 1,
+    });
+    addAlarm('ApiThrottlesAlarm', {
+      alarmName: 'gnl-books API throttled',
+      alarmDescription:
+        'Lambda is turning API calls away for lack of capacity. Look at the Lambda concurrency quota and what else is using it.',
+      metric: graphqlFunction.metricThrottles(fiveMinutes),
+      threshold: API_THROTTLE_LIMIT,
+      evaluationPeriods: 1,
+    });
+    addAlarm('ApiRefusedRequestsAlarm', {
+      alarmName: 'gnl-books many refused requests',
+      alarmDescription:
+        "Many API requests are refused with HTTP 4xx, including by the API's rate limit. Look in the log group /gnl-books/requests.",
+      metric: httpApi.metricClientError(fiveMinutes),
+      threshold: API_REFUSED_LIMIT,
+      evaluationPeriods: 1,
+    });
+    addAlarm('ApiSlowAlarm', {
+      alarmName: 'gnl-books API slow',
+      alarmDescription:
+        'The slowest tenth of API calls are taking too long. Look at the response times in the log groups /gnl-books/requests and /gnl-books/api.',
+      metric: new cloudwatch.MathExpression({
+        expression: `IF(calls >= ${API_SLOW_MINIMUM_CALLS}, latency, 0)`,
+        usingMetrics: {
+          calls: httpApi.metricCount(fifteenMinutes),
+          latency: httpApi.metricLatency({ ...fifteenMinutes, statistic: 'p90' }),
+        },
+        period: fifteenMinutes.period,
+      }),
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      threshold: API_SLOW_LATENCY.toMilliseconds(),
+      evaluationPeriods: API_SLOW_PERIODS,
+    });
+    addAlarm('MigrationFailedAlarm', {
+      alarmName: 'gnl-books migration failed',
+      alarmDescription: 'The database migration runner failed. Look in the log group /gnl-books/migrations.',
+      metric: migrationRunner.metricErrors(fiveMinutes),
+      threshold: MIGRATION_ERROR_LIMIT,
+      evaluationPeriods: 1,
+    });
+
+    // Not filtered by vault: a wrong field name in the pattern would silently match nothing.
+    new events.Rule(this, 'BackupFailedRule', {
+      description: 'Emails the alert topic when a backup job fails or expires',
+      eventPattern: {
+        source: ['aws.backup'],
+        detailType: ['Backup Job State Change'],
+        detail: { state: ['FAILED', 'EXPIRED'] },
+      },
+      targets: [
+        new eventTargets.SnsTopic(alertTopic, {
+          message: events.RuleTargetInput.fromText(
+            `A backup job ended ${events.EventField.fromPath('$.detail.state')}. ` +
+              `Look in AWS Backup, under Jobs, for job ${events.EventField.fromPath('$.detail.backupJobId')}. ` +
+              'HANDOFF.md, "Backups and restore", says how to check the copies.',
+          ),
+        }),
+      ],
+    });
+
+    new cdk.CfnOutput(this, 'AlertTopicArn', { value: alertTopic.topicArn });
     new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${SITE_DOMAIN}` });
     new cdk.CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId });
     new cdk.CfnOutput(this, 'WebClientId', { value: this.webClient.userPoolClientId });

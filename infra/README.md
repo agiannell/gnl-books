@@ -11,6 +11,7 @@ The AWS CDK app (TypeScript) that defines everything gnl-books runs on, in one s
 | Web | A private S3 bucket and a CloudFront distribution on the site domain, using the shared certificate from `aws-foundation`, and Route 53 records. A response headers policy sets the content security policy. Hashed `assets/*` are cached for a year; everything else is `no-cache`. |
 | Auth | A Cognito user pool (retained, deletion-protected, email sign-up) with a public PKCE app client and a hosted-UI domain. |
 | API | The GraphQL Lambda behind an API Gateway HTTP API, reached through CloudFront at `/graphql` on the site's own origin. |
+| Alerts | An SNS topic, CloudWatch alarms for the API and the migration runner, and an EventBridge rule for failed backups. Subscribing is by hand, see [`HANDOFF.md`](../HANDOFF.md). |
 
 The database has two roles. The migration runner connects as `admin`; the API connects as `gnl_books_app`, which cannot change the schema. The stack tests pin that only the runner holds admin access.
 
