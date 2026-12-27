@@ -356,7 +356,7 @@ describe('correcting a read', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('has not happened yet');
     expect(input.value).toBe('2999-01-01');
-    expect(focused()).toBe(input);
+    expect(focused()).toBe(button('Save dates'));
   });
 });
 

@@ -182,19 +182,31 @@ describe('BookPage', () => {
   });
 
   describe('edits', () => {
-    it('are one at a time: every edit control is off while one is running', async () => {
-      let release: (value: unknown) => void = () => {};
-      const held = new Promise((resolve) => (release = resolve));
-      const api = renderAt(PATH, { BookPage: bookPage(), RateBook: () => held });
+    it('that move the book wait for each other', async () => {
+      const api = renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING' }), AddToShelf: () => new Promise(() => {}) });
       const user = userEvent.setup();
-      await screen.findByRole('heading', { name: 'Dog Man' });
-      await user.click(screen.getByRole('button', { name: '4 stars' }));
-      await waitFor(() => expect((screen.getByRole('button', { name: '5 stars' }) as HTMLButtonElement).disabled).toBe(true));
-      // Pressing another star while the first is out must not send a second request.
-      await user.click(screen.getByRole('button', { name: '5 stars' }));
-      expect(names(api)).toEqual(['BookPage', 'RateBook']);
-      release(reply('rateBook', { rating: 4 }));
-      await waitFor(() => expect((screen.getByRole('button', { name: '5 stars' }) as HTMLButtonElement).disabled).toBe(false));
+      await user.click(await screen.findByRole('button', { name: 'Want to read' }));
+      const finished = screen.getByRole('button', { name: 'I finished it' });
+      expect(finished.getAttribute('aria-disabled')).toBe('true');
+      await user.click(finished);
+      await user.click(screen.getByRole('button', { name: 'Want to read' }));
+      expect(names(api)).toEqual(['BookPage', 'AddToShelf']);
+    });
+
+    it.each(['Save page', 'I finished it', 'Want to read'])('leave “%s” on while a rating is saved', async (name) => {
+      renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING' }), RateBook: () => new Promise(() => {}) });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: '4 stars' }));
+      const button = screen.getByRole('button', { name });
+      expect(button.hasAttribute('disabled')).toBe(false);
+      expect(button.getAttribute('aria-disabled')).not.toBe('true');
+    });
+
+    it('leave the rating on while the book is moved', async () => {
+      renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING' }), AddToShelf: () => new Promise(() => {}) });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Want to read' }));
+      expect((screen.getByRole('button', { name: '5 stars' }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('stop showing an earlier failure once the next one works', async () => {
@@ -313,7 +325,7 @@ describe('BookPage', () => {
       // The cache has the new page before React has rendered it.
       await screen.findByText('3 out of 5 stars');
     };
-    const settled = () => waitFor(() => expect(screen.getByRole('button', { name: '1 star' }).hasAttribute('disabled')).toBe(false));
+    const settled = () => screen.findByText('Review saved');
 
     it('keeps focus on the button after a save from the keyboard', async () => {
       const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: savedAs('Good') });
@@ -678,7 +690,7 @@ describe('BookPage', () => {
       await user.click(box);
       await act(async () => release(reply('finishBook', { shelf: 'READ', dateRead: '2026-02-14' })));
       await screen.findByLabelText('Date finished');
-      await waitFor(() => expect(screen.getByRole('button', { name: '1 star' }).hasAttribute('disabled')).toBe(false));
+      await screen.findByText('Moved to Read');
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
       expect(document.activeElement).toBe(box);
     });
@@ -948,9 +960,9 @@ describe('BookPage', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
 
-    it('returns focus to the date box when refused', async () => {
-      const { input } = await refuseFutureDate();
-      await waitFor(() => expect(document.activeElement).toBe(input));
+    it('keeps focus on the pressed button when refused', async () => {
+      const { save } = await refuseFutureDate();
+      expect(document.activeElement).toBe(save);
     });
 
     it('drops the refusal on the next try', async () => {
@@ -1166,11 +1178,11 @@ describe('BookPage', () => {
       return page;
     };
 
-    it('says why a save was refused and keeps what was typed, with focus on its box', async () => {
-      const { started } = await refused();
+    it('says why a save was refused and keeps what was typed, with focus on the button', async () => {
+      const { started, save } = await refused();
       expect((await screen.findByRole('alert')).textContent).toContain('finished on Feb 14, 2026');
       expect(started.value).toBe('2026-03-01');
-      expect(document.activeElement).toBe(started);
+      expect(document.activeElement).toBe(save);
     });
 
     it.each([
@@ -1260,13 +1272,12 @@ describe('BookPage', () => {
       const date = await screen.findByLabelText('Date finished (optional)');
       await user.type(date, '2026-01-01');
       await user.click(screen.getByRole('button', { name: 'I finished it' }));
-      return date;
     };
 
-    it('returns focus to its date box', async () => {
-      const date = await press(refusal);
+    it('keeps focus on its button', async () => {
+      await press(refusal);
       await screen.findByRole('alert');
-      await waitFor(() => expect(document.activeElement).toBe(date));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'I finished it' }));
     });
 
     it('leaves focus with someone who has moved on while it saved', async () => {

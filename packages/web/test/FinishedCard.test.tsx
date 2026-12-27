@@ -111,10 +111,11 @@ const finished = async (handlers: Parameters<typeof fakeApi>[0] = {}, entry: { r
 const settled = async (api: ReturnType<typeof fakeApi>, operationName: string) => {
   await waitFor(() => expect(api.calls.map((call) => call.operationName)).toContain(operationName));
   await waitFor(() => {
-    const buttons = panel('Move to').getAllByRole('button') as HTMLButtonElement[];
-    expect(buttons.every((button) => !button.disabled)).toBe(true);
+    expect(panel('Move to').getAllByRole('button').every(isOn)).toBe(true);
   });
 };
+
+const isOn = (button: HTMLElement) => button.getAttribute('aria-disabled') !== 'true';
 
 describe('the card for a finished book', () => {
   describe('appears', () => {
@@ -191,7 +192,7 @@ describe('the card for a finished book', () => {
       });
       await moveBack(user, 'Want to read');
       await waitFor(noCard);
-      await waitFor(() => expect((panel('Move to').getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(false));
+      await waitFor(() => expect(isOn(panel('Move to').getByRole('button', { name: 'Read' }))).toBe(true));
       await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await screen.findByLabelText('Date finished');
@@ -215,7 +216,7 @@ describe('the card for a finished book', () => {
 
     it('keeps focus in the Finish panel', async () => {
       await refuse();
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Date finished (optional)')));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'I finished it' }));
     });
 
     it('keeps focus in the “Move to” panel after a move from there', async () => {
@@ -392,7 +393,7 @@ describe('the card for a finished book', () => {
       await wait(2000);
       noCard();
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dog Man' }));
-      expect((panel('Move to').getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(false);
+      expect(isOn(panel('Move to').getByRole('button', { name: 'Want to read' }))).toBe(true);
     });
 
     it('saves a press once', async () => {
@@ -469,7 +470,7 @@ describe('the card for a finished book', () => {
       await moveBack(user, 'Want to read');
       await waitFor(() => expect(place.isConnected).toBe(false));
 
-      await waitFor(() => expect((panel('Move to').getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(false));
+      await waitFor(() => expect(isOn(panel('Move to').getByRole('button', { name: 'Read' }))).toBe(true));
       await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await screen.findByLabelText('Date finished');

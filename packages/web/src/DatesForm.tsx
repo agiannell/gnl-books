@@ -1,7 +1,7 @@
-import { Button, Flex, TextField, VisuallyHidden } from '@radix-ui/themes';
+import { Button, Flex, TextField } from '@radix-ui/themes';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { focusBelowHeader, focusClicked, refocus } from './focus.ts';
-import { Alert, Field } from './ui.tsx';
+import { Alert, Confirmation, Field } from './ui.tsx';
 import { useHeldPosition } from './useHeldPosition.ts';
 
 const DATE_WORDS = {
@@ -40,9 +40,8 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
     setProblem(null);
     // What is above can grow or shrink by a line.
     hold();
-    const worked = await onSave(changes, setProblem);
+    if (!(await onSave(changes, setProblem))) return;
     refocus(inputs.current[sent[0]!] ?? null, pressed);
-    if (!worked) return;
 
     setTyped((now) => {
       const left = { ...now };
@@ -76,7 +75,11 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
                     size="3"
                     type="date"
                     value={typed[field] ?? saved(field)}
-                    onChange={(event) => setTyped({ ...typed, [field]: event.target.value })}
+                    onChange={(event) => {
+                      setTyped({ ...typed, [field]: event.target.value });
+                      setAnnouncement('');
+                      setProblem(null);
+                    }}
                   />
                 </Field>
                 {/* Hidden, not removed, so that nothing below moves when a date comes or goes. */}
@@ -108,8 +111,8 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
           </Flex>
         </Flex>
       </form>
+      <Confirmation reserved>{announcement}</Confirmation>
       {problem && <Alert>{problem}</Alert>}
-      <VisuallyHidden role="status">{announcement}</VisuallyHidden>
     </>
   );
 }
