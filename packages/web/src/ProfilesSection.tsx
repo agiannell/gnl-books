@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
 import {
   CREATE_PROFILE,
@@ -112,6 +112,10 @@ function EditForm({
   const [text, setText] = useState(profile.name);
   const [isParent, setIsParent] = useState(profile.isParent);
   const [problem, setProblem] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  // Not a callback ref: Radix re-runs it on every render, taking the focus back from the checkbox.
+  useEffect(() => focusWithoutScrolling(nameInput.current), []);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -127,7 +131,7 @@ function EditForm({
       <Flex direction="column" gap="2">
         <Field label={`Name for ${profile.name}`}>
           <TextField.Root
-            ref={focusWithoutScrolling}
+            ref={nameInput}
             size="3"
             value={text}
             maxLength={MAX_NAME_CHARACTERS}

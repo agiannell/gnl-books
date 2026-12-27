@@ -223,6 +223,17 @@ describe('the readers section of the settings', () => {
       expect(button.getAttribute('aria-expanded')).toBe('true');
     });
 
+    it('keeps the focus on the checkbox when it is toggled from the keyboard', async () => {
+      const { user } = await open();
+      await user.tab();
+      expect(document.activeElement).toBe(parentBox());
+      await user.keyboard(' ');
+      expect(parentBox().checked).toBe(false);
+      expect(document.activeElement).toBe(parentBox());
+      await user.tab();
+      expect(document.activeElement).toBe(form().getByRole('button', { name: 'Save' }));
+    });
+
     it('says what marking a reader as a parent changes', async () => {
       await open();
       const note = form().getByText('Only adds a Parent label. Anyone with the PIN can change settings.');
