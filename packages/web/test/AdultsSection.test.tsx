@@ -123,14 +123,30 @@ describe('the adults section of the settings', () => {
     expect(document.activeElement).toBe(s.getByRole('heading', { name: 'Adults who can sign in' }));
   });
 
-  it('keeps the question and shows the reason when the API refuses', async () => {
-    const { s, user } = await askToRemoveAlex({
+  it('keeps the row and the question when the removal does not get through', async () => {
+    const { api, s, user } = await askToRemoveAlex({
       SettingsAdults: adults(YOU, ALEX),
+      RemoveAdult: () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    await user.click(s.getByRole('button', { name: 'Yes, remove access' }));
+    expect((await s.findByRole('alert')).textContent).toContain('Couldn’t reach the server');
+    expect(s.getByRole('button', { name: 'Yes, remove access' })).toBeTruthy();
+    expect(sent(api, 'SettingsAdults')).toHaveLength(1);
+  });
+
+  it('reloads the list when the account was already gone, keeping the reason on screen', async () => {
+    const { s, user } = await askToRemoveAlex({
+      SettingsAdults: [adults(YOU, ALEX), adults(YOU)],
       RemoveAdult: failure('Account not found', 'NOT_FOUND'),
     });
     await user.click(s.getByRole('button', { name: 'Yes, remove access' }));
-    expect((await s.findByRole('alert')).textContent).toContain('Account not found');
-    expect(s.getByRole('button', { name: 'Yes, remove access' })).toBeTruthy();
+    await waitFor(() => expect(s.queryByText('alex@example.test')).toBeNull());
+    expect(s.getByRole('alert').textContent).toContain('Account not found');
+    expect(s.queryByRole('group')).toBeNull();
+    expect(s.queryByText('Access removed')).toBeNull();
+    expect(document.activeElement).toBe(s.getByRole('heading', { name: 'Adults who can sign in' }));
   });
 
   it('lists a newly approved adult without reopening the page', async () => {

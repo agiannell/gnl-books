@@ -115,8 +115,7 @@ export async function removeAccount(db: Db, familyId: string, callerSub: string,
     // DSQL only notices conflicting writes: without this one, two adults could remove each other at once.
     await trx.updateTable('families').set({ name: sql<string>`name` }).where('id', '=', familyId).execute();
     await trx.deleteFrom('accounts').where('cognito_sub', '=', removed).where('family_id', '=', familyId).execute();
-    // An approved request's attempt would otherwise show them as still waiting. Denials are kept.
-    await trx.deleteFrom('join_attempts').where('cognito_sub', '=', removed).where('denied_at', 'is', null).execute();
+    // An approved request's attempt would otherwise show them as still waiting.    await trx.deleteFrom('join_attempts').where('cognito_sub', '=', removed).where('denied_at', 'is', null).execute();
     return true;
   });
 }

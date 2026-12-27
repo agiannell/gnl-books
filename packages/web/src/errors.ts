@@ -23,6 +23,9 @@ const FAULT_CODES = new Set([
 export const isConflict = (error: unknown): boolean =>
   CombinedGraphQLErrors.is(error) && error.errors[0]?.extensions?.code === 'CONFLICT';
 
+export const isNotFound = (error: unknown): boolean =>
+  CombinedGraphQLErrors.is(error) && error.errors[0]?.extensions?.code === 'NOT_FOUND';
+
 /** What to tell a reader about any error a request or the app raised. */
 export function describeError(error: unknown): string {
   if (CombinedGraphQLErrors.is(error)) {

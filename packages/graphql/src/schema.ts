@@ -205,7 +205,6 @@ JoinRequestRef.implement({
   }),
 });
 
-// Not a ShelfEntry: the rest of the family must not see a reader's rating, review, page or dates.
 const AdultRef = builder.objectRef<FamilyAccount>('Adult');
 AdultRef.implement({
   fields: (t) => ({
@@ -215,6 +214,7 @@ AdultRef.implement({
   }),
 });
 
+// Not a ShelfEntry: the rest of the family must not see a reader's rating, review, page or dates.
 const CurrentReadRef = builder.objectRef<CurrentRead>('CurrentRead');
 CurrentReadRef.implement({
   fields: (t) => ({

@@ -1,6 +1,7 @@
-import { useQuery } from '@apollo/client/react';
+import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Badge, Button, Flex, Text } from '@radix-ui/themes';
 import { useId, useRef, useState } from 'react';
+import { isNotFound } from './errors.ts';
 import { focusBelowHeader } from './focus.ts';
 import { type Adult, REMOVE_ADULT, SETTINGS_ADULTS, type SettingsAdultsData } from './queries.ts';
 import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';
@@ -79,22 +80,33 @@ function AdultRow({
 
 export default function AdultsSection() {
   const { data, error, refetch } = useQuery<SettingsAdultsData>(SETTINGS_ADULTS, { fetchPolicy: 'cache-and-network' });
-  const { edit, busy, error: editError } = useEdit();
+  const client = useApolloClient();
+  const { run, busy, error: editError } = useEdit();
   const [asking, setAsking] = useState<string | null>(null);
   const [removed, setRemoved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
   async function remove(adult: Adult) {
     setRemoved(false);
-    const done = await edit({
-      mutation: REMOVE_ADULT,
-      variables: { accountId: adult.id },
-      update: dropFromCache('Adult', adult.id),
-      refetchQueries: [SETTINGS_ADULTS],
-    });
-    if (!done) return;
+    let alreadyGone = false;
+    const done = await run(() =>
+      client
+        .mutate({
+          mutation: REMOVE_ADULT,
+          variables: { accountId: adult.id },
+          update: dropFromCache('Adult', adult.id),
+          refetchQueries: [SETTINGS_ADULTS],
+        })
+        .catch((failure: unknown) => {
+          alreadyGone = isNotFound(failure);
+          throw failure;
+        }),
+    );
+    if (!done && !alreadyGone) return;
+    // A reload that fails shows through the query, and the row stays.
+    if (alreadyGone && !(await refetch().then(() => true, () => false))) return;
     setAsking(null);
-    setRemoved(true);
+    setRemoved(done);
     focusBelowHeader(heading.current);
   }
 
