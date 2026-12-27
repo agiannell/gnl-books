@@ -1,7 +1,8 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Grid, Strong, Text, TextArea, TextField } from '@radix-ui/themes';
+import { Button, Flex, Grid, Strong, Text, TextArea, TextField } from '@radix-ui/themes';
 import { type FocusEvent, type FormEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import BookNotFound from './BookNotFound.tsx';
 import Cover from './Cover.tsx';
 import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
@@ -549,19 +550,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     // A saved shelf can be older than the book, so only an answer can say it is not there.
     if (error) return <ErrorAlert error={error} onRetry={refetch} />;
     if (loading) return <Loading />;
-    return (
-      <Card size="4" className="centered-card">
-        <Flex direction="column" gap="3" align="start">
-          <PageHeading titleParts={['Book not found', data.profile.name]} size="6">
-            Book not found
-          </PageHeading>
-          <Text color="gray">This book is not on {data.profile.name}’s shelves.</Text>
-          <Button asChild variant="soft" size="3">
-            <Link to={`/p/${profileId}`}>Back to the shelves</Link>
-          </Button>
-        </Flex>
-      </Card>
-    );
+    return <BookNotFound profileId={profileId} readerName={data.profile.name} />;
   }
 
   const { book } = entry;
@@ -672,6 +661,11 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
             >
               {book.title}
             </PageHeading>
+            {book.subtitle && (
+              <Text as="p" size="4" className="book-subtitle">
+                {book.subtitle}
+              </Text>
+            )}
             <Text as="p" size="4" color="gray">
               by {book.authors.join(', ')}
             </Text>
@@ -692,11 +686,20 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
                 </>
               )}
             </Text>
+            {book.sourceId === null && (
+              <Flex mt="1">
+                <Button asChild variant="soft" color="gray">
+                  <Link to={`/p/${profileId}/book/${book.id}/edit`} state={{ fromBookPage: true }}>
+                    Edit this book
+                  </Link>
+                </Button>
+              </Flex>
+            )}
           </Flex>
         </div>
       </div>
       {book.description && (
-        <Text as="p" size="3">
+        <Text as="p" size="3" className={book.sourceId === null ? 'typed-description' : undefined}>
           {book.description}
         </Text>
       )}

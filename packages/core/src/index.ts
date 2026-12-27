@@ -1,6 +1,6 @@
 export { exportGoodreadsCsv } from './csv';
 export { createDb, type Db } from './db';
-export { addManualBook, cacheHardcoverBook } from './books/cache';
+export { addManualBook, cacheHardcoverBook, editManualBook } from './books/cache';
 export { createHardcoverSource } from './books/hardcover';
 export { compactIsbn, ISBN10_PATTERN, ISBN13_PATTERN } from './books/isbn';
 export { cacheSearches } from './books/searchCache';
@@ -41,6 +41,7 @@ export {
 export {
   createProfile,
   deleteProfile,
+  editProfile,
   getProfile,
   LastProfileError,
   listProfiles,

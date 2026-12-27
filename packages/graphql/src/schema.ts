@@ -1,5 +1,6 @@
 import {
   addManualBook,
+  editManualBook,
   AlreadyBootstrappedError,
   attemptParentUnlock,
   bootstrapFamily,
@@ -27,6 +28,7 @@ import {
   setFamilyTimezone,
   getGoal,
   getProfile,
+  editProfile,
   LastProfileError,
   listProfiles,
   listAccounts,
@@ -614,6 +616,23 @@ function optionalInt(value: number | null | undefined, label: string, min: numbe
   return value;
 }
 
+function requireManualBook(input: typeof ManualBookInput.$inferInput) {
+  const title = requireText(input.title, 'Title');
+  const authors = input.authors.map((a) => requireText(a, 'Author', 200));
+  if (authors.length < 1 || authors.length > MAX_AUTHORS) throw badInput(`Give 1 to ${MAX_AUTHORS} authors`);
+  return withoutUndefined({
+    title,
+    authors,
+    subtitle: optionalText(input.subtitle, 'Subtitle'),
+    pages: optionalInt(input.pages, 'Pages', 1, MAX_PAGE),
+    releaseYear: optionalInt(input.releaseYear, 'Release year', 1000, MAX_RELEASE_YEAR),
+    isbn13: optionalIsbn(input.isbn13, 'ISBN-13', ISBN13_PATTERN),
+    isbn10: optionalIsbn(input.isbn10, 'ISBN-10', ISBN10_PATTERN),
+    publisher: optionalText(input.publisher, 'Publisher', 200),
+    description: optionalText(input.description, 'Description', MAX_DESCRIPTION),
+  });
+}
+
 const ParentUnlockRef =builder.objectRef<{ token: string; expiresAt: Date }>('ParentUnlock');
 ParentUnlockRef.implement({
   fields: (t) => ({
@@ -704,6 +723,19 @@ builder.mutationType({
       },
     }),
 
+    editProfile: t.field({
+      type: ProfileRef,
+      authScopes: { isParent: true },
+      args: { profileId: t.arg.id(), name: t.arg.string(), isParent: t.arg.boolean() },
+      resolve: async (_root, args, ctx) => {
+        const name = requireName(args.name, 'Name');
+        const profile = await editProfile(ctx.db, ctx.familyId!, String(args.profileId), { name, isParent: args.isParent });
+        if (!profile) throw profileNotFound();
+        return profile;
+      },
+    }),
+
+    // Kept for one release, for pages opened before editProfile.
     renameProfile: t.field({
       type: ProfileRef,
       authScopes: { isParent: true },
@@ -964,26 +996,13 @@ builder.mutationType({
       authScopes: { inFamily: true },
       args: { input: t.arg({ type: ManualBookInput }) },
       resolve: async (_root, { input }, ctx) => {
-        const title = requireText(input.title, 'Title');
-        const authors = input.authors.map((a) => requireText(a, 'Author', 200));
-        if (authors.length < 1 || authors.length > MAX_AUTHORS) throw badInput(`Give 1 to ${MAX_AUTHORS} authors`);
-        const book = {
-          title,
-          authors,
-          subtitle: optionalText(input.subtitle, 'Subtitle'),
-          pages: optionalInt(input.pages, 'Pages', 1, MAX_PAGE),
-          releaseYear: optionalInt(input.releaseYear, 'Release year', 1000, MAX_RELEASE_YEAR),
-          isbn13: optionalIsbn(input.isbn13, 'ISBN-13', ISBN13_PATTERN),
-          isbn10: optionalIsbn(input.isbn10, 'ISBN-10', ISBN10_PATTERN),
-          publisher: optionalText(input.publisher, 'Publisher', 200),
-          description: optionalText(input.description, 'Description', MAX_DESCRIPTION),
-        };
-        const id = await addManualBook(ctx.db, withoutUndefined(book));
+        const book = requireManualBook(input);
+        const id = await addManualBook(ctx.db, book);
         return {
           id,
           sourceId: null,
-          title,
-          authors,
+          title: book.title,
+          authors: book.authors,
           subtitle: book.subtitle ?? null,
           pages: book.pages ?? null,
           releaseYear: book.releaseYear ?? null,
@@ -996,6 +1015,19 @@ builder.mutationType({
           seriesPosition: null,
           binding: null,
         };
+      },
+    }),
+
+    editManualBook: t.field({
+      type: BookRef,
+      authScopes: { inFamily: true },
+      args: { bookId: t.arg.id(), input: t.arg({ type: ManualBookInput }) },
+      resolve: async (_root, args, ctx) => {
+        const bookId = String(args.bookId);
+        const edited = await editManualBook(ctx.db, ctx.familyId!, bookId, requireManualBook(args.input));
+        const book = edited ? await getBook(ctx.db, bookId) : undefined;
+        if (!book) throw new GraphQLError('Book not found', { extensions: { code: 'NOT_FOUND' } });
+        return book;
       },
     }),
 

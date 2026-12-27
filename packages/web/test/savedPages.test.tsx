@@ -51,7 +51,9 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
 const book = {
   __typename: 'Book',
   id: 'b-1',
+  sourceId: 's-1',
   title: 'Dog Man',
+  subtitle: null,
   authors: ['Dav Pilkey'],
   pages: 240,
   releaseYear: 2016,
@@ -291,7 +293,7 @@ const settings = {
 const section = (name: string) => within(screen.getByRole('region', { name }));
 
 const SECTIONS: [name: string, operation: keyof typeof settings, shown: () => unknown][] = [
-  ['Readers', 'SettingsProfiles', () => section('Readers').getByRole('button', { name: 'Rename Sam' })],
+  ['Readers', 'SettingsProfiles', () => section('Readers').getByRole('button', { name: 'Edit Sam' })],
   ['Export books', 'SettingsProfiles', () => section('Export books').getByRole('button', { name: 'Download books for Sam' })],
   ['Reading goals', 'SettingsGoals', () => section('Reading goals').getByLabelText('Books to read in 2026 for Pat')],
   ['Time zone', 'SettingsTimezone', () => section('Time zone').getByLabelText('Time zone')],
@@ -341,10 +343,10 @@ describe('a change made while the settings are still being asked for again', () 
     });
     await app.user.click(screen.getByRole('button', { name: 'Delete Sam' }));
     await app.user.click(screen.getByRole('button', { name: 'Yes, delete Sam' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Rename Sam' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit Sam' })).toBeNull());
     await app.answerOld();
     await waitFor(() => expect(app.sent('SettingsProfiles')).toBe(3));
-    expect(screen.queryByRole('button', { name: 'Rename Sam' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit Sam' })).toBeNull();
   });
 
   it.each(['Approve', 'Deny'])('does not bring back a join request after “%s”', async (answer) => {

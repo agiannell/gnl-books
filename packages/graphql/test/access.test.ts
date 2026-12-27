@@ -20,6 +20,7 @@ vi.mock('@gnl-books/core', async () => {
     renameProfile,
     findJoinRequestExpiry: vi.fn(),
     updateProfileLook: vi.fn(),
+    editProfile: vi.fn(),
     setReadingDates: vi.fn(),
     readAgain: vi.fn(),
     stopReadingAgain: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('@gnl-books/core', async () => {
     removeRead: vi.fn(),
     listAccounts: vi.fn(),
     removeAccount: vi.fn(),
+    editManualBook: vi.fn(),
     createDb: vi.fn(),
   };
 });
@@ -93,10 +95,12 @@ describe('unauthenticated access', () => {
     ['reviewing a book', { query: 'mutation { reviewBook(shelfEntryId: "e", review: "x") { id } }' }],
     ['logging progress', { query: 'mutation { logProgress(shelfEntryId: "e", pagesRead: 5, source: WEB) { id } }' }],
     ['adding a book by hand', { query: 'mutation { addManualBook(input: { title: "T", authors: ["A"] }) { id } }' }],
+    ['editing a book added by hand', { query: 'mutation { editManualBook(bookId: "b", input: { title: "T", authors: ["A"] }) { id } }' }],
     ['looking up a book', { query: '{ book(id: "b") { title } }' }],
     ['removing a goal', { query: 'mutation { removeGoal(profileId: "p", year: 2026) }' }],
     ['changing a look', { query: 'mutation { updateProfileLook(profileId: "p") { id } }' }],
     ['renaming a profile', { query: 'mutation { renameProfile(profileId: "p", name: "A") { id } }' }],
+    ['editing a profile', { query: 'mutation { editProfile(profileId: "p", name: "A", isParent: true) { id } }' }],
     ['deleting a profile',{ query: 'mutation { deleteProfile(profileId: "p") }' }],
     ['setting the time zone', { query: 'mutation { setTimezone(timezone: "UTC") { id } }' }],
     ['exporting a shelf',{ query: 'mutation { exportGoodreadsCsv(profileId: "p") }' }],

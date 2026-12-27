@@ -26,6 +26,7 @@ const book = {
   __typename: 'Book',
   id: 'b-1',
   title: 'Dog Man',
+  subtitle: null,
   authors: ['Dav Pilkey'],
   pages: 240,
   releaseYear: 2016,
