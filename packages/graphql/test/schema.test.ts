@@ -15,6 +15,7 @@ const {
   createProfile,
   updateProfileLook,
   renameProfile,
+  editProfile,
   addToShelf,
   listCurrentReads,
   listShelf,
@@ -52,6 +53,7 @@ const {
   setReadingDates: vi.fn(),
   updateProfileLook: vi.fn(),
   renameProfile: vi.fn(),
+  editProfile: vi.fn(),
   getFamily: vi.fn(),
   getFamilyTimezone: vi.fn(),
   getFamilyToday: vi.fn(),
@@ -103,6 +105,7 @@ vi.mock('@gnl-books/core', async () => {
     createProfile,
     updateProfileLook,
     renameProfile,
+    editProfile,
     addToShelf,
     listCurrentReads,
     listShelf,
@@ -190,6 +193,7 @@ beforeEach(() => {
   createProfile.mockReset();
   updateProfileLook.mockReset();
   renameProfile.mockReset();
+  editProfile.mockReset();
   addToShelf.mockReset();
   listCurrentReads.mockReset();
   listShelf.mockReset();
@@ -680,6 +684,39 @@ describe('renameProfile', () => {
   it('is NOT_FOUND for a reader outside the family', async () => {
     renameProfile.mockResolvedValue(undefined);
     expect((await run(rename('Sam'), parent)).errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('editProfile', () => {
+  const edit = (name: string, isParent = true) =>
+    `mutation { editProfile(profileId: "p-1", name: "${name}", isParent: ${isParent}) { id name isParent } }`;
+  const parent = { familyId: 'family-1', isParent: true };
+
+  it.each([true, false])('saves the trimmed name and a parent label of %s for the caller’s family', async (isParent) => {
+    editProfile.mockResolvedValue({ id: 'p-1', name: 'Sam', emoji: null, color: null, isParent });
+    const result = await run(edit('  Sam  ', isParent), parent);
+    expect(result.data).toEqual({ editProfile: { id: 'p-1', name: 'Sam', isParent } });
+    expect(editProfile).toHaveBeenCalledWith(db, 'family-1', 'p-1', { name: 'Sam', isParent });
+  });
+
+  it.each([
+    ['a blank name', '   '],
+    ['an over-long name', 'x'.repeat(61)],
+  ])('rejects %s as bad input, writing nothing', async (_name, name) => {
+    const result = await run(edit(name), parent);
+    expect(result.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+    expect(editProfile).not.toHaveBeenCalled();
+  });
+
+  it('is FORBIDDEN unless a parent has unlocked', async () => {
+    const result = await run(edit('Sam'), { familyId: 'family-1', isParent: false });
+    expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(editProfile).not.toHaveBeenCalled();
+  });
+
+  it('is NOT_FOUND for a reader outside the family', async () => {
+    editProfile.mockResolvedValue(undefined);
+    expect((await run(edit('Sam'), parent)).errors?.[0]?.extensions?.code).toBe('NOT_FOUND');
   });
 });
 

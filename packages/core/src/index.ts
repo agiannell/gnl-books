@@ -36,6 +36,7 @@ export {
 export {
   createProfile,
   deleteProfile,
+  editProfile,
   getProfile,
   LastProfileError,
   listProfiles,

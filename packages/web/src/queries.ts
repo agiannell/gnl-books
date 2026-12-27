@@ -323,11 +323,12 @@ export const UPDATE_PROFILE_LOOK = gql`
   }
 `;
 
-export const RENAME_PROFILE = gql`
-  mutation RenameProfile($profileId: ID!, $name: String!) {
-    renameProfile(profileId: $profileId, name: $name) {
+export const EDIT_PROFILE = gql`
+  mutation EditProfile($profileId: ID!, $name: String!, $isParent: Boolean!) {
+    editProfile(profileId: $profileId, name: $name, isParent: $isParent) {
       id
       name
+      isParent
     }
   }
 `;

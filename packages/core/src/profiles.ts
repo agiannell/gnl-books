@@ -120,7 +120,7 @@ async function updateProfile(
   db: Db,
   familyId: string,
   profileId: string,
-  changes: ProfileLook | { name: string },
+  changes: ProfileLook | { name: string; is_parent?: boolean },
 ): Promise<Profile | undefined> {
   if (!isUuid(profileId)) return undefined;
   return withTransaction(db, async (trx) => {
@@ -142,6 +142,10 @@ export function updateProfileLook(db: Db, familyId: string, profileId: string, {
 
 export function renameProfile(db: Db, familyId: string, profileId: string, name: string) {
   return updateProfile(db, familyId, profileId, { name });
+}
+
+export function editProfile(db: Db, familyId: string, profileId: string, { name, isParent }: { name: string; isParent: boolean }) {
+  return updateProfile(db, familyId, profileId, { name, is_parent: isParent });
 }
 
 /**

@@ -94,11 +94,11 @@ describe('the readers section of the settings', () => {
     expect(items.map((li) => li.querySelector('strong')?.textContent)).toEqual(['Pat', 'Sam']);
     expect(items.map((li) => within(li).queryByText('Parent') !== null)).toEqual([true, false]);
     expect(items.map((li) => within(li).getAllByRole('button').map((b) => b.textContent))).toEqual([
-      ['Rename', 'Delete Pat'],
-      ['Rename', 'Delete Sam'],
+      ['Edit', 'Delete Pat'],
+      ['Edit', 'Delete Sam'],
     ]);
     // The word alone is shown; the name a screen reader hears says whose.
-    expect(within(items[1]!).getByRole('button', { name: 'Rename Sam' })).toBeTruthy();
+    expect(within(items[1]!).getByRole('button', { name: 'Edit Sam' })).toBeTruthy();
     // The emoji is a picture beside the name, hidden from screen readers; a reader without one has none.
     expect(items[1]!.querySelector('.reader-avatar')?.textContent).toBe('🦊');
     expect(items[0]!.querySelector('.reader-avatar')?.textContent).toBe('');
@@ -198,44 +198,83 @@ describe('the readers section of the settings', () => {
     });
   });
 
-  describe('renaming a reader', () => {
-    const renamed = (id: string, name: string) => ({ data: { renameProfile: { __typename: 'Profile', id, name } } });
-    const nameBox = () => screen.getByLabelText('New name for Pat') as HTMLInputElement;
+  describe('editing a reader', () => {
+    const edited = (name: string, isParent: boolean) => ({
+      data: { editProfile: { __typename: 'Profile', id: 'p-1', name, isParent } },
+    });
+    const nameBox = () => screen.getByLabelText('Name for Pat') as HTMLInputElement;
+    const form = () => within(nameBox().closest('form')!);
+    const parentBox = () => form().getByLabelText('This reader is a parent') as HTMLInputElement;
+    const save = (user: ReturnType<typeof userEvent.setup>) => user.click(form().getByRole('button', { name: 'Save' }));
+    const patsRow = () => within(screen.getByRole('button', { name: /^Edit Pat/ }).closest('li')!);
     const open = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
       const api = renderAt('/settings', { SettingsProfiles: readers(PAT, SAM), ...handlers });
       const user = userEvent.setup();
-      const button = await screen.findByRole('button', { name: 'Rename Pat' });
+      const button = await screen.findByRole('button', { name: 'Edit Pat' });
       await user.click(button);
       return { api, user, button };
     };
 
-    it('opens with the current name, focused', async () => {
+    it('opens with the current name, focused, and the current parent label', async () => {
       const { button } = await open();
       expect(nameBox().value).toBe('Pat');
       expect(document.activeElement).toBe(nameBox());
+      expect(parentBox().checked).toBe(true);
       expect(button.getAttribute('aria-expanded')).toBe('true');
     });
 
+    it('says what marking a reader as a parent changes', async () => {
+      await open();
+      const note = form().getByText('Only adds a Parent label. Anyone with the PIN can change settings.');
+      expect(parentBox().getAttribute('aria-describedby')).toBe(note.id);
+    });
+
     it('sends the trimmed name, shows it at once without a refetch, and returns focus to the button', async () => {
-      const { api, user, button } = await open({ RenameProfile: renamed('p-1', 'Patricia') });
+      const { api, user, button } = await open({ EditProfile: edited('Patricia', true) });
       await user.clear(nameBox());
       await user.type(nameBox(), '  Patricia {Enter}');
       expect(await screen.findByRole('button', { name: 'Delete Patricia' })).toBeTruthy();
-      expect(variablesOf(api, 1)).toEqual({ profileId: 'p-1', name: 'Patricia' });
-      expect(names(api)).toEqual(['SettingsProfiles', 'RenameProfile']);
-      expect(screen.queryByLabelText(/^New name/)).toBeNull();
+      expect(variablesOf(api, 1)).toEqual({ profileId: 'p-1', name: 'Patricia', isParent: true });
+      expect(names(api)).toEqual(['SettingsProfiles', 'EditProfile']);
+      expect(screen.queryByLabelText(/^Name for/)).toBeNull();
       expect(document.activeElement).toBe(button);
-      expect(screen.getByText('Renamed to Patricia.').getAttribute('aria-live')).toBe('polite');
+      expect(screen.getByText('Saved Patricia.').getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('changes only the parent label, which the list follows at once', async () => {
+      const { api, user, button } = await open({ EditProfile: edited('Pat', false) });
+      await user.click(parentBox());
+      await save(user);
+      await waitFor(() => expect(patsRow().queryByText('Parent')).toBeNull());
+      expect(variablesOf(api, 1)).toEqual({ profileId: 'p-1', name: 'Pat', isParent: false });
+      expect(names(api)).toEqual(['SettingsProfiles', 'EditProfile']);
+      expect(document.activeElement).toBe(button);
+      expect(screen.getByText('Saved Pat.').getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('changes the name and the parent label with one press', async () => {
+      const { api, user } = await open({ EditProfile: edited('Patricia', false) });
+      await user.type(nameBox(), 'ricia');
+      await user.click(parentBox());
+      await save(user);
+      await screen.findByRole('button', { name: 'Delete Patricia' });
+      expect(variablesOf(api, 1)).toEqual({ profileId: 'p-1', name: 'Patricia', isParent: false });
+      expect(names(api)).toEqual(['SettingsProfiles', 'EditProfile']);
+      expect(patsRow().queryByText('Parent')).toBeNull();
     });
 
     it('changes nothing on Cancel, returning focus to the button', async () => {
       const { api, user, button } = await open();
       await user.type(nameBox(), 'ricia');
+      await user.click(parentBox());
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(screen.queryByLabelText(/^New name/)).toBeNull();
+      expect(screen.queryByLabelText(/^Name for/)).toBeNull();
       expect(document.activeElement).toBe(button);
       expect(screen.getByRole('button', { name: 'Delete Pat' })).toBeTruthy();
+      expect(patsRow().getByText('Parent')).toBeTruthy();
       expect(names(api)).toEqual(['SettingsProfiles']);
+      await user.click(button);
+      expect([nameBox().value, parentBox().checked]).toEqual(['Pat', true]);
     });
 
     it('wants a name before it sends anything', async () => {
@@ -247,7 +286,7 @@ describe('the readers section of the settings', () => {
     });
 
     it('shows a refusal inside the form, keeping what was typed and the focus', async () => {
-      const { user } = await open({ RenameProfile: failure('Not authorized', 'FORBIDDEN') });
+      const { user } = await open({ EditProfile: failure('Not authorized', 'FORBIDDEN') });
       await user.type(nameBox(), 'ricia{Enter}');
       const alert = await screen.findByRole('alert');
       expect(nameBox().closest('form')!.contains(alert)).toBe(true);

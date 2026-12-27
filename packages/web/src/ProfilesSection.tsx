@@ -5,7 +5,7 @@ import { focusWithoutScrolling } from './focus.ts';
 import {
   CREATE_PROFILE,
   DELETE_PROFILE,
-  RENAME_PROFILE,
+  EDIT_PROFILE,
   SETTINGS_PROFILES,
   type SettingsProfile,
   type SettingsProfilesData,
@@ -19,13 +19,29 @@ import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
 const MAX_NAME_CHARACTERS = 60;
 const NAME_MISSING = 'Give the reader a name';
 
+function ParentCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  const noteId = useId();
+  return (
+    <Flex direction="column" gap="1">
+      <Text as="label" size="3">
+        <Flex align="center" gap="2">
+          <input type="checkbox" aria-describedby={noteId} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+          This reader is a parent
+        </Flex>
+      </Text>
+      <Text as="p" size="2" color="gray" id={noteId}>
+        Only adds a Parent label. Anyone with the PIN can change settings.
+      </Text>
+    </Flex>
+  );
+}
+
 function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('');
   const [color, setColor] = useState('');
   const [isParent, setIsParent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const parentNoteId = useId();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -68,22 +84,7 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
             ))}
           </select>
         </Field>
-        <Flex direction="column" gap="1">
-          <Text as="label" size="3">
-            <Flex align="center" gap="2">
-              <input
-                type="checkbox"
-                aria-describedby={parentNoteId}
-                checked={isParent}
-                onChange={(e) => setIsParent(e.target.checked)}
-              />
-              This reader is a parent
-            </Flex>
-          </Text>
-          <Text as="p" size="2" color="gray" id={parentNoteId}>
-            Only adds a Parent label. Anyone with the PIN can change settings.
-          </Text>
-        </Flex>
+        <ParentCheckbox checked={isParent} onChange={setIsParent} />
         <Flex>
           <Button type="submit" size="3" disabled={busy}>
             Add reader
@@ -95,20 +96,21 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
   );
 }
 
-function RenameForm({
+function EditForm({
   profile,
   edit,
   busy,
-  onRenamed,
+  onSaved,
   onCancel,
 }: {
   profile: SettingsProfile;
   edit: Edit;
   busy: boolean;
-  onRenamed: (name: string) => void;
+  onSaved: (name: string) => void;
   onCancel: () => void;
 }) {
   const [text, setText] = useState(profile.name);
+  const [isParent, setIsParent] = useState(profile.isParent);
   const [problem, setProblem] = useState<string | null>(null);
 
   async function save(event: FormEvent) {
@@ -116,14 +118,14 @@ function RenameForm({
     const name = text.trim();
     if (!name) return setProblem(NAME_MISSING);
     setProblem(null);
-    const renamed = await edit({ mutation: RENAME_PROFILE, variables: { profileId: profile.id, name } }, setProblem);
-    if (renamed) onRenamed(name);
+    const saved = await edit({ mutation: EDIT_PROFILE, variables: { profileId: profile.id, name, isParent } }, setProblem);
+    if (saved) onSaved(name);
   }
 
   return (
     <form onSubmit={(event) => void save(event)}>
       <Flex direction="column" gap="2">
-        <Field label={`New name for ${profile.name}`}>
+        <Field label={`Name for ${profile.name}`}>
           <TextField.Root
             ref={focusWithoutScrolling}
             size="3"
@@ -132,11 +134,12 @@ function RenameForm({
             onChange={(event) => setText(event.target.value)}
           />
         </Field>
+        <ParentCheckbox checked={isParent} onChange={setIsParent} />
         {problem && <Alert>{problem}</Alert>}
         <Flex gap="3">
           {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
           <Button type="submit" size="3" aria-disabled={busy}>
-            Save name
+            Save
           </Button>
           <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onCancel}>
             Cancel
@@ -162,19 +165,19 @@ function Reader({
   edit: Edit;
   busy: boolean;
 }) {
-  const [renaming, setRenaming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [announcement, setAnnouncement] = useState('');
-  const renameButton = useRef<HTMLButtonElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
 
-  function toggleRename() {
+  function toggleEdit() {
     setAnnouncement('');
-    setRenaming(!renaming);
+    setEditing(!editing);
   }
 
-  function closeRename(message: string) {
-    setRenaming(false);
+  function closeEdit(message: string) {
+    setEditing(false);
     setAnnouncement(message);
-    renameButton.current?.focus({ preventScroll: true });
+    editButton.current?.focus({ preventScroll: true });
   }
 
   const remove = async () => {
@@ -201,14 +204,14 @@ function Reader({
           )}
           <Flex gap="2" wrap="wrap" ml="auto">
             <Button
-              ref={renameButton}
+              ref={editButton}
               type="button"
               variant="soft"
-              aria-label={`Rename ${profile.name}`}
-              aria-expanded={renaming}
-              onClick={toggleRename}
+              aria-label={`Edit ${profile.name}`}
+              aria-expanded={editing}
+              onClick={toggleEdit}
             >
-              Rename
+              Edit
             </Button>
             {!confirming && (
               <Button
@@ -224,13 +227,13 @@ function Reader({
             )}
           </Flex>
         </Flex>
-        {renaming && (
-          <RenameForm
+        {editing && (
+          <EditForm
             profile={profile}
             edit={edit}
             busy={busy}
-            onRenamed={(name) => closeRename(`Renamed to ${name}.`)}
-            onCancel={() => closeRename('')}
+            onSaved={(name) => closeEdit(`Saved ${name}.`)}
+            onCancel={() => closeEdit('')}
           />
         )}
         <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>

@@ -10,7 +10,7 @@ import {
 } from 'kysely';
 import { describe, expect, it } from 'vitest';
 import type { Db } from '../src/db';
-import { renameProfile, updateProfileLook } from '../src/profiles';
+import { editProfile, renameProfile, updateProfileLook } from '../src/profiles';
 
 const FAMILY = '11111111-1111-4111-8111-111111111111';
 const PROFILE = '22222222-2222-4222-8222-222222222222';
@@ -94,5 +94,18 @@ describe('renameProfile', () => {
     const { db, log } = fakeDb([row]);
     expect(await renameProfile(db, FAMILY, 'nope', 'Sam')).toBeUndefined();
     expect(log).toEqual([]);
+  });
+});
+
+describe('editProfile', () => {
+  it('writes only the name and parent flag, within the family, in a transaction', async () => {
+    const { db, log } = fakeDb([row]);
+    const extra = { name: 'Sam', isParent: true, emoji: '🐢', family_id: PROFILE };
+    await editProfile(db, FAMILY, PROFILE, extra);
+    expect(log).toEqual([
+      { sql: 'BEGIN' },
+      { sql: `update "profiles" set "name" = $1, "is_parent" = $2 ${scope}`, parameters: ['Sam', true, PROFILE, FAMILY] },
+      { sql: 'COMMIT' },
+    ]);
   });
 });
