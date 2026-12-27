@@ -33,7 +33,7 @@ import {
 import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { type InTurn, turnsFor } from './turns.ts';
-import { Alert, Confirmation, ErrorAlert, Field, KeepsRowStill, Loading, Panel, Problem } from './ui.tsx';
+import { Alert, Confirmation, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
@@ -92,8 +92,8 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
           {entry.rating} out of 5 stars
         </Text>
       )}
-      <Confirmation>{saved}</Confirmation>
-      <Problem>{problem}</Problem>
+      <Confirmation reserved>{saved}</Confirmation>
+      {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
 }
@@ -161,14 +161,12 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
           </Button>
         </Flex>
       </form>
-      <Confirmation>{confirmation}</Confirmation>
-      <KeepsRowStill said={problem}>
-        {problem && (
-          <div ref={scrollOntoScreen}>
-            <Alert>{problem}</Alert>
-          </div>
-        )}
-      </KeepsRowStill>
+      <Confirmation reserved>{confirmation}</Confirmation>
+      {problem && (
+        <div ref={scrollOntoScreen}>
+          <Alert>{problem}</Alert>
+        </div>
+      )}
     </Panel>
   );
 }
@@ -215,8 +213,8 @@ function Progress({ entry, inTurn, headingRef }: {
           </Button>
         </Flex>
       </form>
-      <Confirmation>{saved}</Confirmation>
-      <Problem>{problem}</Problem>
+      <Confirmation reserved>{saved}</Confirmation>
+      {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
 }
@@ -258,7 +256,7 @@ function Finish({ finish, busy }: {
           </Button>
         </Flex>
       </form>
-      <Problem>{problem}</Problem>
+      {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
 }
@@ -415,7 +413,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
 
   return (
     <Panel id="move-heading" title="Move to" headingRef={headingRef}>
-      <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1} data-keep-still>
+      <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1}>
         {MOVES[entry.shelf].map((shelf) => (
           <Button
             key={shelf}
@@ -499,8 +497,8 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
           </Flex>
         </Flex>
       )}
-      <Confirmation>{movedTo === entry.shelf && `Moved to ${SHELF_NAMES[movedTo]}`}</Confirmation>
-      <Problem>{problem}</Problem>
+      <Confirmation reserved>{movedTo === entry.shelf && `Moved to ${SHELF_NAMES[movedTo]}`}</Confirmation>
+      {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
 }
@@ -661,7 +659,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   return (
     <Flex direction="column" gap="5">
-      <KeepsRowStill said={error?.message ?? null}>{error && <ErrorAlert error={error} onRetry={refetch} />}</KeepsRowStill>
+      {error && <ErrorAlert error={error} onRetry={refetch} />}
       <div className="book-row">
         <Cover url={book.coverUrl} size="lg" />
         <div className="book-body">

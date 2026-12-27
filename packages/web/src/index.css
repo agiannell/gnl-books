@@ -406,9 +406,28 @@ input[type='checkbox'] {
   scroll-margin-top: 4.5rem;
 }
 
+.confirmation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--green-11);
+  font-size: var(--font-size-2);
+  white-space: nowrap;
+}
+
 /* Out of the flow, so that it adds no gap. `display: none` would hide it from screen readers. */
-.confirmation:empty {
+.confirmation:empty:not(.reserved-line) {
   position: absolute;
+}
+
+/* As tall as a line of text, so that nothing moves when words come or go. */
+.reserved-line {
+  min-height: var(--line-height-3);
+}
+
+/* At the foot of a panel the empty line borrows from the padding, and reads as more of it. */
+.panel > .reserved-line:last-child {
+  margin-block: calc(-1 * var(--space-1)) calc(-1 * var(--space-3));
 }
 
 [data-no-ring]:focus {

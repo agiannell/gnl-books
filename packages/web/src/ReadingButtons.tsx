@@ -1,7 +1,7 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
 import { type MouseEvent, type Ref, useEffect, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
-import { Problem } from './ui.tsx';
+import { Alert } from './ui.tsx';
 
 type Press = (reportFailure: (message: string) => void) => void;
 
@@ -41,7 +41,7 @@ export function StartButton({ label, start, busy, buttonRef }: {
       >
         {label}
       </Button>
-      <Problem>{problem}</Problem>
+      {problem && <Alert>{problem}</Alert>}
     </Flex>
   );
 }
@@ -114,7 +114,7 @@ export function StopReadingAgain({ stop, busy, pageLogged, onAsk }: {
           </Flex>
         </Flex>
       )}
-      <Problem>{problem}</Problem>
+      {problem && <Alert>{problem}</Alert>}
     </Flex>
   );
 }

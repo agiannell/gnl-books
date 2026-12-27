@@ -8,7 +8,7 @@ import { focusBelowHeader } from './focus.ts';
 import { ADD_TO_SHELF, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
-import { Confirmation, Problem } from './ui.tsx';
+import { Alert, Confirmation } from './ui.tsx';
 import type { InTurn } from './turns.ts';
 import type { Celebration } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
@@ -72,15 +72,17 @@ function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn | unde
 
   return (
     <Flex direction="column" gap="2" role="group" aria-labelledby={questionId}>
-      <Text id={questionId} size="3" weight="medium">
-        How was it?
-      </Text>
+      <Flex gap="3" align="center">
+        <Text id={questionId} size="3" weight="medium">
+          How was it?
+        </Text>
+        <Confirmation>{saved}</Confirmation>
+      </Flex>
       {/* Not disabled while saving: a disabled button drops the focus. */}
       <Flex gap="1" wrap="wrap">
         <StarButtons rating={rating} onRate={rate} />
       </Flex>
-      <Confirmation>{saved}</Confirmation>
-      <Problem>{problem}</Problem>
+      {problem && <Alert>{problem}</Alert>}
     </Flex>
   );
 }
@@ -127,7 +129,7 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
           </Button>
         )}
       </Flex>
-      <Problem>{error}</Problem>
+      {error && <Alert>{error}</Alert>}
     </li>
   );
 }
