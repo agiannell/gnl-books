@@ -2,12 +2,14 @@ import { gql } from '@apollo/client';
 import { type DocumentNode, Kind, type SelectionSetNode, visit } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import {
+  ADD_TO_SHELF,
   BOOK_PAGE,
   CURRENT_READS,
   FAMILY,
   FINISH_DAY,
   PROFILE,
   SEARCH_BOOKS,
+  SEARCH_SHELF,
   SETTINGS_GOALS,
   SETTINGS_JOIN_REQUESTS,
   SETTINGS_PROFILES,
@@ -51,6 +53,30 @@ describe('the queries that show books', () => {
 
   it('ProfilePage asks for the day a book was added, which the shelves sort by', () => {
     expect(fieldNames(PROFILE).has('dateAdded')).toBe(true);
+  });
+});
+
+/** The dotted paths asked for under the field found by following `path` from the operation. */
+const pathsUnder = (doc: DocumentNode, ...path: string[]) => {
+  const operation = doc.definitions.find((d) => d.kind === Kind.OPERATION_DEFINITION);
+  if (operation?.kind !== Kind.OPERATION_DEFINITION) throw new Error('no operation');
+  let selectionSet: SelectionSetNode | undefined = operation.selectionSet;
+  for (const name of path) selectionSet = fieldsOf(selectionSet).find((f) => f.name.value === name)?.selectionSet;
+  if (!selectionSet) throw new Error(`nothing under ${path.join('.')}`);
+  const paths = (set: SelectionSetNode | undefined, prefix: string): string[] =>
+    fieldsOf(set).flatMap((f) => [prefix + f.name.value, ...paths(f.selectionSet, `${prefix}${f.name.value}.`)]);
+  return paths(selectionSet, '');
+};
+
+// An entry the mutation adds to a cached shelf that lacks a field leaves that query with nothing to show.
+describe('the reply to adding a book to a shelf', () => {
+  it.each([
+    ['ProfilePage', PROFILE],
+    ['BookPage', BOOK_PAGE],
+    ['SearchShelf', SEARCH_SHELF],
+  ])('has every field of an entry that %s reads', (_name, doc) => {
+    const returned = new Set(pathsUnder(ADD_TO_SHELF, 'addToShelf'));
+    expect(pathsUnder(doc, 'profile', 'shelf').filter((path) => !returned.has(path))).toEqual([]);
   });
 });
 

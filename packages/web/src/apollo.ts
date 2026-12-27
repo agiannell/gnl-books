@@ -26,6 +26,9 @@ function isUnauthenticated(error: unknown): boolean {
 
 const WATCHED = 'watched';
 
+// For an answer no change here can alter and that is costly to ask for. It replaces the default context.
+export const NEVER_REREAD = { [WATCHED]: false };
+
 // Saved pages stay usable during a refresh, so a query can be answered from before a change just made.
 // Such an answer would undo the change in the cache, and a refetch after the change joins that same request.
 function rereadAfterChange() {

@@ -32,6 +32,7 @@ const saved = (over: Record<string, unknown> = {}) => ({
   rating: null,
   review: null,
   dateStarted: null,
+  dateAdded: '2026-01-01',
   dateRead: TODAY,
   readCount: 1,
   currentPage: null,
@@ -48,6 +49,7 @@ const onShelf = (id: string, title: string, over: Record<string, unknown>) => ({
   book: {
     __typename: 'Book',
     id: `b-${id}`,
+    sourceId: `s-${id}`,
     title,
     authors: ['Ann Lee'],
     pages: null,
@@ -74,7 +76,7 @@ const bookPage = (entry: Record<string, unknown> = {}, others: unknown[] = []) =
 
 const PATH = '/p/p-2/book/b-1';
 const finishing = (over: Record<string, unknown> = {}) => ({ data: { finishBook: saved(over) } });
-const moving = (over: Record<string, unknown> = {}) => ({ data: { addToShelf: saved(over) } });
+const moving = (over: Record<string, unknown> = {}) => ({ data: { addToShelf: onShelf('1', 'Dog Man', over) } });
 const refused = { errors: [{ message: 'Not that day', extensions: { code: 'BAD_USER_INPUT' } }] };
 
 const heading = () => screen.findByRole('heading', { name: /^You finished Dog Man ?!$/ });
