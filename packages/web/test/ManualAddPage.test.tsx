@@ -40,6 +40,7 @@ const shelved = {
         id: 'book-9',
         sourceId: null,
         title: 'Our Zine',
+        subtitle: null,
         authors: ['Sam'],
         pages: null,
         releaseYear: null,
@@ -202,7 +203,7 @@ describe('ManualAddPage', () => {
     it('keeps what was typed on cancel, with focus back on the button', async () => {
       const { api, user } = await addRead();
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(screen.queryByRole('group')).toBeNull();
+      expect(screen.queryByRole('group', { name: 'When did you finish it?' })).toBeNull();
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add book' }));
       expect(field(/^title/i).value).toBe('Zine');
       expect(api.calls).toEqual([]);
@@ -220,7 +221,60 @@ describe('ManualAddPage', () => {
     it('stops asking when the shelf is changed', async () => {
       const { user } = await addRead();
       await user.selectOptions(screen.getByLabelText('Shelf'), 'Want to read');
-      expect(screen.queryByRole('group')).toBeNull();
+      expect(screen.queryByRole('group', { name: 'When did you finish it?' })).toBeNull();
+    });
+  });
+
+  describe('more details', () => {
+    const details = () => document.querySelector('details')!;
+
+    it('is closed at first', () => {
+      renderAt('/p/p-2/add', {});
+      expect(details().open).toBe(false);
+    });
+
+    it('sends the subtitle, publisher and description, trimmed, and empties them after the add', async () => {
+      const api = renderAt('/p/p-2/add', { AddManualBook: made, AddToShelf: shelved });
+      const user = userEvent.setup();
+      await fill(user, { title: 'Our Zine', authors: 'Sam' });
+      await user.click(screen.getByText('More details'));
+      await user.type(field(/^subtitle/i), ' Issue one ');
+      await user.type(field(/^publisher/i), 'Home');
+      await user.type(field(/^description/i), 'Drawings.');
+      await submit(user);
+      await screen.findByRole('status');
+      expect(api.variables[0]).toEqual({
+        input: {
+          title: 'Our Zine',
+          authors: ['Sam'],
+          pages: null,
+          releaseYear: null,
+          subtitle: 'Issue one',
+          publisher: 'Home',
+          description: 'Drawings.',
+        },
+      });
+      expect([field(/^subtitle/i).value, field(/^publisher/i).value, field(/^description/i).value]).toEqual(['', '', '']);
+    });
+
+    it.each([
+      [/^subtitle/i, 301, 'Subtitle must be at most 300 characters'],
+      [/^publisher/i, 201, 'Publisher must be at most 200 characters'],
+      [/^description/i, 5001, 'Description must be at most 5000 characters'],
+    ])('opens and focuses %s when it is too long, sending nothing', async (label, length, message) => {
+      const api = renderAt('/p/p-2/add', {});
+      const user = userEvent.setup();
+      await fill(user, { title: 'Our Zine', authors: 'Sam' });
+      await user.click(screen.getByText('More details'));
+      await user.click(field(label));
+      await user.paste('x'.repeat(length));
+      await user.click(screen.getByText('More details'));
+      details().open = false;
+      await submit(user);
+      expect(screen.getByRole('alert').textContent).toBe(message);
+      expect(details().open).toBe(true);
+      expect(document.activeElement).toBe(field(label));
+      expect(api.calls).toEqual([]);
     });
   });
 

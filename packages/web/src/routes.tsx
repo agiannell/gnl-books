@@ -2,6 +2,7 @@ import { Container } from '@radix-ui/themes';
 import type { RouteObject } from 'react-router';
 import App from './App.tsx';
 import BookPage from './BookPage.tsx';
+import EditBookPage from './EditBookPage.tsx';
 import Home from './Home.tsx';
 import ManualAddPage from './ManualAddPage.tsx';
 import NotFound from './NotFound.tsx';
@@ -34,6 +35,7 @@ export const routes: RouteObject[] = [
           { path: 'p/:profileId', element: <ProfilePage /> },
           { path: 'settings', element: <SettingsPage /> },
           { path: 'p/:profileId/book/:bookId', element: <BookPage /> },
+          { path: 'p/:profileId/book/:bookId/edit', element: <EditBookPage /> },
           { path: 'p/:profileId/search', element: <SearchPage /> },
           { path: 'p/:profileId/add', element: <ManualAddPage /> },
           { path: '*', element: <NotFound /> },

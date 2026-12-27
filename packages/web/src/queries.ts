@@ -130,7 +130,9 @@ export const BOOK_PAGE = gql`
         ${ENTRY_FIELDS}
         book {
           id
+          sourceId
           title
+          subtitle
           authors
           pages
           releaseYear
@@ -140,6 +142,45 @@ export const BOOK_PAGE = gql`
           description
         }
       }
+    }
+  }
+`;
+
+export const EDIT_BOOK_PAGE = gql`
+  query EditBookPage($id: ID!) {
+    profile(id: $id) {
+      id
+      name
+      shelf {
+        id
+        book {
+          id
+          sourceId
+          title
+          subtitle
+          authors
+          pages
+          releaseYear
+          publisher
+          description
+        }
+      }
+    }
+  }
+`;
+
+// The reply updates the book wherever it is cached, so every reader's shelf shows the new details.
+export const EDIT_MANUAL_BOOK = gql`
+  mutation EditManualBook($bookId: ID!, $input: ManualBookInput!) {
+    editManualBook(bookId: $bookId, input: $input) {
+      id
+      title
+      subtitle
+      authors
+      pages
+      releaseYear
+      publisher
+      description
     }
   }
 `;
@@ -502,6 +543,7 @@ export const ADD_TO_SHELF = gql`
         id
         sourceId
         title
+        subtitle
         authors
         pages
         releaseYear
@@ -644,7 +686,10 @@ export interface BookPageEntry {
   currentPage: number | null;
   book: {
     id: string;
+    /** Null for a book entered by hand. */
+    sourceId: string | null;
     title: string;
+    subtitle: string | null;
     authors: string[];
     pages: number | null;
     releaseYear: number | null;
@@ -657,6 +702,14 @@ export interface BookPageEntry {
 
 export interface BookPageData {
   profile: { id: string; name: string; shelf: BookPageEntry[] } | null;
+}
+
+export type EditableBook = Omit<BookPageEntry['book'], 'coverUrl' | 'seriesName' | 'seriesPosition'> & {
+  publisher: string | null;
+};
+
+export interface EditBookPageData {
+  profile: { id: string; name: string; shelf: { id: string; book: EditableBook }[] } | null;
 }
 
 /** A catalog hit from the search. `sourceId` is the catalog's id, not ours. */

@@ -28,6 +28,7 @@ const {
   getGoal,
   setGoal,
   addManualBook,
+  editManualBook,
   removeEntry,
   exportGoodreadsCsv,
   getBook,
@@ -75,6 +76,7 @@ const {
   getGoal: vi.fn(),
   setGoal: vi.fn(),
   addManualBook: vi.fn(),
+  editManualBook: vi.fn(),
   removeEntry: vi.fn(),
   exportGoodreadsCsv: vi.fn(),
   getBook: vi.fn(),
@@ -118,6 +120,7 @@ vi.mock('@gnl-books/core', async () => {
     getGoal,
     setGoal,
     addManualBook,
+    editManualBook,
     removeEntry,
     exportGoodreadsCsv,
     getBook,
@@ -206,6 +209,7 @@ beforeEach(() => {
   getGoal.mockReset();
   setGoal.mockReset();
   addManualBook.mockReset();
+  editManualBook.mockReset();
   removeEntry.mockReset();
   exportGoodreadsCsv.mockReset();
   getBook.mockReset();
@@ -1511,6 +1515,47 @@ describe('addManualBook', () => {
   it('is FORBIDDEN before there is a family, without touching the database', async () => {
     expect(code(await run(add(base)))).toBe('FORBIDDEN');
     expect(addManualBook).not.toHaveBeenCalled();
+  });
+});
+
+describe('editManualBook', () => {
+  const family = { familyId: 'family-1' };
+  const code = (r: { errors?: readonly { extensions?: Record<string, unknown> }[] }) => r.errors?.[0]?.extensions?.code;
+  const edit = (fields: string) => `mutation { editManualBook(bookId: "book-1", input: { ${fields} }) { id title subtitle pages isbn13 } }`;
+  const base = 'title: "Homemade", authors: ["Me"]';
+
+  it('changes the book for the caller’s own family and returns it as stored', async () => {
+    editManualBook.mockResolvedValue(true);
+    getBook.mockResolvedValue({ id: 'book-1', title: 'Homemade', subtitle: null, authors: ['Me'], pages: 12, isbn13: '9780545581608' });
+    const result = await run(edit('title: " Homemade ", authors: [" Me "], pages: 12, subtitle: "  "'), family);
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      editManualBook: { id: 'book-1', title: 'Homemade', subtitle: null, pages: 12, isbn13: '9780545581608' },
+    });
+    expect(editManualBook).toHaveBeenCalledWith(db, 'family-1', 'book-1', { title: 'Homemade', authors: ['Me'], pages: 12 });
+  });
+
+  it('answers NOT_FOUND for a book it may not change, without reading it', async () => {
+    editManualBook.mockResolvedValue(false);
+    const result = await run(edit(base), family);
+    expect(code(result)).toBe('NOT_FOUND');
+    expect(result.errors?.[0]?.message).toBe('Book not found');
+    expect(getBook).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a blank title', 'title: " ", authors: ["Me"]'],
+    ['no authors', 'title: "T", authors: []'],
+    ['zero pages', `${base}, pages: 0`],
+    ['a description over 5000 characters', `${base}, description: "${'x'.repeat(5001)}"`],
+  ])('refuses %s as BAD_USER_INPUT, changing nothing', async (_name, fields) => {
+    expect(code(await run(edit(fields), family))).toBe('BAD_USER_INPUT');
+    expect(editManualBook).not.toHaveBeenCalled();
+  });
+
+  it('is FORBIDDEN before there is a family, without touching the database', async () => {
+    expect(code(await run(edit(base)))).toBe('FORBIDDEN');
+    expect(editManualBook).not.toHaveBeenCalled();
   });
 });
 

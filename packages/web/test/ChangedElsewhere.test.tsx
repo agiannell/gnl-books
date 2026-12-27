@@ -32,7 +32,9 @@ const onShelf = (shelf: string, reads: Read[], id = 'e-1', bookId = 'b-1', title
   book: {
     __typename: 'Book',
     id: bookId,
+    sourceId: 's-1',
     title,
+    subtitle: null,
     authors: ['Dav Pilkey'],
     pages: 240,
     releaseYear: 2016,
@@ -246,7 +248,7 @@ describe('the search page after a refusal', () => {
   });
 
   it('forgets what it had added itself, so the next press sends what is shown', async () => {
-    const added = { ...entryFields('CURRENTLY_READING', []), dateAdded: '2026-12-15', book: { ...hit, id: 'b-1', description: null } };
+    const added = { ...entryFields('CURRENTLY_READING', []), dateAdded: '2026-12-15', book: { ...hit, id: 'b-1', subtitle: null, description: null } };
     const reading = { data: { addToShelf: added } };
     const { api, user } = await search({
       SearchShelf: [searchShelf(), searchShelf(shelved('READ', once))],

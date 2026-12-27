@@ -1,7 +1,9 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Grid, Text, TextField } from '@radix-ui/themes';
+import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
+import BookFields from './BookFields.tsx';
+import { EMPTY_BOOK_FIELDS, type FieldProblem, type TypedBook, typedBook } from './bookFields.ts';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
@@ -12,13 +14,6 @@ import { READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 
-/** A whole number from a text box, null when it is empty, or undefined when it is not a number. */
-function wholeNumber(text: string): number | null | undefined {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  return /^\d+$/.test(trimmed) ? Number(trimmed) : undefined;
-}
-
 /** For a book the catalog does not have: type it in and put it on the reader's shelf. */
 export default function ManualAddPage() {
   const { profileId = '' } = useParams();
@@ -27,10 +22,8 @@ export default function ManualAddPage() {
   // Cache only: the header already asks for the family.
   const family = useQuery<FamilyData>(FAMILY, { fetchPolicy: 'cache-only' });
   const reader = family.data?.family.profiles.find((profile) => profile.id === profileId);
-  const [title, setTitle] = useState('');
-  const [authors, setAuthors] = useState('');
-  const [pages, setPages] = useState('');
-  const [year, setYear] = useState('');
+  const [fields, setFields] = useState(EMPTY_BOOK_FIELDS);
+  const [invalid, setInvalid] = useState<FieldProblem | null>(null);
   const [shelf, setShelf] = useState<ShelfName>('TO_READ');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,18 +40,9 @@ export default function ManualAddPage() {
   // details must reuse that book: manual books are not matched up, so a second save would be a duplicate.
   const saved = useRef<{ key: string; bookId: string } | null>(null);
 
-  function typedBook() {
-    const authorList = authors
-      .split(',')
-      .map((name) => name.trim())
-      .filter(Boolean);
-    const pageCount = wholeNumber(pages);
-    const releaseYear = wholeNumber(year);
-    if (!title.trim()) return 'Give the book a title';
-    if (authorList.length === 0) return 'Give at least one author';
-    if (pageCount === undefined) return 'Pages must be a whole number';
-    if (releaseYear === undefined) return 'Year must be a whole number';
-    return { title: title.trim(), authors: authorList, pages: pageCount, releaseYear };
+  function refuse(problem: FieldProblem) {
+    setError(problem.message);
+    setInvalid(problem);
   }
 
   function submit(event: FormEvent) {
@@ -66,14 +50,14 @@ export default function ManualAddPage() {
     if (busy) return;
     setAdded(null);
     closeCelebration();
-    const input = typedBook();
-    if (typeof input === 'string') {
+    const typed = typedBook(fields);
+    if ('problem' in typed) {
       setAsking(false);
-      return setError(input);
+      return refuse(typed.problem);
     }
     setError(null);
     if (shelf === 'READ') setAsking(true);
-    else void add(input);
+    else void add(typed.book);
   }
 
   function finish(answer: FinishAnswer) {
@@ -81,9 +65,9 @@ export default function ManualAddPage() {
     setAsking(false);
     // The question is about to go; keep focus on this form.
     card.current?.focus();
-    const input = typedBook();
-    if (typeof input === 'string') return setError(input);
-    void add(input, finishVariables(answer));
+    const typed = typedBook(fields);
+    if ('problem' in typed) return refuse(typed.problem);
+    void add(typed.book, finishVariables(answer));
   }
 
   function cancel() {
@@ -91,7 +75,7 @@ export default function ManualAddPage() {
     setAsking(false);
   }
 
-  async function add(input: Exclude<ReturnType<typeof typedBook>, string>, finishedOn: ReturnType<typeof finishVariables> = {}) {
+  async function add(input: TypedBook, finishedOn: ReturnType<typeof finishVariables> = {}) {
     const key = JSON.stringify(input);
     setError(null);
     setBusy(true);
@@ -114,10 +98,7 @@ export default function ManualAddPage() {
       if (celebrating) setFinishedTitle(input.title);
       else setAdded(`Added “${input.title}” to ${SHELF_NAMES[shelf]}`);
       saved.current = null;
-      setTitle('');
-      setAuthors('');
-      setPages('');
-      setYear('');
+      setFields(EMPTY_BOOK_FIELDS);
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -135,20 +116,7 @@ export default function ManualAddPage() {
           {/* The question has its own form, so it sits outside this one. */}
           <form onSubmit={submit}>
             <Flex direction="column" gap="4">
-              <Field label="Title">
-                <TextField.Root ref={titleInput} size="3" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
-              </Field>
-              <Field label="Authors, separated by commas">
-                <TextField.Root size="3" value={authors} onChange={(e) => setAuthors(e.target.value)} />
-              </Field>
-              <Grid columns={{ initial: '1', sm: '2' }} gap="4">
-                <Field label="Pages (optional)">
-                  <TextField.Root size="3" value={pages} inputMode="numeric" onChange={(e) => setPages(e.target.value)} />
-                </Field>
-                <Field label="Year published (optional)">
-                  <TextField.Root size="3" value={year} inputMode="numeric" onChange={(e) => setYear(e.target.value)} />
-                </Field>
-              </Grid>
+              <BookFields values={fields} onChange={setFields} problem={invalid} titleRef={titleInput} />
               <Field label="Shelf">
                 <select
                   className="native"

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { withTransaction, type Db } from '../db';
+import { isUuid } from '../ids';
 import type { BookSearchResult } from './types';
 
 // Every book the family touches is copied into our own `books` table, so the
@@ -63,6 +64,44 @@ export async function cacheHardcoverBook(db: Db, book: BookSearchResult): Promis
       .executeTakeFirstOrThrow(),
   );
   return row.id;
+}
+
+export type BookDetails = Pick<
+  BookSearchResult,
+  'title' | 'subtitle' | 'authors' | 'isbn13' | 'isbn10' | 'pages' | 'releaseYear' | 'publisher' | 'description'
+>;
+
+export async function editManualBook(db: Db, familyId: string, bookId: string, book: BookDetails): Promise<boolean> {
+  if (!isUuid(bookId)) return false;
+  return withTransaction(db, async (trx) => {
+    const holders = await trx
+      .selectFrom('shelf_entries as e')
+      .innerJoin('profiles as p', 'p.id', 'e.profile_id')
+      .select('p.family_id')
+      .distinct()
+      .where('e.book_id', '=', bookId)
+      .execute();
+    if (holders.length === 0 || holders.some((holder) => holder.family_id !== familyId)) return false;
+
+    const { numUpdatedRows } = await trx
+      .updateTable('books')
+      .set({
+        title: book.title,
+        subtitle: book.subtitle ?? null,
+        authors: JSON.stringify(book.authors),
+        pages: book.pages ?? null,
+        publisher: book.publisher ?? null,
+        release_year: book.releaseYear ?? null,
+        description: book.description ?? null,
+        // The web form has no ISBN fields, so a missing one is not an emptied one.
+        ...(book.isbn13 && { isbn13: book.isbn13 }),
+        ...(book.isbn10 && { isbn10: book.isbn10 }),
+      })
+      .where('id', '=', bookId)
+      .where('source', '=', 'manual')
+      .executeTakeFirst();
+    return numUpdatedRows > 0n;
+  });
 }
 
 /** A book the catalog could not find, entered by hand. It has no source id, so it is never merged with another. */

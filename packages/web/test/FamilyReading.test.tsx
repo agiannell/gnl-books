@@ -64,7 +64,7 @@ const added = {
       readCount: 0,
       reads: [],
       currentPage: null,
-      book: { ...shelved('b-1', 'TO_READ').book, sourceId: 's-1', releaseYear: null, description: null },
+      book: { ...shelved('b-1', 'TO_READ').book, sourceId: 's-1', subtitle: null, releaseYear: null, description: null },
     },
   },
 };

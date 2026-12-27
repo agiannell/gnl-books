@@ -341,6 +341,21 @@ progress::-moz-progress-bar {
   outline-offset: 2px;
 }
 
+.more-details > summary {
+  min-height: 2.75rem;
+  line-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.book-subtitle {
+  overflow-wrap: anywhere;
+}
+.typed-description {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* Native selects and checkboxes, dressed like the Radix fields beside them. */
 select.native {
   width: 100%;

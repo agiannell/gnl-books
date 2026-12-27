@@ -1,0 +1,91 @@
+export interface BookFieldValues {
+  title: string;
+  authors: string;
+  pages: string;
+  year: string;
+  subtitle: string;
+  publisher: string;
+  description: string;
+}
+
+export const EMPTY_BOOK_FIELDS: BookFieldValues = {
+  title: '',
+  authors: '',
+  pages: '',
+  year: '',
+  subtitle: '',
+  publisher: '',
+  description: '',
+};
+
+// These match the API's limits.
+export const DETAIL_LIMITS = { subtitle: 300, publisher: 200, description: 5000 };
+
+export type DetailField = keyof typeof DETAIL_LIMITS;
+
+export interface FieldProblem {
+  message: string;
+  /** Set when the box is one that can be out of sight. */
+  detail?: DetailField;
+}
+
+export interface TypedBook {
+  title: string;
+  authors: string[];
+  pages: number | null;
+  releaseYear: number | null;
+  subtitle?: string;
+  publisher?: string;
+  description?: string;
+}
+
+/** A whole number from a text box, null when it is empty, or undefined when it is not a number. */
+function wholeNumber(text: string): number | null | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  return /^\d+$/.test(trimmed) ? Number(trimmed) : undefined;
+}
+
+export function typedBook(fields: BookFieldValues): { book: TypedBook } | { problem: FieldProblem } {
+  const title = fields.title.trim();
+  const authors = fields.authors
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const pages = wholeNumber(fields.pages);
+  const releaseYear = wholeNumber(fields.year);
+  if (!title) return { problem: { message: 'Give the book a title' } };
+  if (authors.length === 0) return { problem: { message: 'Give at least one author' } };
+  if (pages === undefined) return { problem: { message: 'Pages must be a whole number' } };
+  if (releaseYear === undefined) return { problem: { message: 'Year must be a whole number' } };
+
+  const book: TypedBook = { title, authors, pages, releaseYear };
+  for (const detail of Object.keys(DETAIL_LIMITS) as DetailField[]) {
+    const text = fields[detail].trim();
+    const limit = DETAIL_LIMITS[detail];
+    const label = detail[0]!.toUpperCase() + detail.slice(1);
+    if (text.length > limit) return { problem: { message: `${label} must be at most ${limit} characters`, detail } };
+    if (text) book[detail] = text;
+  }
+  return { book };
+}
+
+export function bookFieldValues(book: {
+  title: string;
+  authors: string[];
+  pages: number | null;
+  releaseYear: number | null;
+  subtitle: string | null;
+  publisher: string | null;
+  description: string | null;
+}): BookFieldValues {
+  return {
+    title: book.title,
+    authors: book.authors.join(', '),
+    pages: book.pages?.toString() ?? '',
+    year: book.releaseYear?.toString() ?? '',
+    subtitle: book.subtitle ?? '',
+    publisher: book.publisher ?? '',
+    description: book.description ?? '',
+  };
+}

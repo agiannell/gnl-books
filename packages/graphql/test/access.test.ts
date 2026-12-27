@@ -27,6 +27,7 @@ vi.mock('@gnl-books/core', async () => {
     addRead: vi.fn(),
     updateRead: vi.fn(),
     removeRead: vi.fn(),
+    editManualBook: vi.fn(),
     createDb: vi.fn(),
   };
 });
@@ -92,6 +93,7 @@ describe('unauthenticated access', () => {
     ['reviewing a book', { query: 'mutation { reviewBook(shelfEntryId: "e", review: "x") { id } }' }],
     ['logging progress', { query: 'mutation { logProgress(shelfEntryId: "e", pagesRead: 5, source: WEB) { id } }' }],
     ['adding a book by hand', { query: 'mutation { addManualBook(input: { title: "T", authors: ["A"] }) { id } }' }],
+    ['editing a book added by hand', { query: 'mutation { editManualBook(bookId: "b", input: { title: "T", authors: ["A"] }) { id } }' }],
     ['looking up a book', { query: '{ book(id: "b") { title } }' }],
     ['removing a goal', { query: 'mutation { removeGoal(profileId: "p", year: 2026) }' }],
     ['changing a look', { query: 'mutation { updateProfileLook(profileId: "p") { id } }' }],

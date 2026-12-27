@@ -51,6 +51,7 @@ const onShelf = (id: string, title: string, over: Record<string, unknown>) => ({
     id: `b-${id}`,
     sourceId: `s-${id}`,
     title,
+    subtitle: null,
     authors: ['Ann Lee'],
     pages: null,
     releaseYear: null,
