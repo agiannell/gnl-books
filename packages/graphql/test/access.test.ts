@@ -94,7 +94,7 @@ describe('unauthenticated access', () => {
     ['logging progress', { query: 'mutation { logProgress(shelfEntryId: "e", pagesRead: 5, source: WEB) { id } }' }],
     ['adding a book by hand', { query: 'mutation { addManualBook(input: { title: "T", authors: ["A"] }) { id } }' }],
     ['editing a book added by hand', { query: 'mutation { editManualBook(bookId: "b", input: { title: "T", authors: ["A"] }) { id } }' }],
-    ['looking up a book',{ query: '{ book(id: "b") { title } }' }],
+    ['looking up a book', { query: '{ book(id: "b") { title } }' }],
     ['removing a goal', { query: 'mutation { removeGoal(profileId: "p", year: 2026) }' }],
     ['changing a look', { query: 'mutation { updateProfileLook(profileId: "p") { id } }' }],
     ['renaming a profile', { query: 'mutation { renameProfile(profileId: "p", name: "A") { id } }' }],

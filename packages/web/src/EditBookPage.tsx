@@ -38,7 +38,6 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
       return setError(typed.problem.message);
     }
     const change = { mutation: EDIT_MANUAL_BOOK, variables: { bookId: book.id, input: typed.book } };
-    // Whoever has moved on while it was saving stays where they went.
     if (!(await edit(change, setError)) || !onThisPage.current) return;
     // Going back, so that one more Back does not show the book a second time.
     if (cameFromBookPage) void navigate(-1);

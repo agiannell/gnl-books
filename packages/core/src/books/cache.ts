@@ -71,10 +71,6 @@ export type BookDetails = Pick<
   'title' | 'subtitle' | 'authors' | 'isbn13' | 'isbn10' | 'pages' | 'releaseYear' | 'publisher' | 'description'
 >;
 
-/**
- * Replaces the details of a book entered by hand. False when the book is not this family's to
- * change, which reads the same as there being no such book.
- */
 export async function editManualBook(db: Db, familyId: string, bookId: string, book: BookDetails): Promise<boolean> {
   if (!isUuid(bookId)) return false;
   return withTransaction(db, async (trx) => {

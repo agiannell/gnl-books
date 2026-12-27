@@ -999,7 +999,6 @@ builder.mutationType({
       },
     }),
 
-    // Replaces the details, so a field left out is emptied; an ISBN left out is kept.
     editManualBook: t.field({
       type: BookRef,
       authScopes: { inFamily: true },
