@@ -46,7 +46,7 @@ export default function JoinRequestsSection() {
                 <Flex direction="column">
                   <Text weight="medium">{request.email}</Text>
                   <Text size="2" color="gray">
-                    Asked on {formatLocalDay(request.requestedAt)}
+                    Asked on {formatLocalDay(request.requestedAt)}. Runs out on {formatLocalDay(request.expiresAt)}
                   </Text>
                 </Flex>
                 <Flex gap="2">

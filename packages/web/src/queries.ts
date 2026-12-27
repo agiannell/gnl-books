@@ -384,6 +384,19 @@ export interface JoinRequestStatusData {
   me: MeData['me'];
 }
 
+export const JOIN_REQUEST_COUNT = gql`
+  query JoinRequestCount {
+    family {
+      id
+      joinRequestCount
+    }
+  }
+`;
+
+export interface JoinRequestCountData {
+  family: { id: string; joinRequestCount: number };
+}
+
 // Parent-only: the open requests to join this family.
 export const SETTINGS_JOIN_REQUESTS = gql`
   query SettingsJoinRequests {
@@ -393,6 +406,7 @@ export const SETTINGS_JOIN_REQUESTS = gql`
         id
         email
         requestedAt
+        expiresAt
       }
     }
   }
@@ -583,7 +597,7 @@ export interface SettingsTimezoneData {
 }
 
 export interface SettingsJoinRequestsData {
-  family: { id: string; joinRequests: { id: string; email: string; requestedAt: string }[] };
+  family: { id: string; joinRequests: { id: string; email: string; requestedAt: string; expiresAt: string }[] };
 }
 
 export interface FamilyData {

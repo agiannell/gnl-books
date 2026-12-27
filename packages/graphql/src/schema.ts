@@ -11,6 +11,7 @@ import {
   createProfile,
   deleteProfile,
   approveJoinRequest,
+  countJoinRequests,
   denyJoinRequest,
   findJoinRequestExpiry,
   getBook,
@@ -197,6 +198,7 @@ JoinRequestRef.implement({
     // Their verified email, so the parent knows who is asking.
     email: t.exposeString('email'),
     requestedAt: t.string({ resolve: (request) => request.requestedAt.toISOString() }),
+    expiresAt: t.string({ resolve: (request) => request.expiresAt.toISOString() }),
   }),
 });
 
@@ -220,6 +222,11 @@ FamilyRef.implement({
       type: [JoinRequestRef],
       authScopes: { isParent: true },
       resolve: (_family, _args, ctx) => listJoinRequests(ctx.db, ctx.familyId!),
+    }),
+    // Any family member, since "Who's reading?" shows it: a number, never who is asking.
+    joinRequestCount: t.int({
+      authScopes: { inFamily: true },
+      resolve: (_family, _args, ctx) => countJoinRequests(ctx.db, ctx.familyId!),
     }),
     // The zone its dates are kept in (an IANA name). Like `profiles`, always the caller's own family.
     timezone: t.string({

@@ -1,11 +1,17 @@
 import { useQuery } from '@apollo/client/react';
-import { GearIcon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
+import { EnvelopeClosedIcon, GearIcon } from '@radix-ui/react-icons';
+import { Button, Callout, Card, Flex, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { type LatestRead, latestReads } from './currentReads.ts';
 import PageHeading from './PageHeading.tsx';
-import { CURRENT_READS, type CurrentReadsData, type ProfileSummary } from './queries.ts';
+import {
+  CURRENT_READS,
+  type CurrentReadsData,
+  JOIN_REQUEST_COUNT,
+  type JoinRequestCountData,
+  type ProfileSummary,
+} from './queries.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
 import { readerColor } from './readerLook.ts';
 
@@ -46,6 +52,27 @@ function ReaderCard({ profile, reading }: { profile: ProfileSummary; reading: La
   );
 }
 
+function JoinRequestNote() {
+  // Never from the cache: a number from before a parent answered would bring the note back.
+  const { data } = useQuery<JoinRequestCountData>(JOIN_REQUEST_COUNT, { fetchPolicy: 'network-only' });
+  const count = data?.family.joinRequestCount;
+  if (!count) return null;
+  return (
+    <Callout.Root highContrast>
+      <Callout.Icon>
+        <EnvelopeClosedIcon />
+      </Callout.Icon>
+      <Callout.Text>
+        {count === 1 ? 'Someone is' : `${count} people are`} asking to join your family. A parent can answer in{' '}
+        <ThemeLink asChild highContrast underline="always">
+          <Link to="/settings">Parent settings</Link>
+        </ThemeLink>
+        .
+      </Callout.Text>
+    </Callout.Root>
+  );
+}
+
 /** "Who's reading?": one big tap target per profile. The choice is only a convenience, not a security boundary. */
 export default function ProfilePicker({ familyName, profiles }: { familyName: string; profiles: ProfileSummary[] }) {
   // Asked apart from the family, so choosing a reader never waits for it or depends on it.
@@ -68,6 +95,8 @@ export default function ProfilePicker({ familyName, profiles }: { familyName: st
           </li>
         ))}
       </ul>
+      {/* Below the cards, so that arriving late it moves none of them. */}
+      <JoinRequestNote />
       {profiles.length === 1 && (
         <Text as="p" size="3">
           <ThemeLink asChild highContrast underline="always">

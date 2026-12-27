@@ -13,6 +13,7 @@ export {
 export { AlreadyBootstrappedError, bootstrapFamily, TooManyFamiliesError } from './bootstrap';
 export {
   approveJoinRequest,
+  countJoinRequests,
   denyJoinRequest,
   findJoinRequestExpiry,
   listJoinRequests,

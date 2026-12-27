@@ -27,6 +27,7 @@ export interface JoinRequest {
   /** The requester's verified email, shown to the parent so they know who is asking. */
   email: string;
   requestedAt: Date;
+  expiresAt: Date;
 }
 
 /** Emails are compared trimmed and lower-cased, and stored that way. */
@@ -35,6 +36,19 @@ export const normalizeEmail = (email: string): string => email.trim().toLowerCas
 // The cut-off is computed by the database, so it agrees with `created_at`'s clock.
 const daysAgo = (days: number) => sql<Date>`now() - ${sql.lit(`${days} days`)}::interval`;
 const alive = daysAgo(REQUEST_LIFETIME_DAYS);
+
+function expiryOf(createdAt: Date | string): Date {
+  const expiry = new Date(createdAt);
+  expiry.setUTCDate(expiry.getUTCDate() + REQUEST_LIFETIME_DAYS);
+  return expiry;
+}
+
+const openRequests = (db: Db, familyId: string) =>
+  db
+    .selectFrom('join_requests')
+    .where('family_id', '=', familyId)
+    .where('denied_at', 'is', null)
+    .where('created_at', '>', alive);
 
 // The row has to change, so that this person's other transactions conflict with this one.
 async function takeTurn(trx: Transaction<DB>, cognitoSub: string) {
@@ -137,15 +151,21 @@ export async function requestToJoin(
 
 /** The family's open requests, oldest first. */
 export async function listJoinRequests(db: Db, familyId: string): Promise<JoinRequest[]> {
-  const rows = await db
-    .selectFrom('join_requests')
-    .select(['id', 'email', 'created_at'])
-    .where('family_id', '=', familyId)
-    .where('denied_at', 'is', null)
-    .where('created_at', '>', alive)
-    .orderBy('created_at')
-    .execute();
-  return rows.map((r) => ({ id: r.id, email: r.email, requestedAt: new Date(r.created_at) }));
+  const rows = await openRequests(db, familyId).select(['id', 'email', 'created_at']).orderBy('created_at').execute();
+  return rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    requestedAt: new Date(r.created_at),
+    expiresAt: expiryOf(r.created_at),
+  }));
+}
+
+/** How many requests {@link listJoinRequests} would list, for those who may not see who is asking. */
+export async function countJoinRequests(db: Db, familyId: string): Promise<number> {
+  const { n } = await openRequests(db, familyId)
+    .select((eb) => eb.fn.countAll<string>().as('n'))
+    .executeTakeFirstOrThrow();
+  return Number(n);
 }
 
 /**
@@ -239,8 +259,5 @@ export async function findJoinRequestExpiry(db: Db, cognitoSub: string): Promise
     .limit(1)
     .executeTakeFirst();
   if (!latest || latest.denied_at) return null;
-
-  const expiry = new Date(latest.created_at);
-  expiry.setUTCDate(expiry.getUTCDate() + REQUEST_LIFETIME_DAYS);
-  return expiry;
+  return expiryOf(latest.created_at);
 }
