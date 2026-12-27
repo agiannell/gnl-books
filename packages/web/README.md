@@ -14,7 +14,15 @@ yarn test --project web                  # from the repo root
 
 From the repo root, `yarn build:web` runs the build. The CDK stack publishes `dist/`, so it must exist before any `cdk synth`, `diff` or `deploy`.
 
-The dev server proxies `/graphql` to the **deployed** API at books.gnlfamily.com, so local development reads and writes real data under your real sign-in. The port is fixed at 5173 because the Cognito app client lists exactly that callback URL.
+To try a change, start with `yarn demo` at the repo root: it needs no account and touches no real data (see the [root README](../../README.md#trying-it-without-an-account-the-demo)).
+
+The dev server signs in through the real Cognito and proxies `/graphql` to an API on this machine, `http://localhost:4000` (see [`packages/graphql`](../graphql#running-locally)). `GNL_BOOKS_API` names another one, and the dev server prints which it uses:
+
+```bash
+GNL_BOOKS_API=https://books.gnlfamily.com yarn workspace @gnl-books/web dev   # the live site: real data
+```
+
+A local API whose `DSQL_ENDPOINT` is the live cluster reads and writes real data too. The port is fixed at 5173 because the Cognito app client lists exactly that callback URL.
 
 ## Configuration
 

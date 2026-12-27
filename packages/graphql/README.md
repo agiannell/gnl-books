@@ -40,7 +40,7 @@ The dev server needs AWS credentials (it mints a database token and calls Cognit
 | `HARDCOVER_API_KEY` | The Hardcover token for book search. In the Lambda it comes from Secrets Manager. |
 | `DSQL_USER` | Optional. Set to `gnl_books_app` to connect as the limited role; otherwise it connects as `admin`. |
 
-The web dev server proxies `/graphql` to the **deployed** API, not to this one. To point it here, change the proxy target in `packages/web/vite.config.ts` to `http://localhost:4000` while you work.
+To try a change on screen, `yarn demo` at the repo root is simpler and needs none of this. The [web dev server](../web#commands) proxies `/graphql` to this server unless `GNL_BOOKS_API` names another. With `DSQL_ENDPOINT` set to the live cluster, this server reads and writes real data.
 
 ## Testing
 

@@ -69,13 +69,15 @@ Only sign-in, the database (Postgres in the Node process, through [PGlite](https
 - Hardcover's results, errors and covers
 - the site's content security policy
 
-### Running the app against the deployed API
+### Running the web dev server
+
+For most changes, use the demo above. The dev server is for what needs a real sign-in:
 
 ```bash
 yarn workspace @gnl-books/web dev      # http://localhost:5173
 ```
 
-Note that the dev server proxies `/graphql` to the **deployed** API, so a local session reads and writes the real data under your real sign-in. To run the API locally as well, see [`packages/graphql`](packages/graphql#running-locally).
+It proxies `/graphql` to an API on this machine (see [`packages/graphql`](packages/graphql#running-locally)). To use the deployed one, set `GNL_BOOKS_API=https://books.gnlfamily.com`: the session then reads and writes the real data under your real sign-in. A local API connected to the live database does too.
 
 ## Deploying
 
