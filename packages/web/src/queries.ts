@@ -486,17 +486,20 @@ export const ADD_TO_SHELF = gql`
       dateUnknown: $dateUnknown
       seenRead: $seenRead
     ) {
-      id
-      shelf
-      rating
-      dateStarted
-      dateRead
-      readCount
-      currentPage
-      reads {
+      ${ENTRY_FIELDS}
+      # The entry can be new to the cached shelf, so this needs all that any reader of a shelf asks for.
+      dateAdded
+      book {
         id
-        dateStarted
-        dateRead
+        sourceId
+        title
+        authors
+        pages
+        releaseYear
+        coverUrl
+        seriesName
+        seriesPosition
+        description
       }
     }
   }

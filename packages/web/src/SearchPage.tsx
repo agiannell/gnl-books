@@ -4,6 +4,7 @@ import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
+import { NEVER_REREAD } from './apollo.ts';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
@@ -39,7 +40,8 @@ function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedS
   cache.updateQuery<SearchShelfData>({ query: SEARCH_SHELF, variables: { id: profileId } }, (cached) => {
     if (!cached?.profile) return;
     const others = cached.profile.shelf.filter((other) => other.id !== entry.id);
-    return { profile: { ...cached.profile, shelf: [...others, entry] } };
+    // First, as the API lists the latest change first.
+    return { profile: { ...cached.profile, shelf: [entry, ...others] } };
   });
 }
 
@@ -139,12 +141,11 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       const bookId = imported.data?.importBook.id;
       if (!bookId) throw new Error('The book could not be saved');
       const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
-        const saved = await client.mutate<{ addToShelf: SavedEntry }>({
+        const saved = await client.mutate<{ addToShelf: SavedEntry & CachedShelfEntry }>({
           mutation: ADD_TO_SHELF,
           variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
         });
-        const book = { __typename: 'Book', id: bookId, sourceId: hit.sourceId };
-        keepOnCachedShelf(client.cache, profileId, { ...saved.data!.addToShelf, book });
+        keepOnCachedShelf(client.cache, profileId, saved.data!.addToShelf);
         return saved.data!.addToShelf;
       });
       setOutcome(celebrating ? null : { kind: 'added', text: done });
@@ -282,7 +283,11 @@ export default function SearchPage() {
     setText(query);
   }
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
-  const searchQuery = useQuery<{ searchBooks: SearchHit[] }>(SEARCH_BOOKS, { variables: { query }, skip: !query });
+  const searchQuery = useQuery<{ searchBooks: SearchHit[] }>(SEARCH_BOOKS, {
+    variables: { query },
+    skip: !query,
+    context: NEVER_REREAD,
+  });
   const searching = searchQuery.loading;
   const books = searchQuery.data?.searchBooks;
   // `query` still holds the old words for a second press that lands before the redraw.
@@ -313,7 +318,7 @@ export default function SearchPage() {
     const words = text.trim();
     if (!words || words === pushedWords.current) return;
     if (words === query) return void searchQuery.refetch().catch(() => undefined);
-    // Pressing Search asks the catalog, even for words it has already answered.
+    // Not `network-only` on the query, which would also ask again on going back.
     client.cache.evict({ id: 'ROOT_QUERY', fieldName: 'searchBooks', args: { query: words } });
     pushedWords.current = words;
     void setSearchParams({ q: words }, { preventScrollReset: true });
