@@ -160,7 +160,6 @@ export async function listJoinRequests(db: Db, familyId: string): Promise<JoinRe
   }));
 }
 
-/** How many requests {@link listJoinRequests} would list, for those who may not see who is asking. */
 export async function countJoinRequests(db: Db, familyId: string): Promise<number> {
   const { n } = await openRequests(db, familyId)
     .select((eb) => eb.fn.countAll<string>().as('n'))

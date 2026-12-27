@@ -223,7 +223,7 @@ FamilyRef.implement({
       authScopes: { isParent: true },
       resolve: (_family, _args, ctx) => listJoinRequests(ctx.db, ctx.familyId!),
     }),
-    // Any family member, since "Who's reading?" shows it: a number, never who is asking.
+    // Not behind the PIN, because "Who's reading?" shows it.
     joinRequestCount: t.int({
       authScopes: { inFamily: true },
       resolve: (_family, _args, ctx) => countJoinRequests(ctx.db, ctx.familyId!),
