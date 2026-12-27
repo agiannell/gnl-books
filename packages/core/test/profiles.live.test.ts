@@ -4,6 +4,7 @@ import { bootstrapFamily } from '../src/bootstrap';
 import { createDb, type Db } from '../src/db';
 import {
   createProfile,
+  editProfile,
   getProfile,
   listProfiles,
   MAX_PROFILES,
@@ -100,11 +101,20 @@ describe.skipIf(!endpoint)('profiles (live)', () => {
     expect(await getProfile(db, familyId, sam.id)).toEqual({ ...sam, name: 'Sam' });
   });
 
+  it('gives and takes the parent label along with the name, keeping their look', async () => {
+    const familyId = await newFamily();
+    const sam = await createProfile(db, familyId, { name: 'Sma', emoji: '🦊' });
+    expect(await editProfile(db, familyId, sam.id, { name: 'Sam', isParent: true })).toEqual({ ...sam, name: 'Sam', isParent: true });
+    await editProfile(db, familyId, sam.id, { name: 'Sam', isParent: false });
+    expect(await getProfile(db, familyId, sam.id)).toEqual({ ...sam, name: 'Sam' });
+  });
+
   it('never changes another family’s reader', async () => {
     const a = await newFamily('Alice');
     const b = await newFamily('Bob');
     const [bob] = await listProfiles(db, b);
     expect(await renameProfile(db, a, bob!.id, 'Mallory')).toBeUndefined();
+    expect(await editProfile(db, a, bob!.id, { name: 'Mallory', isParent: false })).toBeUndefined();
     expect(await updateProfileLook(db, a, bob!.id, { emoji: '🦊', color: null })).toBeUndefined();
     expect(await getProfile(db, b, bob!.id)).toEqual(bob);
   });

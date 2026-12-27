@@ -27,6 +27,7 @@ import {
   setFamilyTimezone,
   getGoal,
   getProfile,
+  editProfile,
   LastProfileError,
   listProfiles,
   removeGoal,
@@ -685,6 +686,19 @@ builder.mutationType({
       },
     }),
 
+    editProfile: t.field({
+      type: ProfileRef,
+      authScopes: { isParent: true },
+      args: { profileId: t.arg.id(), name: t.arg.string(), isParent: t.arg.boolean() },
+      resolve: async (_root, args, ctx) => {
+        const name = requireName(args.name, 'Name');
+        const profile = await editProfile(ctx.db, ctx.familyId!, String(args.profileId), { name, isParent: args.isParent });
+        if (!profile) throw profileNotFound();
+        return profile;
+      },
+    }),
+
+    // Kept for one release, for pages opened before editProfile.
     renameProfile: t.field({
       type: ProfileRef,
       authScopes: { isParent: true },
