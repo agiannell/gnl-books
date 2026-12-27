@@ -1,6 +1,6 @@
 import { gql } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -145,6 +145,19 @@ describe('BookPage', () => {
       await user.click(screen.getByRole('button', { name: 'Clear rating' }));
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Clear rating' })).toBeNull());
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', rating: null });
+    });
+
+    // What this guards against is an unhandled rejection, which fails the run.
+    it('raises nothing when the page is left while “Clear rating” is being saved', async () => {
+      let answer: () => void = () => {};
+      const cleared = new Promise((resolve) => (answer = () => resolve(reply('rateBook'))));
+      const api = renderAt(PATH, { BookPage: bookPage({ rating: 4 }), RateBook: () => cleared });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Clear rating' }));
+      cleanup();
+      await act(async () => answer());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(names(api)).toContain('RateBook');
     });
 
     it('fills exactly as many stars as the rating', async () => {
