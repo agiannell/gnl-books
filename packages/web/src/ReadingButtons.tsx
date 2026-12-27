@@ -46,7 +46,12 @@ export function StartButton({ label, start, busy, buttonRef }: {
   );
 }
 
-export function StopReadingAgain({ stop, busy, pageLogged }: { stop: Press; busy: boolean; pageLogged: boolean }) {
+export function StopReadingAgain({ stop, busy, pageLogged, onAsk }: {
+  stop: Press;
+  busy: boolean;
+  pageLogged: boolean;
+  onAsk: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
@@ -79,8 +84,9 @@ export function StopReadingAgain({ stop, busy, pageLogged }: { stop: Press; busy
         aria-disabled={busy}
         data-disabled={busy || undefined}
         onClick={(event) => {
-          if (pageLogged) setConfirming(true);
-          else send(event);
+          if (!pageLogged) return send(event);
+          onAsk();
+          setConfirming(true);
         }}
       >
         Stop reading it again

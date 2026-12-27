@@ -23,7 +23,7 @@ export function Panel({ id, title, headingRef, children }: {
   return (
     <Card asChild size="3">
       <section aria-labelledby={id}>
-        <Flex direction="column" gap="3">
+        <Flex direction="column" gap="3" className="panel">
           <Heading as="h2" size="4" id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="below-header">
             {title}
           </Heading>
@@ -77,6 +77,32 @@ export function Status({ children }: { children: ReactNode }) {
       </Callout.Icon>
       <Callout.Text>{children}</Callout.Text>
     </Callout.Root>
+  );
+}
+
+/**
+ * One line saying a change worked. `reserved` keeps its height while empty; `silent` is for where
+ * something else announces the same words.
+ */
+export function Confirmation({ children, reserved, silent }: {
+  children: string | false | null;
+  reserved?: boolean;
+  silent?: boolean;
+}) {
+  return (
+    // On the page even when empty, or a screen reader can miss what appears in it.
+    <div
+      role={silent ? undefined : 'status'}
+      aria-hidden={silent}
+      className={reserved ? 'confirmation reserved-line' : 'confirmation'}
+    >
+      {children ? (
+        <>
+          <CheckCircledIcon aria-hidden="true" />
+          {children}
+        </>
+      ) : null}
+    </div>
   );
 }
 
