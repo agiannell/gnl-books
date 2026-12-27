@@ -1,8 +1,9 @@
+import type { ApolloCache } from '@apollo/client';
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
@@ -13,7 +14,6 @@ import PageHeading from './PageHeading.tsx';
 import {
   ADD_TO_SHELF,
   IMPORT_BOOK,
-  type Read,
   SEARCH_BOOKS,
   SEARCH_SHELF,
   type SearchHit,
@@ -21,7 +21,7 @@ import {
   type ShelfName,
 } from './queries.ts';
 import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES } from './shelfMoves.ts';
-import { describeError, isConflict } from './errors.ts';
+import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import YearAndPages from './YearAndPages.tsx';
@@ -29,10 +29,24 @@ import YearAndPages from './YearAndPages.tsx';
 // Matches the API's limit on a search.
 const MAX_QUERY_LENGTH = 200;
 
+function searchedWords(param: string | null): string {
+  const words = param?.trim() ?? '';
+  return words.length <= MAX_QUERY_LENGTH ? words : '';
+}
+
+// Going back shows the cached shelf first, and a mutation does not add a new entry to it.
+function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedShelfEntry) {
+  cache.updateQuery<SearchShelfData>({ query: SEARCH_SHELF, variables: { id: profileId } }, (cached) => {
+    if (!cached?.profile) return;
+    const others = cached.profile.shelf.filter((other) => other.id !== entry.id);
+    return { profile: { ...cached.profile, shelf: [...others, entry] } };
+  });
+}
+
 /** What happened the last time a button on this hit was pressed. */
 type Outcome = { kind: 'adding' } | { kind: 'added'; text: string } | { kind: 'failed'; message: string };
 
-type Shelved = { shelf: ShelfName; dateRead: string | null; readCount: number; reads: Read[]; book: { id: string } };
+type CachedShelfEntry = NonNullable<SearchShelfData['profile']>['shelf'][number];
 
 type Pending =
   | { kind: 'move'; shelf: ShelfName; question: string }
@@ -43,7 +57,7 @@ interface HitProps {
   hit: SearchHit;
   profileId: string;
   readerName: string;
-  shelved: Shelved | undefined;
+  shelved: CachedShelfEntry | undefined;
   firstChoice: FinishChoice;
   onChoice: (choice: FinishChoice) => void;
   // Until the server has answered, "not on the shelf" cannot be told apart from "not checked yet",
@@ -55,8 +69,6 @@ interface HitProps {
 function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelfLoaded, reloadShelf }: HitProps) {
   const client = useApolloClient();
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  // Set once this page shelves the book: the shelf query is not refetched, so it misses new entries.
-  const [added, setAdded] = useState<Shelved | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const moveButton = useRef<HTMLButtonElement>(null);
@@ -64,12 +76,11 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const title = useRef<HTMLDivElement>(null);
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const shelfButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
-  const current = added ?? shelved;
-  const currentShelf = current?.shelf;
+  const currentShelf = shelved?.shelf;
   const seriesText = seriesLabel(hit);
 
   // A question asked about the book as it was on the shelf must not be answered once that has changed.
-  const onShelfNow = current && `${current.shelf} ${current.dateRead} ${current.readCount}`;
+  const onShelfNow = shelved && `${shelved.shelf} ${shelved.dateRead} ${shelved.readCount}`;
   const [onShelfBefore, setOnShelfBefore] = useState(onShelfNow);
   const [closedUnderReader, setClosedUnderReader] = useState(0);
   if (onShelfNow !== onShelfBefore) {
@@ -95,9 +106,9 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       setOutcome(null);
       return setPending({ kind: 'finish' });
     }
-    const notice = current ? keptOnReadNotice(current.shelf, shelf, current.readCount) : null;
-    if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: current!.book.id });
-    const question = current ? moveQuestion(current.shelf, shelf, current) : null;
+    const notice = shelved ? keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) : null;
+    if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: shelved!.book.id });
+    const question = shelved ? moveQuestion(shelved.shelf, shelf, shelved) : null;
     if (question) setPending({ kind: 'move', shelf, question });
     else void add(shelf);
   }
@@ -130,17 +141,15 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
         const saved = await client.mutate<{ addToShelf: SavedEntry }>({
           mutation: ADD_TO_SHELF,
-          variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(current) },
+          variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
         });
-        const { dateRead, readCount, reads } = saved.data!.addToShelf;
-        setAdded({ shelf, dateRead, readCount, reads, book: { id: bookId } });
+        const book = { __typename: 'Book', id: bookId, sourceId: hit.sourceId };
+        keepOnCachedShelf(client.cache, profileId, { ...saved.data!.addToShelf, book });
         return saved.data!.addToShelf;
       });
       setOutcome(celebrating ? null : { kind: 'added', text: done });
     } catch (error) {
       setOutcome({ kind: 'failed', message: describeError(error) });
-      // What this page saved is out of date too, and would otherwise stand over the reload.
-      if (isConflict(error)) setAdded(null);
       // The save may have reached the server even though the reply did not.
       reloadShelf();
     }
@@ -165,9 +174,17 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                 </Text>
               )}
               <YearAndPages releaseYear={hit.releaseYear} pages={hit.pages} as="div" size="2" />
-              {currentShelf && (
+              {shelved && (
                 <Text as="div" size="2">
-                  On {readerName}’s shelf: <Strong>{SHELF_NAMES[currentShelf]}</Strong>
+                  On {readerName}’s shelf: <Strong>{SHELF_NAMES[shelved.shelf]}</Strong>
+                  {pending?.kind !== 'kept' && (
+                    <>
+                      {' · '}
+                      <TextLink to={`/p/${profileId}/book/${shelved.book.id}`} aria-label={`Open the book: ${hit.title}`}>
+                        Open the book
+                      </TextLink>
+                    </>
+                  )}
                 </Text>
               )}
               <Flex gap="2" wrap="wrap" mt="2">
@@ -255,12 +272,24 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
 export default function SearchPage() {
   const { profileId = '' } = useParams();
   const client = useApolloClient();
-  const [text, setText] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { search: addressSearch } = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = searchedWords(searchParams.get('q'));
+  const [text, setText] = useState(query);
+  const [queryBefore, setQueryBefore] = useState(query);
+  if (query !== queryBefore) {
+    setQueryBefore(query);
+    setText(query);
+  }
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
-  // Null until a search has run, so "no results" is not shown before anyone has searched.
-  const [hits, setHits] = useState<{ query: string; books: SearchHit[] } | null>(null);
+  const searchQuery = useQuery<{ searchBooks: SearchHit[] }>(SEARCH_BOOKS, { variables: { query }, skip: !query });
+  const searching = searchQuery.loading;
+  const books = searchQuery.data?.searchBooks;
+  // `query` still holds the old words for a second press that lands before the redraw.
+  const pushedWords = useRef<string | null>(null);
+  useEffect(() => {
+    pushedWords.current = null;
+  }, [query]);
   const shelfQuery = useQuery<SearchShelfData>(SEARCH_SHELF, {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
@@ -269,7 +298,7 @@ export default function SearchPage() {
   // Not loaded while a cached copy is showing: it can miss books shelved since it was cached.
   const shelfLoaded = Boolean(reader) && !shelfQuery.loading && !shelfQuery.error;
   const shelfBySourceId = useMemo(() => {
-    const shelves = new Map<string, Shelved>();
+    const shelves = new Map<string, CachedShelfEntry>();
     for (const entry of reader?.shelf ?? []) {
       if (entry.book.sourceId) shelves.set(entry.book.sourceId, entry);
     }
@@ -279,25 +308,15 @@ export default function SearchPage() {
   // A failed reload shows through shelfQuery.error, so the rejected promise has nothing more to say.
   const reloadShelf = () => void shelfQuery.refetch().catch(() => undefined);
 
-  async function search(event: FormEvent) {
+  function search(event: FormEvent) {
     event.preventDefault();
-    const query = text.trim();
-    if (!query || searching) return;
-    setSearching(true);
-    setError(null);
-    try {
-      // Always ask the catalog: a second search for the same words should not be answered from a cache.
-      const result = await client.query<{ searchBooks: SearchHit[] }>({
-        query: SEARCH_BOOKS,
-        variables: { query },
-        fetchPolicy: 'network-only',
-      });
-      setHits({ query, books: result.data?.searchBooks ?? [] });
-    } catch (e) {
-      setError(describeError(e));
-    } finally {
-      setSearching(false);
-    }
+    const words = text.trim();
+    if (!words || words === pushedWords.current) return;
+    if (words === query) return void searchQuery.refetch().catch(() => undefined);
+    // Pressing Search asks the catalog, even for words it has already answered.
+    client.cache.evict({ id: 'ROOT_QUERY', fieldName: 'searchBooks', args: { query: words } });
+    pushedWords.current = words;
+    void setSearchParams({ q: words }, { preventScrollReset: true });
   }
 
   // The API answers null for another family's id and for a malformed one alike.
@@ -308,7 +327,7 @@ export default function SearchPage() {
       <PageHeading titleParts={['Find a book', reader?.name]} size={{ initial: '7', sm: '8' }}>
         Find a book
       </PageHeading>
-      <form onSubmit={(event) => void search(event)}>
+      <form onSubmit={search}>
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 16rem' }}>
             <Field label="Title, author or ISBN">
@@ -324,7 +343,7 @@ export default function SearchPage() {
               </TextField.Root>
             </Field>
           </div>
-          <Button type="submit" size="3" disabled={searching || !text.trim()}>
+          <Button type="submit" size="3" disabled={!text.trim() || (searching && text.trim() === query)}>
             Search
           </Button>
         </Flex>
@@ -338,14 +357,14 @@ export default function SearchPage() {
         </Flex>
       )}
       {searching && <Loading>Searching…</Loading>}
-      {error && <Alert>{error}</Alert>}
-      {hits &&
+      {searchQuery.error && !searching && <Alert>{describeError(searchQuery.error)}</Alert>}
+      {books &&
         !searching &&
-        (hits.books.length === 0 ? (
-          <Text color="gray">No books found for “{hits.query}”.</Text>
+        (books.length === 0 ? (
+          <Text color="gray">No books found for “{query}”.</Text>
         ) : (
-          <ul className="card-list">
-            {hits.books.map((hit) => (
+          <ul key={query} className="card-list">
+            {books.map((hit) => (
               <Hit
                 key={hit.sourceId ?? hit.title}
                 hit={hit}
@@ -361,7 +380,7 @@ export default function SearchPage() {
           </ul>
         ))}
       <Text>
-        Can’t find it? <TextLink to={`/p/${profileId}/add`}>Add it yourself</TextLink>
+        Can’t find it? <TextLink to={{ pathname: `/p/${profileId}/add`, search: addressSearch }}>Add it yourself</TextLink>
       </Text>
       <Flex>
         <Button asChild variant="ghost" color="gray">

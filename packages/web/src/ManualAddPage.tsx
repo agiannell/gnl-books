@@ -1,7 +1,7 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Grid, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
@@ -23,6 +23,7 @@ function wholeNumber(text: string): number | null | undefined {
 export default function ManualAddPage() {
   const { profileId = '' } = useParams();
   const client = useApolloClient();
+  const { search: addressSearch } = useLocation();
   // Cache only: the header already asks for the family.
   const family = useQuery<FamilyData>(FAMILY, { fetchPolicy: 'cache-only' });
   const reader = family.data?.family.profiles.find((profile) => profile.id === profileId);
@@ -188,7 +189,7 @@ export default function ManualAddPage() {
         </Flex>
       </Card>
       <Text>
-        <TextLink to={`/p/${profileId}/search`}>Back to search</TextLink> ·{' '}
+        <TextLink to={{ pathname: `/p/${profileId}/search`, search: addressSearch }}>Back to search</TextLink> ·{' '}
         <TextLink to={`/p/${profileId}`}>Back to the shelves</TextLink>
       </Text>
     </Flex>

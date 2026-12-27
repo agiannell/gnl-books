@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -38,7 +38,7 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
       <RouterProvider router={router} />
     </ApolloProvider>,
   );
-  return api;
+  return { ...api, router };
 };
 
 const hit = (sourceId: string | null, over: Record<string, unknown> = {}) => ({
@@ -527,5 +527,162 @@ describe('SearchPage', () => {
     await screen.findByRole('status');
     await user.click(screen.getByRole('link', { name: 'Back to the shelves' }));
     expect(await screen.findByText('Want to read (1)')).toBeTruthy();
+  });
+
+  describe('keeping a search', () => {
+    const box = () => screen.getByLabelText(/title, author or isbn/i) as HTMLInputElement;
+    const searches = (api: ReturnType<typeof renderAt>) => variablesOf(api, 'SearchBooks');
+    const back = (api: ReturnType<typeof renderAt>) => act(() => api.router.navigate(-1));
+    const searchAgain = async (user: ReturnType<typeof userEvent.setup>, words: string) => {
+      await user.clear(box());
+      await user.type(box(), `${words}{Enter}`);
+    };
+
+    it('puts the searched words in the address, without moving the page or leaving the box', async () => {
+      const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')) });
+      const user = userEvent.setup();
+      await user.type(box(), '  dog man {Enter}');
+      await screen.findByText('Title s-1');
+      expect(api.router.state.location.search).toBe('?q=dog+man');
+      expect(api.router.state.preventScrollReset).toBe(true);
+      expect(document.activeElement).toBe(box());
+    });
+
+    it('shows the words and results of an address that is opened', async () => {
+      const api = renderAt('/p/p-2/search?q=dog%20man', { SearchBooks: results(hit('s-1')) });
+      expect(await screen.findByText('Title s-1')).toBeTruthy();
+      expect(box().value).toBe('dog man');
+      expect(searches(api)).toEqual([{ query: 'dog man' }]);
+    });
+
+    it.each([
+      ['no words', ''],
+      ['blank words', '?q=%20%20'],
+      ['words over the limit', `?q=${'a'.repeat(201)}`],
+    ])('shows the empty page and sends nothing for an address with %s', async (_case, search) => {
+      const api = renderAt(`/p/p-2/search${search}`, {});
+      await waitFor(() => expect(api.calls.map((call) => call.operationName)).toContain('SearchShelf'));
+      expect(box().value).toBe('');
+      expect(screen.queryByText(/searching|no books found/i)).toBeNull();
+      expect(searches(api)).toEqual([]);
+    });
+
+    it('goes back to an earlier search at once, without asking again', async () => {
+      const api = renderAt('/p/p-2/search', { SearchBooks: [results(hit('s-1')), results(hit('s-2'))] });
+      const user = await search('first');
+      await screen.findByText('Title s-1');
+      await searchAgain(user, 'second');
+      await screen.findByText('Title s-2');
+      await back(api);
+      expect(screen.getByText('Title s-1')).toBeTruthy();
+      expect(screen.queryByText('Title s-2')).toBeNull();
+      expect(box().value).toBe('first');
+      expect(searches(api)).toHaveLength(2);
+    });
+
+    it('asks the catalog again when Search is pressed for words answered earlier', async () => {
+      renderAt('/p/p-2/search', {
+        SearchBooks: [results(hit('s-1')), results(hit('s-2')), results(hit('s-3'))],
+      });
+      const user = await search('first');
+      await screen.findByText('Title s-1');
+      await searchAgain(user, 'second');
+      await screen.findByText('Title s-2');
+      await searchAgain(user, 'first');
+      expect(await screen.findByText('Title s-3')).toBeTruthy();
+    });
+
+    it('adds no step for the Back button when the same words are searched again', async () => {
+      const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')) });
+      const user = await search('title');
+      await screen.findByText('Title s-1');
+      await user.click(screen.getByRole('button', { name: 'Search' }));
+      await waitFor(() => expect(searches(api)).toHaveLength(2));
+      await back(api);
+      expect(api.router.state.location.search).toBe('');
+      expect(box().value).toBe('');
+      expect(screen.queryByText('Title s-1')).toBeNull();
+    });
+
+    it('adds one step for two presses that land before the page is redrawn', async () => {
+      const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')) });
+      const user = userEvent.setup();
+      await user.type(box(), 'title');
+      await act(async () => {
+        box().form!.requestSubmit();
+        box().form!.requestSubmit();
+      });
+      await screen.findByText('Title s-1');
+      await back(api);
+      expect(api.router.state.location.search).toBe('');
+    });
+
+    it('never lets a late answer replace a newer search', async () => {
+      let answerFirst = (_reply: unknown) => {};
+      renderAt('/p/p-2/search', {
+        SearchBooks: [() => new Promise((resolve) => (answerFirst = resolve)), results(hit('s-2'))],
+      });
+      const user = await search('first');
+      await searchAgain(user, 'second');
+      await screen.findByText('Title s-2');
+      await act(async () => answerFirst(results(hit('s-1'))));
+      expect(screen.getByText('Title s-2')).toBeTruthy();
+      expect(screen.queryByText('Title s-1')).toBeNull();
+    });
+
+    it('goes back to the results from before a failed search', async () => {
+      const refused = { errors: [{ message: 'Book search is busy', extensions: { code: 'BOOK_SOURCE_RATE_LIMITED' } }] };
+      const api = renderAt('/p/p-2/search', { SearchBooks: [results(hit('s-1')), refused] });
+      const user = await search('first');
+      await screen.findByText('Title s-1');
+      await searchAgain(user, 'second');
+      await screen.findByRole('alert');
+      expect(screen.queryByText('Title s-1')).toBeNull();
+      await back(api);
+      expect(screen.getByText('Title s-1')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('keeps the search through “Add it yourself” and back', async () => {
+      renderAt('/p/p-2/search?q=title', { SearchBooks: results(hit('s-1')) });
+      const user = userEvent.setup();
+      await screen.findByText('Title s-1');
+      await user.click(screen.getByRole('link', { name: 'Add it yourself' }));
+      await user.click(await screen.findByRole('link', { name: 'Back to search' }));
+      expect(screen.getByText('Title s-1')).toBeTruthy();
+      expect(box().value).toBe('title');
+    });
+
+    it('links to the page of a book right after adding it', async () => {
+      renderAt('/p/p-2/search?q=title', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: added });
+      const user = userEvent.setup();
+      await screen.findByText('Title s-1');
+      expect(screen.queryByRole('link', { name: /open the book/i })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Want to read' }));
+      const link = await screen.findByRole('link', { name: 'Open the book: Title s-1' });
+      expect(link.getAttribute('href')).toBe('/p/p-2/book/book-1');
+    });
+
+    it('links to the page of a book that was on the shelf already', async () => {
+      renderAt('/p/p-2/search?q=title', { SearchShelf: shelfOf(['s-1', 'READ']), SearchBooks: results(hit('s-1')) });
+      const link = await screen.findByRole('link', { name: 'Open the book: Title s-1' });
+      expect(link.getAttribute('href')).toBe('/p/p-2/book/book-1');
+    });
+
+    it('shows a book added before as on the shelf when the reader goes back', async () => {
+      const api = renderAt('/p/p-2/search?q=title', {
+        SearchShelf: [shelfOf(), () => new Promise(() => {})],
+        SearchBooks: results(hit('s-1')),
+        ImportBook: imported,
+        AddToShelf: added,
+      });
+      const user = userEvent.setup();
+      await screen.findByText('Title s-1');
+      await user.click(screen.getByRole('button', { name: 'Want to read' }));
+      await screen.findByText('Added to Want to read');
+      await act(() => api.router.navigate('/p/p-2/add'));
+      await back(api);
+      expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Want to read');
+    });
   });
 });
