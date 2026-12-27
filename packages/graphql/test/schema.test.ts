@@ -46,12 +46,16 @@ const {
   addRead,
   updateRead,
   removeRead,
+  listAccounts,
+  removeAccount,
 } = vi.hoisted(() => ({
   readAgain: vi.fn(),
   stopReadingAgain: vi.fn(),
   addRead: vi.fn(),
   updateRead: vi.fn(),
   removeRead: vi.fn(),
+  listAccounts: vi.fn(),
+  removeAccount: vi.fn(),
   setReadingDates: vi.fn(),
   updateProfileLook: vi.fn(),
   renameProfile: vi.fn(),
@@ -140,6 +144,8 @@ vi.mock('@gnl-books/core', async () => {
     addRead,
     updateRead,
     removeRead,
+    listAccounts,
+    removeAccount,
   };
 });
 import {
@@ -159,6 +165,8 @@ import {
   TooManyFamiliesError,
   TooManyJoinRequestsError,
   TooManyProfilesError,
+  NotInFamilyError,
+  RemoveSelfError,
 } from '@gnl-books/core';
 
 import type { Context } from '../src/context';
@@ -230,6 +238,8 @@ beforeEach(() => {
   addRead.mockReset();
   updateRead.mockReset();
   removeRead.mockReset();
+  listAccounts.mockReset();
+  removeAccount.mockReset();
   books.search.mockReset();
   books.getById.mockReset();
   parentTokens.issue.mockReset().mockResolvedValue({ token: 'new-token', expiresAt });
@@ -1899,5 +1909,73 @@ describe('deleteProfile', () => {
     const result = await run(del, { familyId: 'family-1', isParent: true });
     expect(codeOf(result)).toBe('BAD_USER_INPUT');
     expect(result.errors?.[0]?.message).toBe('A family needs at least one profile');
+  });
+});
+
+describe('family.adults', () => {
+  const adults = '{ family { adults { id email isYou } } }';
+  const parent = { familyId: 'family-1', isParent: true };
+
+  beforeEach(() => getFamily.mockResolvedValue({ id: 'family-1', name: 'Giannell' }));
+
+  it('lists the accounts of the caller’s family for an unlocked parent, saying which is theirs', async () => {
+    listAccounts.mockResolvedValue([
+      { id: 'a-1', email: 'me@example.test', isCaller: true },
+      { id: 'a-2', email: null, isCaller: false },
+    ]);
+
+    const result = await run(adults, parent);
+
+    expect(result.data).toEqual({
+      family: {
+        adults: [
+          { id: 'a-1', email: 'me@example.test', isYou: true },
+          { id: 'a-2', email: null, isYou: false },
+        ],
+      },
+    });
+    expect(listAccounts).toHaveBeenCalledWith(db, 'family-1', 'sub-123');
+  });
+
+  it('is FORBIDDEN without the PIN, without touching the database', async () => {
+    expect(codeOf(await run(adults, { familyId: 'family-1', isParent: false }))).toBe('FORBIDDEN');
+    expect(listAccounts).not.toHaveBeenCalled();
+  });
+});
+
+describe('removeAdult', () => {
+  const remove = 'mutation { removeAdult(accountId: "a-2") }';
+  const parent = { familyId: 'family-1', isParent: true };
+
+  it('removes an account from the caller’s family, naming the caller by their token', async () => {
+    removeAccount.mockResolvedValue(true);
+
+    expect((await run(remove, parent)).data).toEqual({ removeAdult: true });
+    expect(removeAccount).toHaveBeenCalledWith(db, 'family-1', 'sub-123', 'a-2');
+  });
+
+  it('is FORBIDDEN without the PIN, and before there is a family, without touching the database', async () => {
+    expect(codeOf(await run(remove, { familyId: 'family-1', isParent: false }))).toBe('FORBIDDEN');
+    expect(codeOf(await run(remove))).toBe('FORBIDDEN');
+    expect(removeAccount).not.toHaveBeenCalled();
+  });
+
+  it('is NOT_FOUND for an account outside the family', async () => {
+    removeAccount.mockResolvedValue(false);
+    expect(codeOf(await run(remove, parent))).toBe('NOT_FOUND');
+  });
+
+  it('is BAD_USER_INPUT for the caller’s own account', async () => {
+    removeAccount.mockRejectedValue(new RemoveSelfError());
+
+    const result = await run(remove, parent);
+
+    expect(codeOf(result)).toBe('BAD_USER_INPUT');
+    expect(result.errors?.[0]?.message).toBe('You can’t remove your own access');
+  });
+
+  it('is FORBIDDEN for a caller who was removed while asking', async () => {
+    removeAccount.mockRejectedValue(new NotInFamilyError());
+    expect(codeOf(await run(remove, parent))).toBe('FORBIDDEN');
   });
 });

@@ -41,6 +41,7 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
     SettingsProfiles: readers,
     SettingsTimezone: { data: { family: { __typename: 'Family', id: 'f-1', timezone: 'America/Chicago' } } },
     SettingsJoinRequests: { data: { family: { __typename: 'Family', id: 'f-1', joinRequests: [] } } },
+    SettingsAdults: { data: { family: { __typename: 'Family', id: 'f-1', adults: [] } } },
     RenewParentUnlock: renewed,
     ...handlers,
   });

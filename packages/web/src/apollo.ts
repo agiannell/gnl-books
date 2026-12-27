@@ -5,6 +5,7 @@ import { ErrorLink } from '@apollo/client/link/error';
 import { HttpLink } from '@apollo/client/link/http';
 import { OperationTypeNode } from 'graphql';
 import { concatMap, defer, of, tap } from 'rxjs';
+import { ME, type MeData } from './queries.ts';
 
 export interface ClientOptions {
   /** The Cognito access token, or undefined when signed out. */
@@ -13,6 +14,8 @@ export interface ClientOptions {
   getParentToken?: () => string | undefined;
   /** Called when the API says the session is no longer valid (any 401). */
   onUnauthenticated?: () => void;
+  /** Called when a request is refused and the signed-in user turns out to have no family. */
+  onNoFamily?: () => void;
   /** Replaces the global fetch; for tests. */
   fetch?: typeof fetch;
 }
@@ -23,6 +26,9 @@ function isUnauthenticated(error: unknown): boolean {
   if (ServerError.is(error)) return error.statusCode === 401;
   return CombinedGraphQLErrors.is(error) && error.errors.some((e) => e.extensions?.code === 'UNAUTHENTICATED');
 }
+
+const isForbidden = (error: unknown): boolean =>
+  CombinedGraphQLErrors.is(error) && error.errors.some((e) => e.extensions?.code === 'FORBIDDEN');
 
 const WATCHED = 'watched';
 
@@ -60,9 +66,13 @@ function rereadAfterChange() {
  * The API is on the same origin at /graphql (CloudFront in production, the Vite
  * proxy in development), so there is no CORS to configure.
  */
-export function createApolloClient({ getAccessToken, getParentToken, onUnauthenticated, fetch }: ClientOptions) {
+export function createApolloClient({ getAccessToken, getParentToken, onUnauthenticated, onNoFamily, fetch }: ClientOptions) {
   const expiry = new ErrorLink(({ error }) => {
     if (isUnauthenticated(error)) onUnauthenticated?.();
+  });
+  // A refusal can mean the user was removed from the family, which the cached `me` cannot say.
+  const removal = new ErrorLink(({ error }) => {
+    if (onNoFamily && isForbidden(error)) void checkStillInFamily(onNoFamily);
   });
   const authorization = new SetContextLink(async ({ headers }) => {
     const token = await getAccessToken();
@@ -76,9 +86,21 @@ export function createApolloClient({ getAccessToken, getParentToken, onUnauthent
       },
     };
   });
-  return new ApolloClient({
-    link: ApolloLink.from([rereadAfterChange(), expiry, authorization, new HttpLink({ uri: '/graphql', ...(fetch && { fetch }) })]),
+  const client = new ApolloClient({
+    link: ApolloLink.from([rereadAfterChange(), expiry, removal, authorization, new HttpLink({ uri: '/graphql', ...(fetch && { fetch }) })]),
     cache: new InMemoryCache({ typePolicies: { ShelfEntry: { fields: { reads: { merge: false } } } } }),
     defaultOptions: { watchQuery: { context: { [WATCHED]: true } } },
   });
+
+  async function checkStillInFamily(leave: () => void) {
+    try {
+      const { data } = await client.query<MeData>({ query: ME, fetchPolicy: 'no-cache' });
+      if (data && !data.me.familyId) leave();
+    } catch (error) {
+      // The refused request is already on screen; the next refusal checks again.
+      console.error('Could not check the family', error);
+    }
+  }
+
+  return client;
 }

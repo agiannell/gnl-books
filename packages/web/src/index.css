@@ -78,7 +78,8 @@ body {
   }
 }
 
-.signed-in-email {
+.signed-in-email,
+.adult-email {
   overflow-wrap: anywhere;
 }
 

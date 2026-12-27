@@ -26,6 +26,7 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0], session = creat
     SettingsGoals: { data: { family: { __typename: 'Family', id: 'f-1', today: '2026-06-15', profiles: [] } } },
     SettingsTimezone: { data: { family: { __typename: 'Family', id: 'f-1', timezone: 'America/Chicago' } } },
     SettingsJoinRequests: { data: { family: { __typename: 'Family', id: 'f-1', joinRequests: [] } } },
+    SettingsAdults: { data: { family: { __typename: 'Family', id: 'f-1', adults: [] } } },
     ...handlers,
   });
   const client = createApolloClient({

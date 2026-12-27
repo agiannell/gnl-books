@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { normalizeEmail } from './joinRequests';
@@ -63,6 +64,61 @@ export async function backfillAccountEmail(
       .where('email', 'is', null)
       .execute(),
   );
+}
+
+export interface FamilyAccount {
+  id: string;
+  email: string | null;
+  isCaller: boolean;
+}
+
+export class RemoveSelfError extends Error {
+  constructor() {
+    super('You can’t remove your own access');
+    this.name = 'RemoveSelfError';
+  }
+}
+
+export class NotInFamilyError extends Error {
+  constructor() {
+    super('This account no longer belongs to the family');
+    this.name = 'NotInFamilyError';
+  }
+}
+
+// A hash, so that the sign-in id (the table's only key) stays on the server.
+const accountIdOf = (cognitoSub: string): string => createHash('sha256').update(cognitoSub).digest('hex');
+
+export async function listAccounts(db: Db, familyId: string, callerSub: string): Promise<FamilyAccount[]> {
+  const rows = await db
+    .selectFrom('accounts')
+    .select(['cognito_sub', 'email'])
+    .where('family_id', '=', familyId)
+    .orderBy('created_at')
+    .orderBy('cognito_sub')
+    .execute();
+  return rows.map((row) => ({
+    id: accountIdOf(row.cognito_sub),
+    email: row.email,
+    isCaller: row.cognito_sub === callerSub,
+  }));
+}
+
+export async function removeAccount(db: Db, familyId: string, callerSub: string, accountId: string): Promise<boolean> {
+  return withTransaction(db, async (trx) => {
+    const members = await trx.selectFrom('accounts').select('cognito_sub').where('family_id', '=', familyId).execute();
+    if (!members.some((member) => member.cognito_sub === callerSub)) throw new NotInFamilyError();
+    const removed = members.find((member) => accountIdOf(member.cognito_sub) === accountId)?.cognito_sub;
+    if (removed === undefined) return false;
+    if (removed === callerSub) throw new RemoveSelfError();
+
+    // DSQL only notices conflicting writes: without this one, two adults could remove each other at once.
+    await trx.updateTable('families').set({ name: sql<string>`name` }).where('id', '=', familyId).execute();
+    await trx.deleteFrom('accounts').where('cognito_sub', '=', removed).where('family_id', '=', familyId).execute();
+    // An approved request's attempt would otherwise show them as still waiting.
+    await trx.deleteFrom('join_attempts').where('cognito_sub', '=', removed).where('denied_at', 'is', null).execute();
+    return true;
+  });
 }
 
 /** The zone the family's dates are kept in: the one it chose, else the default. */

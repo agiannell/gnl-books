@@ -28,6 +28,8 @@ vi.mock('@gnl-books/core', async () => {
     addRead: vi.fn(),
     updateRead: vi.fn(),
     removeRead: vi.fn(),
+    listAccounts: vi.fn(),
+    removeAccount: vi.fn(),
     editManualBook: vi.fn(),
     createDb: vi.fn(),
   };
@@ -119,6 +121,8 @@ describe('unauthenticated access', () => {
     ['adding a past read', { query: 'mutation { addRead(shelfEntryId: "e") { id } }' }],
     ['changing a read’s dates', { query: 'mutation { setReadDates(readId: "r") { id } }' }],
     ['removing a read', { query: 'mutation { removeRead(readId: "r") { id } }' }],
+    ['listing the adults', { query: '{ family { adults { email } } }' }],
+    ['removing an adult', { query: 'mutation { removeAdult(accountId: "a") }' }],
     ['shelving a book',{ query: 'mutation { addToShelf(profileId: "p", bookId: "b", shelf: READ) { id } }' }],
   ])('refuses %s with a 401 and no data', async (_name, body) => {
     catalogCalls.mockClear();
@@ -238,6 +242,36 @@ describe('the parent unlock, end to end', () => {
     const token = await unlocked();
     const res = await request({ headers: { 'x-parent-token': token }, body: { query: RENEW } });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('after an adult is removed from the family', () => {
+  const FAMILY_QUERY = '{ family { id } }';
+
+  async function removedAfterUnlocking() {
+    findFamilyIdForAccount.mockResolvedValue('family-1');
+    attemptParentUnlock.mockResolvedValue({ ok: true });
+    const res = await request({
+      headers: { authorization: 'Bearer good' },
+      body: { query: 'mutation { unlockParent(pin: "4821") { token } }' },
+    });
+    findFamilyIdForAccount.mockResolvedValue(undefined);
+    return JSON.parse(res.body).data.unlockParent.token as string;
+  }
+
+  const codeFor = async (query: string, headers: Record<string, string>) =>
+    JSON.parse((await request({ headers: { authorization: 'Bearer good', ...headers }, body: { query } })).body).errors?.[0]
+      ?.extensions?.code;
+
+  it('refuses their next request for the family', async () => {
+    await removedAfterUnlocking();
+    expect(await codeFor(FAMILY_QUERY, {})).toBe('FORBIDDEN');
+  });
+
+  it('ends an unlock they already had', async () => {
+    const token = await removedAfterUnlocking();
+    expect(await codeFor('mutation { renewParentUnlock { token } }', { 'x-parent-token': token })).toBe('FORBIDDEN');
+    expect(await codeFor('mutation { removeAdult(accountId: "a") }', { 'x-parent-token': token })).toBe('FORBIDDEN');
   });
 });
 

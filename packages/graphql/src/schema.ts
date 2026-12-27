@@ -32,6 +32,11 @@ import {
   editProfile,
   LastProfileError,
   listProfiles,
+  listAccounts,
+  removeAccount,
+  RemoveSelfError,
+  NotInFamilyError,
+  type FamilyAccount,
   removeGoal,
   renameProfile,
   updateProfileLook,
@@ -204,6 +209,15 @@ JoinRequestRef.implement({
   }),
 });
 
+const AdultRef = builder.objectRef<FamilyAccount>('Adult');
+AdultRef.implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    email: t.string({ nullable: true, resolve: (account) => account.email }),
+    isYou: t.boolean({ resolve: (account) => account.isCaller }),
+  }),
+});
+
 // Not a ShelfEntry: the rest of the family must not see a reader's rating, review, page or dates.
 const CurrentReadRef = builder.objectRef<CurrentRead>('CurrentRead');
 CurrentReadRef.implement({
@@ -249,6 +263,11 @@ FamilyRef.implement({
       type: [CurrentReadRef],
       authScopes: { inFamily: true },
       resolve: (_family, _args, ctx) => listCurrentReads(ctx.db, ctx.familyId!),
+    }),
+    adults: t.field({
+      type: [AdultRef],
+      authScopes: { isParent: true },
+      resolve: (_family, _args, ctx) => listAccounts(ctx.db, ctx.familyId!, ctx.cognitoSub),
     }),
   }),
 });
@@ -1051,6 +1070,23 @@ builder.mutationType({
           throw error;
         }
         throw profileNotFound();
+      },
+    }),
+
+    removeAdult: t.boolean({
+      authScopes: { isParent: true },
+      args: { accountId: t.arg.id() },
+      resolve: async (_root, args, ctx) => {
+        try {
+          if (await removeAccount(ctx.db, ctx.familyId!, ctx.cognitoSub, String(args.accountId))) return true;
+        } catch (error) {
+          if (error instanceof RemoveSelfError) throw badInput(error.message);
+          if (error instanceof NotInFamilyError) {
+            throw new GraphQLError('Not authorized', { extensions: { code: 'FORBIDDEN' } });
+          }
+          throw error;
+        }
+        throw new GraphQLError('Account not found', { extensions: { code: 'NOT_FOUND' } });
       },
     }),
 

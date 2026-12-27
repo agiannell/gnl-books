@@ -277,7 +277,13 @@ const requests = (...emails: string[]) => ({
     },
   },
 });
+const adults = {
+  data: {
+    family: { __typename: 'Family', id: 'f-1', adults: [{ __typename: 'Adult', id: 'a-1', email: 'pat@example.com', isYou: true }] },
+  },
+};
 const settings = {
+  SettingsAdults: adults,
   SettingsProfiles: everyone,
   SettingsGoals: goals(2026, 5),
   SettingsTimezone: zone,
@@ -292,6 +298,7 @@ const SECTIONS: [name: string, operation: keyof typeof settings, shown: () => un
   ['Reading goals', 'SettingsGoals', () => section('Reading goals').getByLabelText('Books to read in 2026 for Pat')],
   ['Time zone', 'SettingsTimezone', () => section('Time zone').getByLabelText('Time zone')],
   ['Join requests', 'SettingsJoinRequests', () => section('Join requests').getByText('jo@example.com')],
+  ['Adults who can sign in', 'SettingsAdults', () => section('Adults who can sign in').getByText('pat@example.com')],
 ];
 
 describe.each(SECTIONS)('the “%s” settings seen before', (name, operation, shown) => {

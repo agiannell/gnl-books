@@ -4,6 +4,7 @@ import { formatLocalDay } from './format.ts';
 import {
   APPROVE_JOIN_REQUEST,
   DENY_JOIN_REQUEST,
+  SETTINGS_ADULTS,
   SETTINGS_JOIN_REQUESTS,
   type SettingsJoinRequestsData,
 } from './queries.ts';
@@ -25,7 +26,7 @@ export default function JoinRequestsSection() {
       mutation,
       variables: { requestId },
       update: dropFromCache('JoinRequest', requestId),
-      refetchQueries: [SETTINGS_JOIN_REQUESTS],
+      refetchQueries: [SETTINGS_JOIN_REQUESTS, SETTINGS_ADULTS],
     });
 
   const requests = data?.family.joinRequests ?? [];

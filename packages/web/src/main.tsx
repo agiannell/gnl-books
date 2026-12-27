@@ -18,6 +18,8 @@ const client = createApolloClient({
   getAccessToken,
   getParentToken: parentSession.getToken,
   onUnauthenticated: () => void handleUnauthenticated(),
+  // A full load, so that nothing of the family stays in memory.
+  onNoFamily: () => window.location.replace('/'),
 });
 
 createRoot(document.getElementById('root')!).render(
