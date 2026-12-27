@@ -1,13 +1,13 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Grid, Strong, Text, TextArea, TextField, VisuallyHidden } from '@radix-ui/themes';
-import { type FocusEvent, type FormEvent, type Ref, useEffect, useRef, useState } from 'react';
+import { Button, Card, Flex, Grid, Strong, Text, TextArea, TextField } from '@radix-ui/themes';
+import { type FocusEvent, type FormEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import Cover from './Cover.tsx';
 import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
-import { focusBelowHeader, focusWithoutScrolling, refocus } from './focus.ts';
+import { focusBelowHeader, focusClicked, focusWithoutScrolling, refocus } from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
@@ -32,11 +32,12 @@ import {
 } from './queries.ts';
 import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
-import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { createTurns, type InTurn } from './turns.ts';
+import { Alert, Confirmation, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
-import { dropCachedGoals, type Edit, useEdit } from './useEdit.ts';
+import { dropCachedGoals, type Edit, useEdit, useSave } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
 const MOVES: Record<ShelfName, ShelfName[]> = {
@@ -47,16 +48,34 @@ const MOVES: Record<ShelfName, ShelfName[]> = {
 
 // Matches the API's limit on a review.
 const MAX_REVIEW_CHARACTERS = 5000;
+const COUNTER_FROM_CHARACTERS_LEFT = 500;
 
-function Rating({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy: boolean }) {
-  const rate = (rating: number | null) =>
-    edit({ mutation: RATE_BOOK, variables: { shelfEntryId: entry.id, rating } });
+function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
+  const { sending, saved, problem, save } = useSave<number | null>(inTurn);
+  const clearing = sending !== null && sending.value === null;
+
+  function rate(rating: number | null) {
+    if (sending && sending.value === rating) return;
+    const change = { mutation: RATE_BOOK, variables: { shelfEntryId: entry.id, rating } };
+    void save(rating, rating === null ? 'Rating cleared' : 'Rating saved', change);
+  }
+
   return (
     <Panel id="rating-heading" title="Rating">
       <Flex gap="1" align="center" wrap="wrap">
-        <StarButtons rating={entry.rating} disabled={busy} onRate={(stars) => void rate(stars)} />
+        <StarButtons rating={entry.rating} onRate={rate} />
         {entry.rating !== null && (
-          <Button type="button" variant="soft" color="gray" disabled={busy} onClick={() => void rate(null)}>
+          <Button
+            type="button"
+            variant="soft"
+            color="gray"
+            aria-disabled={clearing}
+            data-disabled={clearing || undefined}
+            onClick={(event) => {
+              focusClicked(event);
+              rate(null);
+            }}
+          >
             Clear rating
           </Button>
         )}
@@ -67,19 +86,24 @@ function Rating({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
           {entry.rating} out of 5 stars
         </Text>
       )}
+      <Confirmation>{saved}</Confirmation>
+      {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
 }
 
 const scrollOntoScreen = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' });
 
-function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy: boolean }) {
+function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
   const saved = entry.review ?? '';
   const [typed, setTyped] = useState<string | null>(null);
   const [beingSaved, setBeingSaved] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { sending, saved: confirmation, problem, save, forget } = useSave<string>(inTurn);
   const text = typed ?? saved;
-  const unavailable = busy || text.trim() === saved;
+  const unavailable = text.trim() === (sending ? sending.value : saved);
+  const charactersLeft = MAX_REVIEW_CHARACTERS - text.length;
+  const counterId = useId();
+  const showsCounter = charactersLeft < COUNTER_FROM_CHARACTERS_LEFT;
 
   const [savedBefore, setSavedBefore] = useState(saved);
   if (saved !== savedBefore) {
@@ -90,18 +114,20 @@ function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
     if (ownSaveLanded) setBeingSaved(null);
   }
 
-  async function save(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (unavailable) return;
-    setProblem(null);
     setBeingSaved(text);
-    const variables = { shelfEntryId: entry.id, review: text.trim() };
-    if (!(await edit({ mutation: REVIEW_BOOK, variables }, setProblem))) setBeingSaved(null);
+    const review = text.trim();
+    const change = { mutation: REVIEW_BOOK, variables: { shelfEntryId: entry.id, review } };
+    if (!(await save(review, review ? 'Review saved' : 'Review removed', change))) {
+      setBeingSaved((latest) => (latest === text ? null : latest));
+    }
   }
 
   return (
     <Panel id="review-heading" title="Review">
-      <form onSubmit={(event) => void save(event)}>
+      <form onSubmit={(event) => void submit(event)}>
         <Flex direction="column" gap="3" align="start">
           <div style={{ width: '100%' }}>
             <Field label="What did you think?">
@@ -110,19 +136,26 @@ function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
                 rows={5}
                 value={text}
                 maxLength={MAX_REVIEW_CHARACTERS}
+                aria-describedby={showsCounter ? counterId : undefined}
                 onChange={(event) => {
                   setTyped(event.target.value);
-                  setProblem(null);
+                  forget();
                 }}
               />
             </Field>
+            {showsCounter && (
+              <Text as="p" id={counterId} size="2" color="gray">
+                {charactersLeft} {charactersLeft === 1 ? 'character' : 'characters'} left
+              </Text>
+            )}
           </div>
           {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-          <Button type="submit" aria-disabled={unavailable} data-disabled={unavailable || undefined}>
+          <Button type="submit" aria-disabled={unavailable} data-disabled={unavailable || undefined} onClick={focusClicked}>
             Save review
           </Button>
         </Flex>
       </form>
+      <Confirmation>{confirmation}</Confirmation>
       {problem && (
         <div ref={scrollOntoScreen}>
           <Alert>{problem}</Alert>
@@ -132,39 +165,49 @@ function Review({ entry, edit, busy }: { entry: BookPageEntry; edit: Edit; busy:
   );
 }
 
-function Progress({ entry, edit, busy, headingRef }: {
+function Progress({ entry, inTurn, headingRef }: {
   entry: BookPageEntry;
-  edit: Edit;
-  busy: boolean;
+  inTurn: InTurn;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   const [text, setText] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
+  const { sending, saved, problem, save, forget, refuse } = useSave<string>(inTurn);
+  const page = text.trim();
+  const unavailable = sending !== null && sending.value === page;
 
-  async function save(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    const page = text.trim();
-    if (!/^\d+$/.test(page)) return setProblem('The page must be a whole number');
-    setProblem(null);
-    if (await edit({ mutation: LOG_PROGRESS, variables: { shelfEntryId: entry.id, page: Number(page) } })) setText('');
+    if (unavailable) return;
+    if (!/^\d+$/.test(page)) return refuse('The page must be a whole number');
+    const change = { mutation: LOG_PROGRESS, variables: { shelfEntryId: entry.id, page: Number(page) } };
+    if (await save(page, 'Page saved', change)) setText((latest) => (latest.trim() === page ? '' : latest));
   }
 
   const { currentPage } = entry;
   return (
     <Panel id="progress-heading" title="Progress" headingRef={headingRef}>
       {currentPage !== null && <PageProgress page={currentPage} pageCount={entry.book.pages} as="p" size="3" />}
-      <form onSubmit={(event) => void save(event)}>
+      <form onSubmit={(event) => void submit(event)}>
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 10rem' }}>
             <Field label="I’m on page">
-              <TextField.Root size="3" value={text} inputMode="numeric" onChange={(event) => setText(event.target.value)} />
+              <TextField.Root
+                size="3"
+                value={text}
+                inputMode="numeric"
+                onChange={(event) => {
+                  setText(event.target.value);
+                  forget();
+                }}
+              />
             </Field>
           </div>
-          <Button type="submit" size="3" disabled={busy}>
+          <Button type="submit" size="3" aria-disabled={unavailable} data-disabled={unavailable || undefined} onClick={focusClicked}>
             Save page
           </Button>
         </Flex>
       </form>
+      <Confirmation>{saved}</Confirmation>
       {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
@@ -180,6 +223,7 @@ function Finish({ finish, busy }: {
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     setProblem(null);
     const pressed = (event.nativeEvent as SubmitEvent).submitter;
     // No date means today, in the family's time zone: the API works that out.
@@ -193,10 +237,19 @@ function Finish({ finish, busy }: {
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 10rem' }}>
             <Field label="Date finished (optional)">
-              <TextField.Root ref={input} size="3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+              <TextField.Root
+                ref={input}
+                size="3"
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setProblem(null);
+                }}
+              />
             </Field>
           </div>
-          <Button type="submit" size="3" disabled={busy}>
+          <Button type="submit" size="3" aria-disabled={busy} data-disabled={busy || undefined} onClick={focusClicked}>
             I finished it
           </Button>
         </Flex>
@@ -248,14 +301,16 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
 
 function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }: {
   entry: BookPageEntry;
-  move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => void;
-  readAgain: (reportFailure: (message: string) => void) => void;
+  /** Resolves to whether the panel has a move to confirm, as `readAgain` does. */
+  move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => Promise<boolean>;
+  readAgain: (reportFailure: (message: string) => void) => Promise<boolean>;
   showReads: () => void;
   headingRef: Ref<HTMLHeadingElement>;
   busy: boolean;
   answered: boolean;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
+  const [movedTo, setMovedTo] = useState<ShelfName | null>(null);
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState<ShelfName | null>(null);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
@@ -293,7 +348,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
 
   useEffect(() => {
     if (!closedUnderReader) return;
-    // The move buttons can still be disabled, so the group around them takes it.
+    // No one button stands for the question that closed, so the group around them takes it.
     if (document.activeElement === document.body) focusWithoutScrolling(shelfButtons.current);
   }, [closedUnderReader]);
 
@@ -305,10 +360,21 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
     setConfirming(null);
     setKeptFrom(null);
     setProblem(null);
+    // The move's own answer can be in before the shelf it names is drawn.
+    if (movedTo !== entry.shelf) setMovedTo(null);
+  }
+
+  function forgetOutcome() {
+    setProblem(null);
+    setMovedTo(null);
+  }
+
+  async function confirmMove(shelf: ShelfName, moved: Promise<boolean>) {
+    if (await moved) setMovedTo(shelf);
   }
 
   function choose(shelf: ShelfName) {
-    setProblem(null);
+    forgetOutcome();
     setKeptFrom(null);
     if (shelf === 'READ') return setAsking(true);
     setAsking(false);
@@ -322,11 +388,10 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
 
   function moveBack(shelf: ShelfName) {
     setConfirming(null);
-    // The pressed button is about to be disabled; a refused save must not leave focus on the page's top.
-    shelfButtons.current?.focus({ preventScroll: true });
+    forgetOutcome();
     // Moving off "Reading now" removes the panels above. The card for "Read" scrolls to itself.
     if (shelf !== 'READ') hold();
-    move(shelf, setProblem);
+    void confirmMove(shelf, move(shelf, setProblem));
   }
 
   function finish(answer: FinishAnswer) {
@@ -334,7 +399,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
     setAsking(false);
     // The question is about to go; keep focus here without scrolling the page.
     shelfButtons.current?.focus({ preventScroll: true });
-    move('READ', setProblem, finishVariables(answer));
+    void confirmMove('READ', move('READ', setProblem, finishVariables(answer)));
   }
 
   function cancel() {
@@ -355,8 +420,13 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
             }}
             type="button"
             variant="soft"
-            disabled={busy}
-            onClick={() => choose(shelf)}
+            aria-disabled={busy}
+            data-disabled={busy || undefined}
+            onClick={(event) => {
+              if (busy) return;
+              focusClicked(event);
+              choose(shelf);
+            }}
           >
             {SHELF_NAMES[shelf]}
           </Button>
@@ -379,7 +449,12 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
               className="below-header"
               aria-disabled={busy || !answered}
               data-disabled={busy || !answered || undefined}
-              onClick={() => !busy && answered && moveBack(confirming)}
+              onClick={() => {
+                if (busy || !answered) return;
+                // This button goes with the question; a refused save must not leave focus on the page's top.
+                shelfButtons.current?.focus({ preventScroll: true });
+                moveBack(confirming);
+              }}
             >
               Move it
             </Button>
@@ -408,8 +483,8 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
               onClick={(event) => {
                 if (busy) return;
                 event.currentTarget.focus({ preventScroll: true });
-                setProblem(null);
-                readAgain(setProblem);
+                forgetOutcome();
+                void confirmMove('CURRENTLY_READING', readAgain(setProblem));
               }}
             >
               Read it again
@@ -420,6 +495,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
           </Flex>
         </Flex>
       )}
+      <Confirmation>{movedTo === entry.shelf && `Moved to ${SHELF_NAMES[movedTo]}`}</Confirmation>
       {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
@@ -439,7 +515,8 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     fetchPolicy: 'cache-and-network',
   });
   const answered = useAnswered(loading, error);
-  const { edit, run, busy, error: editError } = useEdit();
+  const [inTurn] = useState(createTurns);
+  const { edit, run, busy } = useEdit(inTurn);
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const client = useApolloClient();
   const navigate = useNavigate();
@@ -450,7 +527,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const cardPlace = useRef<HTMLDivElement>(null);
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const stoppedHere = useRef(false);
-  const [shelfAnnouncement, setShelfAnnouncement] = useState('');
+  const [movedAbove, setMovedAbove] = useState<{ shelf: ShelfName; message: string } | null>(null);
   const readsList = useRef<HTMLUListElement>(null);
   const moveHeading = useRef<HTMLHeadingElement>(null);
 
@@ -489,22 +566,27 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const seriesText = seriesLabel(book);
   const readSeveralTimes = entry.shelf === 'READ' && entry.reads.length > 1;
   const readingAgain = entry.shelf === 'CURRENTLY_READING' && entry.reads.length > 0;
-  const move = (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => {
+  const move = async (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => {
     setKeptHeight(null);
-    return run(
-      () =>
-        celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, async () => {
-          const variables = { profileId, bookId: book.id, shelf, ...finishedOn, seenRead: seenRead(entry) };
-          const { data } = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
-          return data!.addToShelf;
-        }),
-      reportFailure,
-    );
+    setMovedAbove(null);
+    let cardShown = false;
+    const worked = await run(async () => {
+      cardShown = await celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, async () => {
+        const variables = { profileId, bookId: book.id, shelf, ...finishedOn, seenRead: seenRead(entry) };
+        const { data } = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
+        return data!.addToShelf;
+      });
+    }, reportFailure);
+    return worked && !cardShown;
   };
+
+  const confirmAbove = (shelf: ShelfName, message = `Moved to ${SHELF_NAMES[shelf]}`) => setMovedAbove({ shelf, message });
 
   async function startReading(reportFailure: (message: string) => void) {
     startedHere.current = true;
-    if (!(await move('CURRENTLY_READING', reportFailure))) startedHere.current = false;
+    const moved = await move('CURRENTLY_READING', reportFailure);
+    if (!moved) startedHere.current = false;
+    return moved;
   }
 
   function focusStartedProgress(heading: HTMLHeadingElement | null) {
@@ -514,21 +596,27 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   }
 
   async function readAgain(reportFailure: (message: string) => void) {
-    setShelfAnnouncement('');
+    setMovedAbove(null);
     // Or the card for the last finish would come back with the book.
     closeCelebration();
     setKeptHeight(null);
     startedHere.current = true;
     const change = { mutation: READ_AGAIN, variables: { shelfEntryId: entry!.id } };
-    if (await edit(change, reportFailure)) setShelfAnnouncement(`Moved to ${SHELF_NAMES.CURRENTLY_READING}`);
-    else startedHere.current = false;
+    const moved = await edit(change, reportFailure);
+    if (!moved) startedHere.current = false;
+    return moved;
+  }
+
+  async function startFromAbove(reportFailure: (message: string) => void) {
+    const start = entry!.shelf === 'READ' ? readAgain : startReading;
+    if (await start(reportFailure)) confirmAbove('CURRENTLY_READING');
   }
 
   async function stopReadingAgain(reportFailure: (message: string) => void) {
-    setShelfAnnouncement('');
+    setMovedAbove(null);
     stoppedHere.current = true;
     const change = { mutation: STOP_READING_AGAIN, variables: { shelfEntryId: entry!.id } };
-    if (await edit(change, reportFailure)) setShelfAnnouncement(`Moved back to ${SHELF_NAMES.READ}`);
+    if (await edit(change, reportFailure)) confirmAbove('READ', `Moved back to ${SHELF_NAMES.READ}`);
     else stoppedHere.current = false;
   }
 
@@ -539,6 +627,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   }
 
   const finish = async (dateRead: string | null, reportFailure: (message: string) => void) => {
+    setMovedAbove(null);
     let cardShown = false;
     const worked = await run(async () => {
       cardShown = await celebrate({ shelf: 'READ' }, async () => {
@@ -547,7 +636,10 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         return data!.finishBook;
       });
     }, reportFailure);
-    if (worked && !cardShown) setFinishedWithoutCard(true);
+    if (worked && !cardShown) {
+      setFinishedWithoutCard(true);
+      confirmAbove('READ');
+    }
     return worked;
   };
 
@@ -606,14 +698,13 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           {book.description}
         </Text>
       )}
-      {editError && <Alert>{editError}</Alert>}
 
       {/* One button for both, so that a refused "Start reading" keeps it when the book turns out to be Read. */}
       {entry.shelf !== 'CURRENTLY_READING' && (
         <StartButton
           key={`start-${entry.id}`}
           label={entry.shelf === 'READ' ? 'Read it again' : 'Start reading'}
-          start={(reportFailure) => void (entry.shelf === 'READ' ? readAgain : startReading)(reportFailure)}
+          start={(reportFailure) => void startFromAbove(reportFailure)}
           busy={busy}
           buttonRef={entry.shelf === 'READ' ? focusReadItAgain : undefined}
         />
@@ -624,13 +715,14 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           stop={(reportFailure) => void stopReadingAgain(reportFailure)}
           busy={busy}
           pageLogged={Boolean(entry.currentPage)}
+          onAsk={() => setMovedAbove(null)}
         />
       )}
-      {(entry.reads.length > 0 || shelfAnnouncement) && <VisuallyHidden role="status">{shelfAnnouncement}</VisuallyHidden>}
+      <Confirmation>{movedAbove?.shelf === entry.shelf && movedAbove.message}</Confirmation>
 
       <Grid columns={{ initial: '1', md: '2' }} gap="4">
         {entry.shelf === 'CURRENTLY_READING' && (
-          <Progress key={`progress-${entry.id}`} entry={entry} edit={edit} busy={busy} headingRef={focusStartedProgress} />
+          <Progress key={`progress-${entry.id}`} entry={entry} inTurn={inTurn} headingRef={focusStartedProgress} />
         )}
         {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
         {(celebration || keptHeight !== null) && entry.shelf === 'READ' && (
@@ -648,17 +740,18 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
                     .map((other) => other.book),
                 }}
                 onClose={closeCard}
+                inTurn={inTurn}
               />
             )}
           </div>
         )}
-        <Rating entry={entry} edit={edit} busy={busy} />
-        <Review key={`review-${entry.id}`} entry={entry} edit={edit} busy={busy} />
+        <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />
+        <Review key={`review-${entry.id}`} entry={entry} inTurn={inTurn} />
         <Move
           key={`move-${entry.id}`}
           entry={entry}
           move={move}
-          readAgain={(reportFailure) => void readAgain(reportFailure)}
+          readAgain={readAgain}
           showReads={() => focusBelowHeader(readsList.current)}
           headingRef={moveHeading}
           busy={busy}
@@ -695,6 +788,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         entryId={entry.id}
         title={book.title}
         readerName={data.profile.name}
+        inTurn={inTurn}
         onLeavingCache={() => setRemoving(true)}
         onRemoved={() => navigate(`/p/${profileId}`)}
       />

@@ -1,8 +1,7 @@
 import { Button } from '@radix-ui/themes';
 
-export default function StarButtons({ rating, disabled = false, onRate }: {
+export default function StarButtons({ rating, onRate }: {
   rating: number | null;
-  disabled?: boolean;
   onRate: (rating: number) => void;
 }) {
   return [1, 2, 3, 4, 5].map((n) => (
@@ -14,7 +13,6 @@ export default function StarButtons({ rating, disabled = false, onRate }: {
       className="star-button"
       aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`}
       aria-pressed={rating === n}
-      disabled={disabled}
       onClick={() => onRate(n)}
     >
       {n <= (rating ?? 0) ? '★' : '☆'}

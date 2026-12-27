@@ -1,7 +1,10 @@
 import type { ApolloCache } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describeError, isConflict } from './errors.ts';
+import { atOnce, type InTurn } from './turns.ts';
+
+const NO_OUTCOME = { saved: null, problem: null };
 
 // Pages show their saved copy at once, so what was deleted has to be gone before the next refresh answers.
 export const dropFromCache = (__typename: string, id: string) => (cache: ApolloCache) => {
@@ -14,12 +17,28 @@ export const dropCachedGoals = (profileId: string) => (cache: ApolloCache) => {
   cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' });
 };
 
+function useAttempt(inTurn: InTurn) {
+  const client = useApolloClient();
+  return async (change: () => Promise<unknown>, reportFailure: (message: string) => void): Promise<boolean> => {
+    try {
+      await inTurn(change);
+      return true;
+    } catch (e) {
+      // Reload first, or drawing the newer state would clear the message. A failed reload shows through the query.
+      if (isConflict(e)) await client.refetchQueries({ include: 'active' }).catch(() => undefined);
+      reportFailure(describeError(e));
+      return false;
+    }
+  };
+}
+
 /**
  * Runs one change at a time and keeps what the reader needs to see: that it is running, or why
  * it failed. `edit` resolves to whether the change worked, so a form can clear itself only on success.
  */
-export function useEdit() {
+export function useEdit(inTurn: InTurn = atOnce) {
   const client = useApolloClient();
+  const attempt = useAttempt(inTurn);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run(
@@ -31,13 +50,7 @@ export function useEdit() {
     setBusy(true);
     setError(null);
     try {
-      await change();
-      return true;
-    } catch (e) {
-      // Reload first, or drawing the newer state would clear the message. A failed reload shows through the query.
-      if (isConflict(e)) await client.refetchQueries({ include: 'active' }).catch(() => undefined);
-      reportFailure(describeError(e));
-      return false;
+      return await attempt(change, reportFailure);
     } finally {
       setBusy(false);
     }
@@ -48,3 +61,31 @@ export function useEdit() {
 }
 
 export type Edit = ReturnType<typeof useEdit>['edit'];
+
+export function useSave<Value>(inTurn: InTurn) {
+  const client = useApolloClient();
+  const attempt = useAttempt(inTurn);
+  const [sending, setSending] = useState<{ value: Value } | null>(null);
+  const [outcome, setOutcome] = useState<{ saved: string | null; problem: string | null }>(NO_OUTCOME);
+  const presses = useRef(0);
+
+  async function save(value: Value, confirmation: string, mutation: Parameters<typeof client.mutate>[0]) {
+    const press = ++presses.current;
+    setSending({ value });
+    setOutcome(NO_OUTCOME);
+    let problem: string | null = null;
+    const worked = await attempt(
+      () => client.mutate(mutation),
+      (message) => (problem = message),
+    );
+    if (press === presses.current) {
+      setSending(null);
+      setOutcome({ saved: worked ? confirmation : null, problem });
+    }
+    return worked;
+  }
+
+  const forget = () => setOutcome(NO_OUTCOME);
+  const refuse = (problem: string) => setOutcome({ saved: null, problem });
+  return { sending, ...outcome, save, forget, refuse };
+}

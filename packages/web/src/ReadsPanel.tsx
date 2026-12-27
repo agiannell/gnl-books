@@ -6,7 +6,7 @@ import FinishQuestion from './FinishQuestion.tsx';
 import { focusBelowHeader } from './focus.ts';
 import { formatDate, timesRead } from './format.ts';
 import { ADD_READ, type BookPageEntry, type Read, REMOVE_READ, SET_READ_DATES } from './queries.ts';
-import { Alert, Panel } from './ui.tsx';
+import { Alert, Panel, SavedNote } from './ui.tsx';
 import { dropCachedGoals, type Edit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
@@ -306,8 +306,10 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
             )}
             {problemAt === 'add' && <Alert>{problem!.message}</Alert>}
           </Flex>
+          {announcement && <SavedNote hidden>{announcement}</SavedNote>}
         </Panel>
       )}
+      {!shown && announcement && <SavedNote hidden>{announcement}</SavedNote>}
       {/* Outside the panel, which goes when its last read does. */}
       {(shown || announcement) && <VisuallyHidden role="status">{announcement}</VisuallyHidden>}
     </>

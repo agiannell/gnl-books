@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useParentSession } from './ParentSessionProvider.tsx';
 import { REMOVE_FROM_SHELF } from './queries.ts';
+import type { InTurn } from './turns.ts';
 import { Alert, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
 
@@ -16,18 +17,20 @@ export default function RemoveFromShelf({
   entryId,
   title,
   readerName,
+  inTurn,
   onLeavingCache,
   onRemoved,
 }: {
   entryId: string;
   title: string;
   readerName: string;
+  inTurn: InTurn;
   /** So that the page can stop showing it. */
   onLeavingCache: () => void;
   onRemoved: () => void;
 }) {
   const { unlocked } = useParentSession();
-  const { edit, busy, error } = useEdit();
+  const { edit, busy, error } = useEdit(inTurn);
   const [confirming, setConfirming] = useState(false);
 
   // If the unlock runs out, the question goes with it: coming back to the page after unlocking again must not

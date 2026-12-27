@@ -9,6 +9,7 @@ import { ADD_TO_SHELF, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert } from './ui.tsx';
+import type { InTurn } from './turns.ts';
 import type { Celebration } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
 import { useEdit } from './useEdit.ts';
@@ -55,12 +56,12 @@ function GoalMove({ goal: { year, target, from, to, reached }, hidden }: { goal:
   );
 }
 
-function CardStars({ entryId }: { entryId: string }) {
+function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn | undefined }) {
   const { data, complete } = useFragment<{ rating: number | null }>({
     fragment: RATING,
     from: { __typename: 'ShelfEntry', id: entryId },
   });
-  const { edit, error } = useEdit();
+  const { edit, error } = useEdit(inTurn);
   const questionId = useId();
   const rating = complete ? data.rating : null;
   return (
@@ -85,8 +86,8 @@ export interface NextBook {
   title: string;
 }
 
-function NextBookRow({ book, profileId }: { book: NextBook; profileId: string }) {
-  const { edit, error } = useEdit();
+function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: string; inTurn: InTurn | undefined }) {
+  const { edit, error } = useEdit(inTurn);
   const [started, setStarted] = useState(false);
   const link = useRef<HTMLAnchorElement>(null);
 
@@ -127,7 +128,7 @@ function NextBookRow({ book, profileId }: { book: NextBook; profileId: string })
   );
 }
 
-function NextBooks({ profileId, books }: { profileId: string; books: NextBook[] }) {
+function NextBooks({ profileId, books, inTurn }: { profileId: string; books: NextBook[]; inTurn: InTurn | undefined }) {
   // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
   const [shown] = useState(books);
   const headingId = useId();
@@ -148,18 +149,19 @@ function NextBooks({ profileId, books }: { profileId: string; books: NextBook[] 
       </Text>
       <ul className="card-list" aria-labelledby={headingId}>
         {shown.map((book) => (
-          <NextBookRow key={book.id} book={book} profileId={profileId} />
+          <NextBookRow key={book.id} book={book} profileId={profileId} inTurn={inTurn} />
         ))}
       </ul>
     </Flex>
   );
 }
 
-export default function FinishedCard({ title, celebration, next, onClose }: {
+export default function FinishedCard({ title, celebration, next, onClose, inTurn }: {
   title: string;
   celebration: Celebration;
   next?: { profileId: string; books: NextBook[] };
   onClose: () => void;
+  inTurn?: InTurn;
 }) {
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -188,8 +190,8 @@ export default function FinishedCard({ title, celebration, next, onClose }: {
             // Keyed, so that the bar grows when the numbers arrive and not while they are still hidden.
             <GoalMove key={String(celebration.goalArrived)} goal={celebration.goal} hidden={!celebration.goalArrived} />
           )}
-          {celebration.offerStars && <CardStars entryId={celebration.entryId} />}
-          {next && <NextBooks profileId={next.profileId} books={next.books} />}
+          {celebration.offerStars && <CardStars entryId={celebration.entryId} inTurn={inTurn} />}
+          {next && <NextBooks profileId={next.profileId} books={next.books} inTurn={inTurn} />}
         </Flex>
       </section>
     </Card>

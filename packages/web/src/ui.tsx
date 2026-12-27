@@ -80,6 +80,26 @@ export function Status({ children }: { children: ReactNode }) {
   );
 }
 
+export function SavedNote({ children, hidden }: { children: ReactNode; hidden?: boolean }) {
+  return (
+    <Callout.Root color="green" size="1" aria-hidden={hidden}>
+      <Callout.Icon>
+        <CheckCircledIcon />
+      </Callout.Icon>
+      <Callout.Text>{children}</Callout.Text>
+    </Callout.Root>
+  );
+}
+
+export function Confirmation({ children }: { children: ReactNode }) {
+  return (
+    // On the page even when empty, or a screen reader can miss what appears in it.
+    <div role="status" className="confirmation">
+      {children && <SavedNote>{children}</SavedNote>}
+    </div>
+  );
+}
+
 /** A spinner with words, for anything still on its way. */
 export function Loading({ children = 'Loading…' }: { children?: ReactNode }) {
   return (

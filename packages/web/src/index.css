@@ -406,6 +406,11 @@ input[type='checkbox'] {
   scroll-margin-top: 4.5rem;
 }
 
+/* Out of the flow, so that it adds no gap. `display: none` would hide it from screen readers. */
+.confirmation:empty {
+  position: absolute;
+}
+
 [data-no-ring]:focus {
   outline: none;
 }

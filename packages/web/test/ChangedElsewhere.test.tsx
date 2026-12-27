@@ -98,7 +98,7 @@ describe('a book finished since the page was drawn', () => {
     await waitFor(() => expect(summary()).toBe('On Sam’s shelf: Read · Finished Feb 14, 2025'));
     expect(sent(api, 'AddToShelf')).toMatchObject([{ shelf: 'TO_READ', seenRead: null }]);
     expect(moveRegion().getByRole('alert').textContent).toBe(MOVE_REFUSED);
-    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
+    expect(document.activeElement).toBe(button('Want to read'));
   });
 
   it('keeps “Start reading”’s message and focus on the button that takes its place', async () => {
