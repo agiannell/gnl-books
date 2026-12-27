@@ -19,7 +19,7 @@ function devServer(): ServerOptions {
     port: 5173,
     strictPort: true,
     // In production CloudFront serves the API at /graphql on the site's own
-    // origin. In development the same path goes to the API at `target`.
+    // origin.
     proxy: { '/graphql': { target, changeOrigin: true } },
   }
 }
