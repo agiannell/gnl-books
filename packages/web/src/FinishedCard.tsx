@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { useFragment } from '@apollo/client/react';
+import { useApolloClient, useFragment } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -9,7 +9,7 @@ import { ADD_TO_SHELF, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation } from './ui.tsx';
-import type { InTurn } from './turns.ts';
+import { type InTurn, turnsFor } from './turns.ts';
 import type { Celebration } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
 import { useEdit, useSave } from './useEdit.ts';
@@ -56,7 +56,7 @@ function GoalMove({ goal: { year, target, from, to, reached }, hidden }: { goal:
   );
 }
 
-function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn | undefined }) {
+function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn }) {
   const { data, complete } = useFragment<{ rating: number | null }>({
     fragment: RATING,
     from: { __typename: 'ShelfEntry', id: entryId },
@@ -92,7 +92,7 @@ export interface NextBook {
   title: string;
 }
 
-function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: string; inTurn: InTurn | undefined }) {
+function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: string; inTurn: InTurn }) {
   const { edit, error } = useEdit(inTurn);
   const [started, setStarted] = useState(false);
   const link = useRef<HTMLAnchorElement>(null);
@@ -134,7 +134,7 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
   );
 }
 
-function NextBooks({ profileId, books, inTurn }: { profileId: string; books: NextBook[]; inTurn: InTurn | undefined }) {
+function NextBooks({ profileId, books, inTurn }: { profileId: string; books: NextBook[]; inTurn: InTurn }) {
   // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
   const [shown] = useState(books);
   const headingId = useId();
@@ -162,13 +162,13 @@ function NextBooks({ profileId, books, inTurn }: { profileId: string; books: Nex
   );
 }
 
-export default function FinishedCard({ title, celebration, next, onClose, inTurn }: {
+export default function FinishedCard({ title, celebration, next, onClose }: {
   title: string;
   celebration: Celebration;
   next?: { profileId: string; books: NextBook[] };
   onClose: () => void;
-  inTurn?: InTurn;
 }) {
+  const inTurn = turnsFor(useApolloClient());
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();

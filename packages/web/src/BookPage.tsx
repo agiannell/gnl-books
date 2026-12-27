@@ -63,7 +63,7 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
 
   async function clear(pressed: HTMLButtonElement) {
     // The button goes with the rating.
-    if (await rate(null)) refocus(stars.current!.querySelector('button'), pressed);
+    if (await rate(null)) refocus(stars.current?.querySelector('button') ?? null, pressed);
   }
 
   return (
@@ -742,7 +742,6 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
                     .map((other) => other.book),
                 }}
                 onClose={closeCard}
-                inTurn={inTurn}
               />
             )}
           </div>

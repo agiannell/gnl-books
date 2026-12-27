@@ -559,8 +559,9 @@ describe('the card for a finished book', () => {
   });
 
   describe('from search and manual add', () => {
-    const fromSearch = async () => {
+    const fromSearch = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
       const page = renderAt('/p/p-2/search', {
+        ...handlers,
         SearchShelf: { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', shelf: [] } } },
         SearchBooks: {
           data: {
@@ -580,8 +581,9 @@ describe('the card for a finished book', () => {
       return page;
     };
 
-    const fromManualAdd = async () => {
+    const fromManualAdd = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
       const page = renderAt('/p/p-2/add', {
+        ...handlers,
         AddManualBook: { data: { addManualBook: { __typename: 'Book', id: 'b-1' } } },
         AddToShelf: moving(),
       });
@@ -604,6 +606,27 @@ describe('the card for a finished book', () => {
       expect(screen.queryByText(/^Added “/)).toBeNull();
       expect(shown.queryByRole('link', { name: 'Find a book' })).toBeNull();
       expect(shown.getByRole('button', { name: '1 star' })).toBeTruthy();
+    });
+
+    it.each([
+      ['search', fromSearch],
+      ['manual add', fromManualAdd],
+    ])('keeps the rating chosen last on %s, sending the two one after the other', async (_name, open) => {
+      let answerFirst: () => void = () => {};
+      const first = new Promise((resolve) => (answerFirst = () => resolve({ data: { rateBook: saved({ rating: 3 }) } })));
+      const { api, user } = await open({ RateBook: [() => first, { data: { rateBook: saved({ rating: 5 }) } }] });
+      const shown = await card();
+      const ratings = () => api.calls.flatMap((call, i) => (call.operationName === 'RateBook' ? [api.variables[i]!.rating] : []));
+
+      await user.click(shown.getByRole('button', { name: '3 stars' }));
+      await user.click(shown.getByRole('button', { name: '5 stars' }));
+      expect(ratings()).toEqual([3]);
+      expect(shown.queryByText('Rating saved')).toBeNull();
+
+      await act(async () => answerFirst());
+      expect(await shown.findByText('Rating saved')).toBeTruthy();
+      expect(ratings()).toEqual([3, 5]);
+      expect(shown.getByRole('button', { name: '5 stars' }).getAttribute('aria-pressed')).toBe('true');
     });
 
     it('returns focus to the hit’s title on Close', async () => {
