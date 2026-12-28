@@ -1,5 +1,6 @@
 import { Theme } from '@radix-ui/themes';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect } from 'react';
+import { paintPage } from './colorChoice.ts';
 import { useDarkMode } from './useDarkMode.ts';
 
 /**
@@ -9,6 +10,7 @@ import { useDarkMode } from './useDarkMode.ts';
  */
 export function AppTheme({ children }: { children: ReactNode }) {
   const dark = useDarkMode();
+  useLayoutEffect(() => paintPage(dark), [dark]);
   return (
     <Theme
       accentColor="orange"
