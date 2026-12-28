@@ -146,6 +146,15 @@ export const BOOK_PAGE = gql`
   }
 `;
 
+export const READING_PROGRESS = gql`
+  query ReadingProgress($shelfEntryId: ID!) {
+    readingProgress(shelfEntryId: $shelfEntryId) {
+      day
+      page
+    }
+  }
+`;
+
 export const EDIT_BOOK_PAGE = gql`
   query EditBookPage($id: ID!) {
     profile(id: $id) {
@@ -745,6 +754,10 @@ export interface BookPageEntry {
 
 export interface BookPageData {
   profile: { id: string; name: string; shelf: BookPageEntry[] } | null;
+}
+
+export interface ReadingProgressData {
+  readingProgress: { day: string; page: number }[];
 }
 
 export type EditableBook = Omit<BookPageEntry['book'], 'coverUrl' | 'seriesName' | 'seriesPosition'> & {

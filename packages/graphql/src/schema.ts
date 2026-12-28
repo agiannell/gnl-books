@@ -54,6 +54,7 @@ import {
   updateRead,
   type Read,
   listCurrentReads,
+  listProgressDays,
   listShelf,
   logProgress,
   MAX_GOAL_TARGET,
@@ -79,6 +80,7 @@ import {
   type Family,
   type Finish,
   type Profile,
+  type ProgressDay,
   type ProgressSource,
   type ReadingGoal,
   type Shelf,
@@ -349,6 +351,14 @@ ShelfEntryRef.implement({
   }),
 });
 
+const ProgressDayRef = builder.objectRef<ProgressDay>('ProgressDay');
+ProgressDayRef.implement({
+  fields: (t) => ({
+    day: t.exposeString('day'),
+    page: t.exposeInt('page'),
+  }),
+});
+
 const BOOK_SOURCE_FAILURES: Record<BookSourceErrorCode, { code: string; message: string }> = {
   unauthorized: {
     code: 'BOOK_SOURCE_UNAUTHORIZED',
@@ -393,6 +403,14 @@ builder.queryType({
         const hits = await viaCatalog(() => ctx.books.search(query));
         return hits.map((hit) => ({ ...hit, id: null }));
       },
+    }),
+
+    // Its own root field: asked for under `shelf`, it would cost a database query for every book.
+    readingProgress: t.field({
+      type: [ProgressDayRef],
+      authScopes: { inFamily: true },
+      args: { shelfEntryId: t.arg.id() },
+      resolve: (_root, args, ctx) => listProgressDays(ctx.db, ctx.familyId!, String(args.shelfEntryId)),
     }),
 
     // A library book by our id. Null for an unknown or malformed id. Books are

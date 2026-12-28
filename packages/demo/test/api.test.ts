@@ -56,9 +56,21 @@ describe('the seeded family', () => {
       .selectFrom('progress_events as p')
       .innerJoin('shelf_entries as e', 'e.id', 'p.shelf_entry_id')
       .select(['p.page', 'p.pages_read', 'p.source', 'e.current_page'])
+      .orderBy('p.at')
       .execute();
 
-    expect(logged).toEqual([{ page: 87, pages_read: 87, source: 'web', current_page: 87 }]);
+    expect(logged.map((save) => save.page)).toEqual([14, 33, 52, 70, 87]);
+    expect(logged.at(-1)).toEqual({ page: 87, pages_read: 17, source: 'web', current_page: 87 });
+  });
+
+  it('has a book in progress with entries on several days', async () => {
+    const { profile } = await ask(`{ profile(id: "${READERS.juniper.id}") { shelf { id shelf } } }`);
+    const reading = profile.shelf.find((e: any) => e.shelf === 'CURRENTLY_READING');
+
+    const { readingProgress } = await ask(`{ readingProgress(shelfEntryId: "${reading.id}") { day page } }`);
+
+    expect(readingProgress.map((d: any) => d.page)).toEqual([87, 70, 52, 33, 14]);
+    expect(new Set(readingProgress.map((d: any) => d.day)).size).toBe(5);
   });
 
   it('has a reader with no books', async () => {

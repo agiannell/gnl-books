@@ -12,6 +12,7 @@ import { BOOK_PAGE } from '../src/queries.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
+import { noProgress } from './noProgress.ts';
 
 // Locked by default, as a child at the computer finds it; `unlocked` starts a parent's session. The first
 // click in an unlocked session asks for a fresh token (that has its own tests), so it is answered here.
@@ -19,7 +20,7 @@ const renewed = () => ({
   data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
 });
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0], options: { unlocked?: boolean } = {}) => {
-  const api = fakeApi({ RenewParentUnlock: renewed, ...finishReads, ...handlers });
+  const api = fakeApi({ RenewParentUnlock: renewed, ...finishReads, ...noProgress, ...handlers });
   const session = createParentSession();
   if (options.unlocked) session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
   const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
@@ -84,8 +85,11 @@ const bookPage = (entry: Record<string, unknown> = {}, bookOver: Record<string, 
 const reply = (name: string, over: Record<string, unknown> = {}) => ({ data: { [name]: entryFields(over) } });
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const PATH = '/p/p-2/book/b-1';
-const lastCall = (api: ReturnType<typeof fakeApi>) => api.variables[api.variables.length - 1];
-const names = (api: ReturnType<typeof fakeApi>) => api.calls.map((c) => c.operationName);
+// The history is read again after a save, so it is left out of what a test says was sent.
+const callsButHistory = (api: ReturnType<typeof fakeApi>) =>
+  api.calls.flatMap((call, index) => (call.operationName === 'ReadingProgress' ? [] : [{ ...call, index }]));
+const lastCall = (api: ReturnType<typeof fakeApi>) => api.variables[callsButHistory(api).at(-1)!.index];
+const names = (api: ReturnType<typeof fakeApi>) => callsButHistory(api).map((c) => c.operationName);
 const datesStatus = () => within(screen.getByRole('region', { name: 'Edit dates' })).getByRole('status');
 
 describe('BookPage', () => {
@@ -494,10 +498,10 @@ describe('BookPage', () => {
       const box = (await screen.findByLabelText(/i’m on page/i)) as HTMLInputElement;
       await user.type(box, ' 120 ');
       await user.click(screen.getByRole('button', { name: 'Save page' }));
-      expect(await screen.findByText('Page 120 of 240')).toBeTruthy();
+      expect(await screen.findByText('Page 120 of 240 (50%)')).toBeTruthy();
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', page: 120 });
       // The log records where the page came from; this is the web app, not Alexa.
-      expect(api.queries[api.queries.length - 1]).toContain('source: WEB');
+      expect(api.queries[callsButHistory(api).at(-1)!.index]).toContain('source: WEB');
       expect(box.value).toBe('');
     });
 

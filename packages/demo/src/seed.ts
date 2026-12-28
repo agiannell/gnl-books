@@ -85,20 +85,21 @@ export async function seedDemoFamily(db: Db): Promise<void> {
       ...earlier.map(({ entry, dateRead }, index) => ({ id: fixedId(7, index + 1), shelf_entry_id: entry.id, date_read: dateRead })),
     ])
     .execute();
+  const saves = shelves.flatMap((entry) => {
+    if (entry.currentPage === undefined) return [];
+    const pages = entry.savedPages?.map(({ day, page }) => ({ page, at: new Date(`${day}T18:00:00Z`) })) ?? [
+      { page: entry.currentPage, at: lastUpdated(entry, now) },
+    ];
+    return pages.map(({ page, at }, index) => ({
+      shelf_entry_id: entry.id,
+      page,
+      pages_read: page - (pages[index - 1]?.page ?? 0),
+      at,
+    }));
+  });
   await db
     .insertInto('progress_events')
-    .values(
-      shelves
-        .filter((entry) => entry.currentPage !== undefined)
-        .map((entry, index) => ({
-          id: fixedId(6, index + 1),
-          shelf_entry_id: entry.id,
-          page: entry.currentPage!,
-          pages_read: entry.currentPage!,
-          source: 'web' as const,
-          at: lastUpdated(entry, now),
-        })),
-    )
+    .values(saves.map((save, index) => ({ ...save, id: fixedId(6, index + 1), source: 'web' as const })))
     .execute();
 
   for (const { profileId, year, target } of demoGoals(today)) {

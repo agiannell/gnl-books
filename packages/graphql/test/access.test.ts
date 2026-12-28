@@ -31,6 +31,7 @@ vi.mock('@gnl-books/core', async () => {
     listAccounts: vi.fn(),
     removeAccount: vi.fn(),
     editManualBook: vi.fn(),
+    listProgressDays: vi.fn(),
     createDb: vi.fn(),
   };
 });
@@ -90,6 +91,7 @@ describe('unauthenticated access', () => {
     ['a book import', { query: 'mutation { importBook(sourceId: "1") { id } }' }],
     ['the family’s date', { query: '{ family { today } }' }],
     ['what the family is reading', { query: '{ family { currentReads { book { title } } } }' }],
+    ['a book’s progress', { query: '{ readingProgress(shelfEntryId: "e") { page } }' }],
     ['a profile lookup', { query: '{ profile(id: "p-1") { name } }' }],
     ['a profile creation', { query: 'mutation { createProfile(input: { name: "A" }) { id } }' }],
     ['rating a book', { query: 'mutation { rateBook(shelfEntryId: "e", rating: 5) { id } }' }],

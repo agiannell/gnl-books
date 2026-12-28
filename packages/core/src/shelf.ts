@@ -663,6 +663,43 @@ export async function logProgress(db: Db, familyId: string, entryId: string, inp
   });
 }
 
+export interface ProgressDay {
+  /** `YYYY-MM-DD` in the family's zone. */
+  day: string;
+  page: number;
+}
+
+export const PROGRESS_DAYS = 10;
+
+export async function listProgressDays(db: Db, familyId: string, entryId: string): Promise<ProgressDay[]> {
+  if (!isUuid(entryId)) return [];
+  const day = sql<string>`(pe.at at time zone coalesce(f.timezone, ${DEFAULT_TIMEZONE}))::date`;
+  return db
+    .selectFrom('progress_events as pe')
+    .innerJoin('shelf_entries as e', 'e.id', 'pe.shelf_entry_id')
+    .innerJoin('profiles as p', 'p.id', 'e.profile_id')
+    .innerJoin('families as f', 'f.id', 'p.family_id')
+    .select([day.as('day'), 'pe.page'])
+    .distinctOn(sql.ref('day'))
+    .where('e.id', '=', entryId)
+    .where('p.family_id', '=', familyId)
+    .where('e.shelf', '=', 'currently-reading')
+    .where('pe.page', 'is not', null)
+    // An event does not say which read it belongs to, so the dates have to.
+    .where(
+      sql<boolean>`${day} >= coalesce(
+        e.date_started,
+        (select max(r.date_read) + 1 from reads as r where r.shelf_entry_id = e.id),
+        ${day}
+      )`,
+    )
+    .orderBy(sql.ref('day'), 'desc')
+    .orderBy('pe.at', 'desc')
+    .limit(PROGRESS_DAYS)
+    .$narrowType<{ page: number }>()
+    .execute();
+}
+
 /** Child rows deleted per transaction; DSQL caps a transaction at 3,000 rows. */
 export const CHILD_DELETE_BATCH = 1000;
 

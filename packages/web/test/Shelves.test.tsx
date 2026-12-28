@@ -125,7 +125,7 @@ describe('Shelves', () => {
         ]}
       />,
     );
-    expect(screen.getByText('Page 120 of 240')).toBeTruthy();
+    expect(screen.getByText('Page 120 of 240 (50%)')).toBeTruthy();
     expect(screen.getByText('Page 30')).toBeTruthy();
   });
 

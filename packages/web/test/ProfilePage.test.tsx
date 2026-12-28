@@ -121,7 +121,7 @@ describe('ProfilePage', () => {
     expect(await screen.findByRole('heading', { name: 'Reading now (1)' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Want to read (1)' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Read (1)' })).toBeTruthy();
-    expect(screen.getByText('Page 50 of 200')).toBeTruthy();
+    expect(screen.getByText('Page 50 of 200 (25%)')).toBeTruthy();
     expect(screen.getByRole('img', { name: '5 out of 5 stars' })).toBeTruthy();
     expect(screen.getByText('Finished Feb 14, 2026')).toBeTruthy();
   });

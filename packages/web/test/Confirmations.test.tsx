@@ -9,6 +9,7 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads, TODAY } from './finishReads.ts';
+import { noProgress } from './noProgress.ts';
 
 const read = (id: string, dateRead: string | null = null) => ({ __typename: 'Read', id, dateStarted: null, dateRead });
 
@@ -70,7 +71,7 @@ const PATH = '/p/p-2/book/b-1';
 let router: ReturnType<typeof createMemoryRouter>;
 
 const open = async (handlers: Parameters<typeof fakeApi>[0]) => {
-  const api = fakeApi({ ...finishReads, ...handlers });
+  const api = fakeApi({ ...finishReads, ...noProgress, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   router = createMemoryRouter(routes[0]!.children!, { initialEntries: [PATH] });
   render(
@@ -89,7 +90,8 @@ type User = ReturnType<typeof userEvent.setup>;
 const button = (name: string) => screen.getByRole('button', { name });
 const panel = (name: string) => within(screen.getByRole('region', { name }));
 const said = (name: string) => panel(name).getByRole('status').textContent;
-const names = (api: ReturnType<typeof fakeApi>) => api.calls.map((call) => call.operationName).filter((name) => name !== 'BookPage');
+const names = (api: ReturnType<typeof fakeApi>) =>
+  api.calls.map((call) => call.operationName).filter((name) => name !== 'BookPage' && name !== 'ReadingProgress');
 const reviewBox = () => screen.getByLabelText(/what did you think/i) as HTMLTextAreaElement;
 const pageBox = () => screen.getByLabelText(/i’m on page/i) as HTMLInputElement;
 
@@ -269,7 +271,7 @@ describe('after a save that fails', () => {
     await user.clear(pageBox());
     await user.type(pageBox(), '4x{Enter}');
     await act(async () => first.release(reply('logProgress', { currentPage: 33 })));
-    await screen.findByText('Page 33 of 240');
+    await screen.findByText('Page 33 of 240 (13%)');
     expect(panel('Progress').getByRole('alert').textContent).toBe('The page must be a whole number');
     expect(said('Progress')).toBe('');
   });
@@ -457,7 +459,7 @@ describe('saves in a row', () => {
     await user.clear(pageBox());
     await user.type(pageBox(), '20');
     await act(async () => first.release(reply('logProgress', { currentPage: 12 })));
-    await screen.findByText('Page 12 of 240');
+    await screen.findByText('Page 12 of 240 (5%)');
     expect(pageBox().value).toBe('20');
   });
 });
