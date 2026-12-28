@@ -1,6 +1,6 @@
 import { AuroraDSQLPool } from '@aws/aurora-dsql-node-postgres-connector';
 import { Kysely, PostgresDialect, type Transaction } from 'kysely';
-import { types } from 'pg';
+import { types, type Client } from 'pg';
 import { withRetry, type RetryOptions } from './retry';
 import type { DB } from './schema';
 
@@ -47,6 +47,16 @@ export function createDb<D = DB>({ host, user = 'admin', max = 3 }: DbConfig): K
   // Never log the error itself: it carries the client, whose settings include the database token.
   pool.on('error', (error: Error & { code?: string }) => {
     console.warn('Idle database connection failed', JSON.stringify({ code: error.code, message: error.message }));
+  });
+  pool.on('connect', (client) => {
+    // A connection in use has no listener from the pool; the request using it already gets the error.
+    client.on('error', () => {});
+
+    // After a FATAL error the server hangs up, but the pool would lend the connection again until `pg` sees that.
+    const pgClient = client as unknown as Client;
+    pgClient.connection.on('errorMessage', ({ severity }: { severity?: string }) => {
+      if (severity === 'FATAL') void pgClient.end();
+    });
   });
   return new Kysely<D>({ dialect: new PostgresDialect({ pool }) });
 }
