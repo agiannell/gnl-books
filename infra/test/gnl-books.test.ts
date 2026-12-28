@@ -697,6 +697,57 @@ describe('auth', () => {
   });
 });
 
+describe('email', () => {
+  const identityId = () => Object.keys(template.findResources('AWS::SES::EmailIdentity'))[0]!;
+  const recordSets = () => Object.values(template.findResources('AWS::Route53::RecordSet')).map((r) => r.Properties);
+  const zoneId = () => recordSets().find((record) => record.Name === 'books.gnlfamily.com.')!.HostedZoneId;
+  const recordNamed = (name: string) => recordSets().filter((record) => record.Name === name);
+
+  it('makes one SES identity, for the site’s domain and not the zone’s', () => {
+    template.resourceCountIs('AWS::SES::EmailIdentity', 1);
+    template.hasResourceProperties('AWS::SES::EmailIdentity', { EmailIdentity: 'books.gnlfamily.com' });
+  });
+
+  it('puts the identity’s three DKIM records in the hosted zone', () => {
+    for (const token of [1, 2, 3]) {
+      template.hasResourceProperties('AWS::Route53::RecordSet', {
+        HostedZoneId: zoneId(),
+        Type: 'CNAME',
+        Name: { 'Fn::GetAtt': [identityId(), `DkimDNSTokenName${token}`] },
+        ResourceRecords: [{ 'Fn::GetAtt': [identityId(), `DkimDNSTokenValue${token}`] }],
+      });
+    }
+  });
+
+  it('sends from a MAIL FROM domain below the identity', () => {
+    template.hasResourceProperties('AWS::SES::EmailIdentity', {
+      MailFromAttributes: { MailFromDomain: 'mail.books.gnlfamily.com' },
+    });
+  });
+
+  it('gives the MAIL FROM domain its MX and SPF records', () => {
+    expect(recordNamed('mail.books.gnlfamily.com.')).toEqual([
+      expect.objectContaining({ Type: 'MX', ResourceRecords: ['10 feedback-smtp.us-west-2.amazonses.com'] }),
+      expect.objectContaining({ Type: 'TXT', ResourceRecords: ['"v=spf1 include:amazonses.com ~all"'] }),
+    ]);
+  });
+
+  it('publishes a DMARC policy that only monitors, with no report address', () => {
+    expect(recordNamed('_dmarc.books.gnlfamily.com.')).toEqual([
+      expect.objectContaining({ Type: 'TXT', ResourceRecords: ['"v=DMARC1; p=none"'] }),
+    ]);
+  });
+
+  it('makes no record for the zone itself', () => {
+    expect(recordSets().map((record) => record.Name)).not.toContain('gnlfamily.com.');
+    expect(recordSets().map((record) => record.Name)).not.toContain('gnlfamily.com');
+  });
+
+  it('leaves the user pool on Cognito’s own sender', () => {
+    template.hasResourceProperties('AWS::Cognito::UserPool', { EmailConfiguration: Match.absent() });
+  });
+});
+
 describe('sign-in branding', () => {
   const branding = () => {
     const [resource] = Object.values(template.findResources('AWS::Cognito::ManagedLoginBranding'));
