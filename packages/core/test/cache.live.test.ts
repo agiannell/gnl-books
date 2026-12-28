@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addManualBook, cacheHardcoverBook } from '../src/books/cache';
 import type { BookSearchResult } from '../src/books/types';
-import { createDb, type Db } from '../src/db';
+import type { Db } from '../src/db';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. Every row
-// it makes is removed afterwards.
-const endpoint = process.env.DSQL_ENDPOINT;
+// Runs against the cluster or a local Postgres; skipped unless one is named. Every
+// row it makes is removed afterwards.
 
-describe.skipIf(!endpoint)('book cache (live)', () => {
+describe.skipIf(!endpoint && !localUrl)('book cache (live)', () => {
   let db: Db;
   const made: string[] = [];
 
@@ -22,7 +22,7 @@ describe.skipIf(!endpoint)('book cache (live)', () => {
   const rowFor = (id: string) => db.selectFrom('books').selectAll().where('id', '=', id).executeTakeFirstOrThrow();
 
   beforeAll(() => {
-    db = createDb({ host: endpoint!, max: 4 });
+    db = openLiveDatabase(4);
   });
 
   afterAll(async () => {

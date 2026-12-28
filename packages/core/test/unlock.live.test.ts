@@ -1,29 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { Kysely, PostgresDialect } from 'kysely';
-import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
-import { createDb, type Db } from '../src/db';
-import type { DB } from '../src/schema';
+import type { Db } from '../src/db';
 import { attemptParentUnlock, LOCKOUT_DURATIONS_MS, MAX_PIN_ATTEMPTS } from '../src/unlock';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
 // Runs against the real cluster (DSQL_ENDPOINT) or a throwaway local Postgres with the
 // migrations applied (LOCAL_PG_URL); skipped otherwise. Each test makes its own family
 // and everything is removed afterwards.
-const endpoint = process.env.DSQL_ENDPOINT;
-const localUrl = process.env.LOCAL_PG_URL;
 const WRONG = '0000';
 const RIGHT = '4821';
 const BURST_SIZE = 30;
 const BURST_ROUNDS = 10;
-
-// Like DSQL, repeatable read fails the second of two concurrent writes with 40001.
-const localDb = (connectionString: string): Db =>
-  new Kysely<DB>({
-    dialect: new PostgresDialect({
-      pool: new Pool({ connectionString, max: BURST_SIZE, options: '-c default_transaction_isolation=repeatable\\ read' }),
-    }),
-  });
 
 describe.skipIf(!endpoint && !localUrl)('attemptParentUnlock (live)', () => {
   let db: Db;
@@ -38,7 +26,7 @@ describe.skipIf(!endpoint && !localUrl)('attemptParentUnlock (live)', () => {
 
   beforeAll(() => {
     // One connection per guess, so a whole burst is in flight at once.
-    db = localUrl ? localDb(localUrl) : createDb({ host: endpoint!, max: BURST_SIZE });
+    db = openLiveDatabase(BURST_SIZE);
   });
 
   afterAll(async () => {

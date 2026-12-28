@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "migrate:local": "tsx scripts/migrateLocal.ts",
     "codegen": "kysely-codegen"
   },
   "license": "MIT",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
-    "kysely-codegen": "^0.20.0"
+    "kysely-codegen": "^0.20.0",
+    "tsx": "^4.23.15"
   }
 }

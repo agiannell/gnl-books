@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { Kysely, PostgresDialect, sql } from 'kysely';
-import { Pool } from 'pg';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
-import { createDb, type Db } from '../src/db';
+import type { Db } from '../src/db';
 import { backfillAccountEmail } from '../src/families';
 import {
   approveJoinRequest,
@@ -17,14 +16,12 @@ import {
   TooManyJoinRequestsError,
   wasJoinRequestDenied,
 } from '../src/joinRequests';
-import type { DB } from '../src/schema';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
 // Runs against a real database, so it only runs when one is named: DSQL_ENDPOINT
 // (with AWS credentials and AWS_REGION) for the cluster, or LOCAL_PG_URL for a
 // throwaway local Postgres that has the migrations applied. Every row it makes
 // is removed afterwards.
-const endpoint = process.env.DSQL_ENDPOINT;
-const localUrl = process.env.LOCAL_PG_URL;
 
 describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
   let db: Db;
@@ -32,11 +29,7 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
   const subs: string[] = [];
 
   beforeAll(() => {
-    // Like DSQL, repeatable read fails the second of two concurrent writes with 40001.
-    const options = '-c default_transaction_isolation=repeatable\\ read';
-    db = localUrl
-      ? new Kysely<DB>({ dialect: new PostgresDialect({ pool: new Pool({ connectionString: localUrl, options }) }) })
-      : createDb({ host: endpoint! });
+    db = openLiveDatabase(localUrl ? 10 : 3);
   });
 
   afterAll(async () => {
