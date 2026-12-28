@@ -4,7 +4,6 @@ export const COGNITO = {
   region: 'us-west-2',
   userPoolId: 'us-west-2_4TQuvImgw',
   clientId: '1l3hn5l1gsngb3qvvckpogstvc',
-  // The stack's SIGN_IN_DOMAIN. Its HostedUiUrl output is the old page's address.
   hostedUi: 'https://books-auth.gnlfamily.com',
 };
 

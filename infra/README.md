@@ -44,7 +44,7 @@ New migrations are applied by the runner during the deploy, so the API briefly r
 
 ## After changing the user pool
 
-The Cognito pool id, app client id and hosted-UI URL are copied by hand into [`packages/web/src/config.ts`](../packages/web/src/config.ts). If the pool or client is ever recreated, update that file from the stack outputs.
+The Cognito pool id, app client id and sign-in address are written by hand into [`packages/web/src/config.ts`](../packages/web/src/config.ts). If the pool or client is ever recreated, update the ids from the stack outputs. The sign-in address is the stack's `SIGN_IN_DOMAIN`, not the `HostedUiUrl` output, which is the old page's.
 
 ## Tests
 
