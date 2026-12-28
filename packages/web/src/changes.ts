@@ -10,6 +10,8 @@ function logFor(client: object) {
   return log;
 }
 
+export const latestChange = (client: object): number => logFor(client).latest;
+
 export function noteChange(client: object): number {
   const log = logFor(client);
   log.latest += 1;
@@ -27,5 +29,5 @@ export function useLatestChange(): number {
     },
     [client],
   );
-  return useSyncExternalStore(subscribe, () => logFor(client).latest);
+  return useSyncExternalStore(subscribe, () => latestChange(client));
 }

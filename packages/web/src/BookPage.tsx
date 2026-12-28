@@ -651,9 +651,9 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   const undoAt = (place: Place) => (confirmation?.place === place ? undo : null);
 
-  // Asking is not yet a change, so a message with an Undo stays.
+  // Asking is not yet a change, so a message with an Undo, or with why it failed, stays.
   function dropSettledConfirmation() {
-    if (!undo.available) setConfirmation(null);
+    if (!undo.available && !undo.problem) setConfirmation(null);
   }
 
   async function startReading(reportFailure: (message: string) => void) {
@@ -752,7 +752,9 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   // The card goes as its move is undone, and nothing may slide into its place under a second press.
   async function undoFromCard() {
     setKeptHeight(cardPlace.current?.offsetHeight ?? null);
-    if (await undo.undo()) closeCelebration();
+    const worked = await undo.undo();
+    if (worked === null) return;
+    if (worked) closeCelebration();
     else setKeptHeight(null);
   }
 

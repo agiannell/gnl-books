@@ -630,7 +630,6 @@ const isSameState = (one: MoveState, other: MoveState) =>
   one.reads.length === other.reads.length &&
   one.reads.every((read) => other.reads.some((same) => same.id === read.id && sameDates(same, read)));
 
-// A move changes the shelf, adds or removes at most one read, and never edits one.
 function refuseWhatNoMoveDoes(before: MoveState, after: MoveState): void {
   const changedReads = readsMissingFrom(before.reads, after.reads).length + readsMissingFrom(after.reads, before.reads).length;
   const editsARead = before.reads.some((read) => after.reads.some((same) => same.id === read.id && !sameDates(same, read)));
@@ -657,11 +656,7 @@ async function restoreRead(trx: Db, entryId: string, read: Read, timezone: strin
   await insertRead(trx, entryId, read);
 }
 
-/**
- * Puts an entry back as it was before a move, if it is still as that move left it.
- * `before` and `after` come from the client. The counts and, on Read, the dates
- * are worked out from the reads rather than taken from `before`.
- */
+// `before` comes from the client, so the counts and, on Read, the dates are worked out from the reads.
 export async function undoMove(db: Db, familyId: string, entryId: string, before: MoveState, after: MoveState) {
   refuseWhatNoMoveDoes(before, after);
   try {

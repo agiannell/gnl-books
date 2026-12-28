@@ -64,7 +64,6 @@ const held = () => {
   return { handler: () => answer, release };
 };
 
-/** What the page sends about the entry, from the same overrides the replies are made of. */
 const state = (over: Fields = {}) => {
   const { shelf, dateStarted, dateRead, currentPage, reads } = entryFields(over);
   return { shelf, dateStarted, dateRead, currentPage, reads: (reads as ReturnType<typeof read>[]).map(({ __typename, ...one }) => one) };
@@ -85,7 +84,6 @@ const openAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
   return Object.assign(api, { sent, router, user: userEvent.setup() });
 };
 
-/** A book page where the book starts as `before`, and one operation moves it to `after`. */
 const openMove = async (before: Fields, operation: string, field: string, after: Fields, more: Fields = {}) => {
   const api = openAt('/p/p-2/book/b-1', {
     BookPage: bookPage(before),
@@ -102,7 +100,6 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const undoButton = () => screen.queryByRole('button', { name: /^Undo/ });
 const panel = (name: string) => within(screen.getByRole('region', { name }));
 const onShelf = () => screen.getByText(/On Sam’s shelf:/).textContent;
-/** The words beside the Undo button. */
 const besideUndo = () => undoButton()!.parentElement!.textContent;
 
 type Api = Awaited<ReturnType<typeof openMove>>;
@@ -325,6 +322,40 @@ describe('undoing a move on the book page', () => {
     await waitFor(() => expect(document.activeElement).toBe(alert.previousElementSibling));
   });
 
+  describe('a refusal that comes after a star was pressed', () => {
+    const refusedAfterAStar = async () => {
+      const undo = held();
+      const api = await openMove({ shelf: 'CURRENTLY_READING' }, 'AddToShelf', 'addToShelf', { shelf: 'TO_READ' }, {
+        UndoMove: undo.handler,
+        RateBook: () => new Promise(() => {}),
+      });
+      await api.user.click(button('Want to read'));
+      await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
+      await api.user.click(button('4 stars'));
+      undo.release(refusal('Not this time', 'BAD_USER_INPUT'));
+      expect((await screen.findByRole('alert')).textContent).toContain('Not this time');
+      return api;
+    };
+
+    it('still says why', async () => {
+      await refusedAfterAStar();
+    });
+
+    it('stays while a question is only asked', async () => {
+      const api = await refusedAfterAStar();
+      await api.user.click(panel('Move to').getByRole('button', { name: 'Read' }));
+
+      expect(screen.getByRole('alert').textContent).toContain('Not this time');
+    });
+
+    it('goes at the next change', async () => {
+      const api = await refusedAfterAStar();
+      await api.user.click(button('2 stars'));
+
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
   it('keeps Undo after a dropped connection, to try again', async () => {
     const api = await openMove({}, 'AddToShelf', 'addToShelf', { shelf: 'CURRENTLY_READING' }, {
       UndoMove: [
@@ -425,7 +456,7 @@ describe('undoing from the finished-book card', () => {
 
 describe('undoing in the search results', () => {
   const hit = { __typename: 'Book', sourceId: 's-1', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, releaseYear: 2016, coverUrl: null, seriesName: null, seriesPosition: null };
-  const moveFromSearch = async (before: Fields | null, after: Fields, shelf: string) => {
+  const moveFromSearch = async (before: Fields | null, after: Fields, shelf: string, undoReply?: unknown) => {
     const onTheShelf = before ? shelfReply({ ...entryFields(before), book }) : shelfReply();
     const api = openAt('/p/p-2/search?q=dog', {
       SearchBooks: { data: { searchBooks: [hit] } },
@@ -433,7 +464,7 @@ describe('undoing in the search results', () => {
       EntryBeforeMove: onTheShelf,
       ImportBook: { data: { importBook: { __typename: 'Book', id: 'b-1' } } },
       AddToShelf: added(after),
-      UndoMove: reply('undoMove', before ?? {}),
+      UndoMove: undoReply ?? reply('undoMove', before ?? {}),
     });
     const press = await screen.findByRole('button', { name: shelf });
     await waitFor(() => expect(press.hasAttribute('disabled')).toBe(false));
@@ -451,6 +482,57 @@ describe('undoing in the search results', () => {
     await waitFor(() => expect(document.activeElement).toBe(words.parentElement));
     expect(api.sent('UndoMove')).toEqual([{ shelfEntryId: 'e-1', before: state(), after: state({ shelf: 'CURRENTLY_READING' }) }]);
     expect(undoButton()).toBeNull();
+  });
+
+  describe('a shelf button pressed while the undo is being sent', () => {
+    const pressDuringUndo = async (answer: unknown) => {
+      const undo = held();
+      const api = await moveFromSearch({}, { shelf: 'CURRENTLY_READING' }, 'Reading now', undo.handler);
+      await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
+      await api.user.click(button('Want to read'));
+      expect(button('Want to read').getAttribute('aria-disabled')).toBe('true');
+      expect(button('Want to read').hasAttribute('disabled')).toBe(false);
+      expect(screen.queryByRole('group', { name: /^Move it from/ })).toBeNull();
+      undo.release(answer);
+      return api;
+    };
+
+    it('does nothing, and the undo goes through', async () => {
+      const api = await pressDuringUndo(reply('undoMove'));
+
+      await screen.findByText('Move undone. Back on Want to read');
+      expect(api.sent('AddToShelf')).toHaveLength(1);
+    });
+
+    it('does nothing, and a failed undo says why', async () => {
+      const api = await pressDuringUndo(refusal('Not this time', 'BAD_USER_INPUT'));
+
+      expect((await screen.findByRole('alert')).textContent).toContain('Not this time');
+      expect(button('Undo')).toBeTruthy();
+      expect(button('Want to read').getAttribute('aria-disabled')).toBeNull();
+      expect(api.sent('AddToShelf')).toHaveLength(1);
+    });
+  });
+
+  it('leaves “Move it”, asked before the undo, unanswerable while it is sent', async () => {
+    const api = await moveFromSearch({}, { shelf: 'CURRENTLY_READING' }, 'Reading now', () => new Promise(() => {}));
+    await screen.findByRole('button', { name: 'Undo' });
+    await api.user.click(button('Want to read'));
+    await api.user.click(button('Undo'));
+    await api.user.click(button('Move it'));
+
+    expect(api.sent('AddToShelf')).toHaveLength(1);
+  });
+
+  it('leaves a finish question, asked before the undo, unanswerable while it is sent', async () => {
+    const api = await moveFromSearch({ shelf: 'CURRENTLY_READING' }, { shelf: 'TO_READ' }, 'Want to read', () => new Promise(() => {}));
+    await api.user.click(button('Move it'));
+    await screen.findByRole('button', { name: 'Undo' });
+    await api.user.click(button('Read'));
+    await api.user.click(button('Undo'));
+    await api.user.click(button('Just now'));
+
+    expect(api.sent('AddToShelf')).toHaveLength(1);
   });
 
   it('is not offered for a book new on the shelf', async () => {

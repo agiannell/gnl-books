@@ -1019,7 +1019,6 @@ builder.mutationType({
       resolve: (_root, args, ctx) => changedEntry(() => stopReadingAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
     }),
 
-    // Takes back a move: `before` and `after` are the entry as the client saw it around that move.
     undoMove: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },

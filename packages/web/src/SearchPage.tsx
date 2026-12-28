@@ -117,12 +117,13 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     if (pending?.kind === 'kept') bookLink.current?.focus();
   }, [pending]);
 
-  const moveQuestionFor =(shelf: ShelfName) =>
+  const moveQuestionFor = (shelf: ShelfName) =>
     shelved && !keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) ? moveQuestion(shelved.shelf, shelf, shelved) : null;
 
   function choose(shelf: ShelfName) {
     if (shelf === 'READ' && currentShelf !== 'CURRENTLY_READING') {
-      setOutcome(null);
+      // Asking is not yet a change, so a message with an Undo, or with why it failed, stays.
+      if (!undo.available && !undo.problem) setOutcome(null);
       return setPending({ kind: 'finish' });
     }
     const notice = shelved ? keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) : null;
@@ -176,7 +177,6 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
           return saved;
         }),
       );
-      // The card says it all, unless closing it must leave an Undo behind.
       setOutcome(celebrating && !undoable ? null : { kind: 'added', shelf, text: done });
     } catch (error) {
       setOutcome({ kind: 'failed', message: describeError(error) });
@@ -196,7 +196,9 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   // The card goes as its move is undone, and nothing may slide into its place under a second press.
   async function undoFromCard() {
     setKeptHeight(cardPlace.current?.offsetHeight ?? null);
-    if (await undo.undo()) closeCelebration();
+    const worked = await undo.undo();
+    if (worked === null) return;
+    if (worked) closeCelebration();
     else setKeptHeight(null);
   }
 
@@ -253,7 +255,15 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     variant="soft"
                     disabled={!hit.sourceId || !shelfLoaded || outcome?.kind === 'adding' || shelf === currentShelf}
                     aria-expanded={moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined}
-                    onClick={() => (pending?.kind === 'move' && pending.shelf === shelf ? cancel() : choose(shelf))}
+                    // Not `disabled`, which would drop the focus of someone who goes to a button meanwhile.
+                    aria-disabled={undo.undoing || undefined}
+                    data-disabled={undo.undoing || undefined}
+                    onClick={() => {
+                      // The shelf on screen may be the one being undone.
+                      if (undo.undoing) return;
+                      if (pending?.kind === 'move' && pending.shelf === shelf) cancel();
+                      else choose(shelf);
+                    }}
                   >
                     {SHELF_NAMES[shelf]}
                   </Button>
@@ -266,6 +276,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     question={pending.question}
                     yes="Move it"
                     no="Cancel"
+                    yesUnavailable={undo.undoing}
                     onYes={() => void add(pending.shelf)}
                     onNo={cancel}
                   />
@@ -288,7 +299,9 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   </Flex>
                 </Flex>
               )}
-              {pending?.kind === 'finish' && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
+              {pending?.kind === 'finish' && (
+                <FinishQuestion firstChoice={firstChoice} disabled={undo.undoing} onAnswer={finish} onCancel={cancel} />
+              )}
               {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
               {!showsCardPlace && undo.offered && moveLine}
               {added && !undo.offered && !celebration && <Status>{added.text}</Status>}

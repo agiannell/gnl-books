@@ -34,10 +34,7 @@ const readEntry = (client: ApolloClient, profileId: string, bookId: string) =>
       return null;
     });
 
-/**
- * Runs a move and tells what it changed, or null when there is nothing to undo: the book was
- * new on the shelf, or stayed where it was. Call it from the move's turn in the queue.
- */
+// Call it from the move's turn in the queue, or an earlier save can land after the book is read.
 export async function makeMove<Saved extends MoveState & { id: string }>(
   client: ApolloClient,
   profileId: string,

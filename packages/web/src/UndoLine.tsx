@@ -5,7 +5,6 @@ import { Alert, Confirmation } from './ui.tsx';
 import { useHeldPosition } from './useHeldPosition.ts';
 import type { Undo } from './useUndo.ts';
 
-/** A move's confirmation with its Undo beside it, outside the live region. */
 export default function UndoLine({ message, undo, onPress = () => void undo?.undo(), reserved }: {
   message: string | null;
   undo: Undo | null;
