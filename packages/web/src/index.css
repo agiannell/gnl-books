@@ -431,6 +431,66 @@ input[type='checkbox'] {
   margin: var(--space-3) 0 0;
 }
 
+.zone-count {
+  margin: var(--space-2) 0 0;
+}
+.zone-matches {
+  list-style: none;
+  max-width: 34rem;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.zone-match {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--gray-a6);
+  border-radius: var(--radius-3);
+  background: var(--gray-a3);
+}
+.zone-match:hover {
+  background: var(--gray-a4);
+}
+.zone-match:focus-within {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 2px;
+}
+.zone-match > button {
+  flex: 1;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--gray-12);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* Stretches the button over the whole row, so that a tap on the time chooses too. */
+.zone-match > button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.zone-match > button:focus-visible {
+  outline: none;
+}
+.zone-region {
+  color: var(--gray-11);
+}
+/* A long city name wraps on a narrow phone. */
+.zone-save {
+  height: auto;
+  min-height: var(--space-7);
+  padding-block: var(--space-1);
+}
+
 .year > summary {
   min-height: 2.75rem;
   line-height: 2.75rem;

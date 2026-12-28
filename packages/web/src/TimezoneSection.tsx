@@ -1,77 +1,177 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Flex, Text } from '@radix-ui/themes';
-import { type FormEvent, useState } from 'react';
+import { Button, Flex, Text, TextField } from '@radix-ui/themes';
+import { type MouseEvent, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { focusBelowHeader, refocus } from './focus.ts';
+import { formatClockTime } from './format.ts';
 import { SET_TIMEZONE, SETTINGS_GOALS, SETTINGS_TIMEZONE, type SettingsTimezoneData } from './queries.ts';
+import { apiZoneName, findPlaces, isKnownZone, type Place, placeFor, zonesFor } from './timeZones.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { useCurrentMinute } from './useCurrentMinute.ts';
 import { useEdit } from './useEdit.ts';
+import { useHeldControl } from './useHeldControl.ts';
 
-// The browser's zone names, plus UTC (which its list leaves out). The API checks the choice again,
-// so a name this browser knows and the server does not is refused with the server's message.
-const ZONES = [...new Set([...Intl.supportedValuesOf('timeZone'), 'UTC'])].sort();
+const MOST_MATCHES_SHOWN = 8;
 
-/** "America/New_York" as "America/New York": underscores are for machines. */
-const label = (zone: string) => zone.replaceAll('_', ' ');
+const ZONES = zonesFor(Intl.supportedValuesOf('timeZone'));
 
-const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const deviceZone = () => apiZoneName(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-function Picker({ saved }: { saved: string }) {
+// Naming every zone takes a moment on a phone, so it waits for the first search.
+let everyPlace: Place[] | undefined;
+const allPlaces = () => (everyPlace ??= ZONES.map((zone) => placeFor(zone, new Date())));
+
+const cityAndName = ({ city, usualName }: Place) => (usualName ? `${city} (${usualName})` : city);
+
+function matchCount(found: number): string {
+  if (found === 0) return 'No matches. Try a large city nearby, or a region such as Europe.';
+  if (found > MOST_MATCHES_SHOWN) {
+    return `${found} matches, showing ${MOST_MATCHES_SHOWN}. Keep typing to see others.`;
+  }
+  return found === 1 ? '1 match' : `${found} matches`;
+}
+
+function Match({ place, now, onChoose }: { place: Place; now: Date; onChoose: () => void }) {
+  const timeId = useId();
+  return (
+    <li className="zone-match">
+      {/* The time is outside the button, so that a focused button is not renamed every minute. */}
+      <button type="button" aria-describedby={timeId} onClick={onChoose}>
+        <strong>{place.city}</strong> <span className="zone-region">{place.region}</span>
+      </button>
+      <span id={timeId}>{formatClockTime(now, place.zone)}</span>
+    </li>
+  );
+}
+
+interface PickerProps {
+  saved: string;
+  query: string;
+  onQuery: (query: string, box: Element) => void;
+}
+
+function Picker({ saved, query, onQuery }: PickerProps) {
   const { edit, busy, error } = useEdit();
-  const [zone, setZone] = useState(saved);
-  const device = deviceZone();
-  // The saved zone is always offered, even if this browser's list lacks it.
-  const options = ZONES.includes(saved) ? ZONES : [saved, ...ZONES];
+  const [picked, setPicked] = useState<string | null>(null);
+  const now = useCurrentMinute();
+  const savedSentence = useRef<HTMLParagraphElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
 
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    void edit({ mutation: SET_TIMEZONE, variables: { timezone: zone }, refetchQueries: [SETTINGS_TIMEZONE, SETTINGS_GOALS] });
-  };
+  const savedPlace = placeFor(saved, now);
+  const chosen = picked ?? savedPlace.zone;
+  const unsaved = chosen !== savedPlace.zone;
+  const device = deviceZone();
+  const offerDevice = device !== savedPlace.zone && device !== chosen && ZONES.includes(device);
+  const devicePlace = offerDevice ? placeFor(device, now) : null;
+  const found = query.trim() ? findPlaces(allPlaces(), query) : null;
+
+  function choose(zone: string) {
+    flushSync(() => {
+      setPicked(zone);
+      onQuery('', searchBox.current!);
+    });
+    focusBelowHeader(zone === savedPlace.zone ? savedSentence.current : saveButton.current);
+  }
+
+  async function save(event: MouseEvent<HTMLButtonElement>) {
+    const pressed = event.currentTarget;
+    const worked = await edit({
+      mutation: SET_TIMEZONE,
+      variables: { timezone: chosen },
+      refetchQueries: [SETTINGS_TIMEZONE, SETTINGS_GOALS],
+    });
+    if (!worked) return;
+    flushSync(() => setPicked((latest) => (latest === chosen ? null : latest)));
+    // Gone if the page was left during the save.
+    const nothingLeftToSave = saveButton.current?.disabled;
+    if (nothingLeftToSave) refocus(savedSentence.current, pressed);
+  }
 
   return (
-    <form onSubmit={save}>
-      <Flex direction="column" gap="3">
-        <Text color="gray">
-          Dates (when a book was finished, and which year it counts for) are kept in this time zone. Changing it does
-          not change dates already saved.
-        </Text>
-        <Field label="Time zone">
-          <select className="native" value={zone} onChange={(event) => setZone(event.target.value)}>
-            {options.map((name) => (
-              <option key={name} value={name}>
-                {label(name)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Flex gap="3" align="center" wrap="wrap">
-          <Button type="submit" size="3" disabled={busy || zone === saved}>
-            Save time zone
+    <Flex direction="column" gap="3">
+      <Text color="gray">
+        Dates (when a book was finished, and which year it counts for) are kept in this time zone. Changing it does not
+        change dates already saved.
+      </Text>
+      <Text as="p" ref={savedSentence} tabIndex={-1} className="below-header">
+        Set to {cityAndName(savedPlace)}
+        {isKnownZone(savedPlace.zone) && `, now ${formatClockTime(now, savedPlace.zone)}`}
+      </Text>
+      {devicePlace && (
+        <Flex align="center" gap="2" wrap="wrap">
+          <Text size="2" color="gray">
+            This device is set to {cityAndName(devicePlace)}.
+          </Text>
+          <Button type="button" variant="soft" disabled={busy} onClick={() => choose(devicePlace.zone)}>
+            Use {devicePlace.city}
           </Button>
-          {device !== zone && ZONES.includes(device) && (
-            <Flex align="center" gap="2" wrap="wrap">
-              <Text size="2" color="gray">
-                This device is set to {label(device)}.
-              </Text>
-              <Button type="button" variant="soft" disabled={busy} onClick={() => setZone(device)}>
-                Use {label(device)}
-              </Button>
-            </Flex>
-          )}
         </Flex>
-        {error && <Alert>{error}</Alert>}
+      )}
+
+      <div>
+        <Field label="Find a time zone by city, region or name">
+          <TextField.Root
+            ref={searchBox}
+            type="search"
+            size="3"
+            autoComplete="off"
+            value={query}
+            onChange={(event) => onQuery(event.target.value, event.target)}
+          />
+        </Field>
+        {/* On the page even when empty, or a screen reader can miss what appears in it. */}
+        <Text as="p" size="2" color="gray" role="status" className="zone-count">
+          {found && matchCount(found.length)}
+        </Text>
+        {found && found.length > 0 && (
+          <ul className="zone-matches">
+            {found.slice(0, MOST_MATCHES_SHOWN).map((place) => (
+              <Match key={place.zone} place={place} now={now} onChoose={() => choose(place.zone)} />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <Flex>
+        {/* `aria-disabled` while saving, as `disabled` would drop the focus before a refusal can be shown. */}
+        <Button
+          ref={saveButton}
+          type="button"
+          size="3"
+          className="zone-save below-header"
+          disabled={!unsaved}
+          aria-disabled={busy}
+          data-disabled={!unsaved || busy || undefined}
+          onClick={(event) => void save(event)}
+        >
+          {unsaved ? `Save time zone: ${placeFor(chosen, now).city}` : 'Save time zone'}
+        </Button>
       </Flex>
-    </form>
+      {error && <Alert>{error}</Alert>}
+    </Flex>
   );
 }
 
 /** The family's time zone: which day a finished book lands on. */
 export default function TimezoneSection() {
   const { data, error, refetch } = useQuery<SettingsTimezoneData>(SETTINGS_TIMEZONE, { fetchPolicy: 'cache-and-network' });
+  const [query, setQuery] = useState('');
+  const { container, hold } = useHeldControl<HTMLDivElement>(false);
+
+  function search(text: string, box: Element) {
+    // A hold is let go when the page is next drawn, which unchanged text does not do.
+    if (text !== query) hold(box);
+    setQuery(text);
+  }
+
   return (
-    <Panel id="timezone-heading" title="Time zone">
-      {error && <ErrorAlert error={error} onRetry={refetch} />}
-      {!error && !data && <Loading />}
-      {/* Rebuilt when the saved zone changes, so the picker starts on what is saved. */}
-      {data && <Picker key={data.family.timezone} saved={data.family.timezone} />}
-    </Panel>
+    <div ref={container}>
+      <Panel id="timezone-heading" title="Time zone">
+        {error && <ErrorAlert error={error} onRetry={refetch} />}
+        {!error && !data && <Loading />}
+        {data && <Picker saved={data.family.timezone} query={query} onQuery={search} />}
+      </Panel>
+    </div>
   );
 }
