@@ -1,8 +1,7 @@
-import { sql } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { isUuid } from './ids';
 import { countReadsFinished } from './reads';
-import { localToday } from './shelf';
+import { getFamilyToday } from './shelf';
 
 export interface ReadingGoal {
   profileId: string;
@@ -15,19 +14,18 @@ export const MIN_GOAL_YEAR = 2000;
 export const MAX_GOAL_YEAR = 2100;
 export const MAX_GOAL_TARGET = 1000;
 
-const booksRead = (db: Db, profileId: string, year: number) =>
-  countReadsFinished(db, profileId, `${year}-01-01`, `${year}-12-31`);
+const booksRead = (db: Db, familyId: string, profileIds: string[], year: number) =>
+  countReadsFinished(db, familyId, profileIds, `${year}-01-01`, `${year}-12-31`);
 
-/** The profile's family's zone, only if the profile is in this family. */
-async function familyZone(db: Db, familyId: string, profileId: string) {
-  if (!isUuid(profileId)) return undefined;
-  return db
-    .selectFrom('profiles as p')
-    .innerJoin('families as f', 'f.id', 'p.family_id')
-    .select('f.timezone')
-    .where('p.id', '=', profileId)
-    .where('p.family_id', '=', familyId)
+async function isInFamily(db: Db, familyId: string, profileId: string): Promise<boolean> {
+  if (!isUuid(profileId)) return false;
+  const profile = await db
+    .selectFrom('profiles')
+    .select('id')
+    .where('id', '=', profileId)
+    .where('family_id', '=', familyId)
     .executeTakeFirst();
+  return profile !== undefined;
 }
 
 /**
@@ -43,20 +41,22 @@ export async function setGoal(
   target: number,
 ): Promise<ReadingGoal | undefined> {
   return withTransaction(db, async (trx) => {
-    if (!(await familyZone(trx, familyId, profileId))) return undefined;
+    if (!(await isInFamily(trx, familyId, profileId))) return undefined;
     await trx
       .insertInto('reading_goals')
       .values({ profile_id: profileId, year, target })
       .onConflict((oc) => oc.columns(['profile_id', 'year']).doUpdateSet({ target }))
       .execute();
-    return { profileId, year, target, booksRead: await booksRead(trx, profileId, year) };
+    // Not looked up by id: the database may spell it differently from the client.
+    const [count = 0] = (await booksRead(trx, familyId, [profileId], year)).values();
+    return { profileId, year, target, booksRead: count };
   });
 }
 
 /** Removes the profile's goal for a year. False when there was none, or the profile is not in this family. */
 export async function removeGoal(db: Db, familyId: string, profileId: string, year: number): Promise<boolean> {
   return withTransaction(db, async (trx) => {
-    if (!(await familyZone(trx, familyId, profileId))) return false;
+    if (!(await isInFamily(trx, familyId, profileId))) return false;
     const result = await trx
       .deleteFrom('reading_goals')
       .where('profile_id', '=', profileId)
@@ -67,21 +67,38 @@ export async function removeGoal(db: Db, familyId: string, profileId: string, ye
 }
 
 /**
- * The profile's goal for a year (default: the current year in the family's
- * zone), or undefined when none is set or the profile is not in this family.
+ * The profiles' goals for a year (default: the current year in the family's
+ * zone). A profile with none set, or not in this family, is left out.
  */
+export async function getGoals(
+  db: Db,
+  familyId: string,
+  profileIds: readonly string[],
+  year?: number,
+): Promise<ReadingGoal[]> {
+  const ids = profileIds.filter(isUuid);
+  if (ids.length === 0) return [];
+  const goalYear = year ?? Number((await getFamilyToday(db, familyId)).slice(0, 4));
+  const goals = await db
+    .selectFrom('reading_goals as g')
+    .innerJoin('profiles as p', 'p.id', 'g.profile_id')
+    .select(['g.profile_id', 'g.target'])
+    .where('p.family_id', '=', familyId)
+    .where('g.profile_id', 'in', ids)
+    .where('g.year', '=', goalYear)
+    .execute();
+  if (goals.length === 0) return [];
+
+  const counts = await booksRead(db, familyId, goals.map((goal) => goal.profile_id), goalYear);
+  return goals.map(({ profile_id, target }) => ({
+    profileId: profile_id,
+    year: goalYear,
+    target,
+    booksRead: counts.get(profile_id) ?? 0,
+  }));
+}
+
 export async function getGoal(db: Db, familyId: string, profileId: string, year?: number): Promise<ReadingGoal | undefined> {
-  const zone = await familyZone(db, familyId, profileId);
-  if (!zone) return undefined;
-  const goalYear =
-    year ??
-    (await sql<{ y: number }>`select extract(year from ${localToday(zone.timezone)})::int as y`.execute(db)).rows[0]!.y;
-  const goal = await db
-    .selectFrom('reading_goals')
-    .select('target')
-    .where('profile_id', '=', profileId)
-    .where('year', '=', goalYear)
-    .executeTakeFirst();
-  if (!goal) return undefined;
-  return { profileId, year: goalYear, target: goal.target, booksRead: await booksRead(db, profileId, goalYear) };
+  const [goal] = await getGoals(db, familyId, [profileId], year);
+  return goal;
 }

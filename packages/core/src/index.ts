@@ -61,6 +61,7 @@ export {
   listCurrentReads,
   listProgressDays,
   listShelf,
+  listShelves,
   localToday,
   logProgress,
   MAX_PAGE,
@@ -97,6 +98,7 @@ export {
 } from './reads';
 export {
   getGoal,
+  getGoals,
   MAX_GOAL_TARGET,
   MAX_GOAL_YEAR,
   MIN_GOAL_YEAR,

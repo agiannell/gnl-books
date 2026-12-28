@@ -27,7 +27,6 @@ import {
   wasJoinRequestDenied,
   type JoinRequest,
   setFamilyTimezone,
-  getGoal,
   getProfile,
   editProfile,
   LastProfileError,
@@ -55,7 +54,6 @@ import {
   type Read,
   listCurrentReads,
   listProgressDays,
-  listShelf,
   logProgress,
   MAX_GOAL_TARGET,
   MAX_PAGE,
@@ -91,6 +89,7 @@ import SchemaBuilder from '@pothos/core';
 import ComplexityPlugin from '@pothos/plugin-complexity';
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth';
 import { GraphQLError } from 'graphql';
+import { loadGoal, loadShelf } from './batches';
 import type { Context } from './context';
 
 // All API logic lives here. `lambda.ts` and `dev.ts` only wire it up.
@@ -184,9 +183,9 @@ ProfileRef.implement({
       nullable: true,
       authScopes: { inFamily: true },
       args: { year: t.arg.int({ required: false }) },
-      resolve: async (profile, args, ctx) => {
+      resolve: (profile, args, ctx) => {
         if (args.year != null) requireGoalYear(args.year);
-        return (await getGoal(ctx.db, ctx.familyId!, profile.id, args.year ?? undefined)) ?? null;
+        return loadGoal(ctx, args.year ?? undefined, profile.id);
       },
     }),
     // Scoped to the caller's family, so a profile object can never be used to read another family's shelf.
@@ -194,7 +193,7 @@ ProfileRef.implement({
       type: [ShelfEntryRef],
       authScopes: { inFamily: true },
       args: { shelf: t.arg({ type: ShelfEnum, required: false }) },
-      resolve: (profile, args, ctx) => listShelf(ctx.db, ctx.familyId!, profile.id, args.shelf ?? undefined),
+      resolve: (profile, args, ctx) => loadShelf(ctx, args.shelf ?? undefined, profile.id),
     }),
   }),
 });

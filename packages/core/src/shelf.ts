@@ -120,9 +120,9 @@ const toEntry = (row: EntryRow): Omit<ShelfEntry, 'reads'> => ({
   book: toBook({ ...row, id: row.book_id }),
 });
 
-async function withReads(db: Db, rows: EntryRow[]): Promise<ShelfEntry[]> {
+async function withReads(db: Db, familyId: string, rows: EntryRow[]): Promise<ShelfEntry[]> {
   const found = rows.map(toEntry);
-  const reads = await readsOfEntries(db, found);
+  const reads = await readsOfEntries(db, familyId, found);
   return found.map((entry) => {
     const own = reads.get(entry.id)!;
     // With no read, a finish date still stored was left behind by an earlier move off Read.
@@ -130,8 +130,9 @@ async function withReads(db: Db, rows: EntryRow[]): Promise<ShelfEntry[]> {
   });
 }
 
-async function getEntry(db: Db, entryId: string): Promise<ShelfEntry> {
-  const [entry] = await withReads(db, [await entries(db).where('e.id', '=', entryId).executeTakeFirstOrThrow()]);
+async function getEntry(db: Db, familyId: string, entryId: string): Promise<ShelfEntry> {
+  const row = await entries(db).where('e.id', '=', entryId).executeTakeFirstOrThrow();
+  const [entry] = await withReads(db, familyId, [row]);
   return entry!;
 }
 
@@ -359,7 +360,7 @@ export async function addToShelf(
         .execute();
     }
 
-    return getEntry(trx, id!);
+    return getEntry(trx, familyId, id!);
   });
 
   const attempt = async () => {
@@ -444,7 +445,7 @@ async function editEntry(
       .set({ ...changes, updated_at: sql`now()` })
       .where('id', '=', entryId)
       .execute();
-    return getEntry(trx, entryId);
+    return getEntry(trx, familyId, entryId);
   });
 }
 
@@ -816,10 +817,19 @@ export async function listCurrentReads(db: Db, familyId: string): Promise<Curren
   return rows.map((row) => ({ profileId: row.profile_id, book: toBook(row) }));
 }
 
-/** A profile's entries, newest first, optionally one shelf. Empty for a profile outside this family. */
-export async function listShelf(db: Db, familyId: string, profileId: string, shelf?: Shelf): Promise<ShelfEntry[]> {
-  if (!isUuid(profileId)) return [];
-  let query = entries(db).where('e.profile_id', '=', profileId).where('p.family_id', '=', familyId);
+/** The profiles' entries, newest first, optionally one shelf. None for a profile outside this family. */
+export async function listShelves(
+  db: Db,
+  familyId: string,
+  profileIds: readonly string[],
+  shelf?: Shelf,
+): Promise<ShelfEntry[]> {
+  const ids = profileIds.filter(isUuid);
+  if (ids.length === 0) return [];
+  let query = entries(db).where('e.profile_id', 'in', ids).where('p.family_id', '=', familyId);
   if (shelf) query = query.where('e.shelf', '=', shelf);
-  return withReads(db, await query.orderBy('e.updated_at', 'desc').orderBy('e.id').execute());
+  return withReads(db, familyId, await query.orderBy('e.updated_at', 'desc').orderBy('e.id').execute());
 }
+
+export const listShelf = (db: Db, familyId: string, profileId: string, shelf?: Shelf) =>
+  listShelves(db, familyId, [profileId], shelf);

@@ -57,10 +57,19 @@ const toRead = (row: { id: string; date_started: string | null; date_read: strin
 
 type RecordedEntry = Read & { shelf: Shelf };
 
-export async function readsOfEntries(db: Db, entries: RecordedEntry[]): Promise<Map<string, Read[]>> {
+export async function readsOfEntries(db: Db, familyId: string, entries: RecordedEntry[]): Promise<Map<string, Read[]>> {
   if (entries.length === 0) return new Map();
   const rows = await latestFirst(db)
     .where('shelf_entry_id', 'in', entries.map((e) => e.id))
+    .where(({ exists, selectFrom }) =>
+      exists(
+        selectFrom('shelf_entries as e')
+          .innerJoin('profiles as p', 'p.id', 'e.profile_id')
+          .select('e.id')
+          .whereRef('e.id', '=', 'reads.shelf_entry_id')
+          .where('p.family_id', '=', familyId),
+      ),
+    )
     .execute();
   const reads = new Map<string, Read[]>(entries.map((e) => [e.id, []]));
   for (const row of rows) reads.get(row.shelf_entry_id)!.push(toRead(row));
@@ -187,19 +196,31 @@ export async function entryIdOfRead(db: Db, familyId: string, readId: string): P
   return row?.id ?? readId;
 }
 
-/** One statement, so a legacy read being written down meanwhile is counted once. */
-export async function countReadsFinished(db: Db, profileId: string, from: string, to: string): Promise<number> {
-  const { n } = await db
+/**
+ * By profile id; a profile with none is left out.
+ * One statement, so a legacy read being written down meanwhile is counted once.
+ */
+export async function countReadsFinished(
+  db: Db,
+  familyId: string,
+  profileIds: string[],
+  from: string,
+  to: string,
+): Promise<Map<string, number>> {
+  const rows = await db
     .selectFrom('shelf_entries as e')
+    .innerJoin('profiles as p', 'p.id', 'e.profile_id')
     .leftJoin('reads as r', 'r.shelf_entry_id', 'e.id')
-    .select((eb) => eb.fn.countAll<string>().as('n'))
-    .where('e.profile_id', '=', profileId)
+    .select((eb) => ['e.profile_id', eb.fn.countAll<string>().as('n')])
+    .where('p.family_id', '=', familyId)
+    .where('e.profile_id', 'in', profileIds)
     .where(({ eb, and, or }) =>
       or([
         and([eb('r.date_read', '>=', from), eb('r.date_read', '<=', to)]),
         and([eb('r.id', 'is', null), eb('e.shelf', '=', 'read'), eb('e.date_read', '>=', from), eb('e.date_read', '<=', to)]),
       ]),
     )
-    .executeTakeFirstOrThrow();
-  return Number(n);
+    .groupBy('e.profile_id')
+    .execute();
+  return new Map(rows.map((row) => [row.profile_id, Number(row.n)]));
 }

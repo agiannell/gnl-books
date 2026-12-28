@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
 import { addManualBook } from '../src/books/cache';
 import type { Db } from '../src/db';
-import { getGoal, removeGoal, setGoal } from '../src/goals';
+import { getGoal, getGoals, removeGoal, setGoal } from '../src/goals';
 import { createProfile } from '../src/profiles';
 import { addRead, addToShelf, readAgain, type Shelf } from '../src/shelf';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
@@ -151,6 +151,48 @@ describe.skipIf(!endpoint && !localUrl)('reading goals (live)', () => {
     }
     // Their goal is untouched.
     expect((await getGoal(db, theirs.familyId, theirs.kidId, 2026))!.target).toBe(30);
+  });
+
+  it('gives several readers each their own goal and count, and none to a reader without one', async () => {
+    const f = await newFamily();
+    const [alex, noGoal, noBooks] = await Promise.all(
+      ['Alex', 'Jo', 'Kim'].map((name) => createProfile(db, f.familyId, { name })),
+    );
+    await shelve(f, 'read', '2026-03-03');
+    await shelve({ familyId: f.familyId, kidId: alex!.id }, 'read', '2026-04-04');
+    await shelve({ familyId: f.familyId, kidId: alex!.id }, 'read', '2026-05-05');
+    await shelve({ familyId: f.familyId, kidId: noGoal!.id }, 'read', '2026-05-05');
+    await setGoal(db, f.familyId, f.kidId, 2026, 5);
+    await setGoal(db, f.familyId, alex!.id, 2026, 6);
+    await setGoal(db, f.familyId, noBooks!.id, 2026, 7);
+
+    const goals = await getGoals(db, f.familyId, [f.kidId, alex!.id, noGoal!.id, noBooks!.id], 2026);
+
+    expect(goals).toHaveLength(3);
+    expect(goals).toEqual(
+      expect.arrayContaining([
+        { profileId: f.kidId, year: 2026, target: 5, booksRead: 1 },
+        { profileId: alex!.id, year: 2026, target: 6, booksRead: 2 },
+        { profileId: noBooks!.id, year: 2026, target: 7, booksRead: 0 },
+      ]),
+    );
+  });
+
+  it('leaves another family’s reader out of several', async () => {
+    const mine = await newFamily();
+    const theirs = await newFamily();
+    await setGoal(db, mine.familyId, mine.kidId, 2026, 5);
+    await setGoal(db, theirs.familyId, theirs.kidId, 2026, 30);
+    const goals = await getGoals(db, mine.familyId, [theirs.kidId, mine.kidId, 'nope'], 2026);
+    expect(goals.map((goal) => goal.profileId)).toEqual([mine.kidId]);
+  });
+
+  it('counts a read with no row of its own for several readers', async () => {
+    const f = await newFamily();
+    const entry = await shelve(f, 'read', '2026-03-03');
+    await db.deleteFrom('reads').where('shelf_entry_id', '=', entry.id).execute();
+    await setGoal(db, f.familyId, f.kidId, 2026, 5);
+    expect(await getGoals(db, f.familyId, [f.kidId], 2026)).toMatchObject([{ booksRead: 1 }]);
   });
 
   it('keeps one row when the same goal is set twice at once', async () => {
