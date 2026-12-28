@@ -38,6 +38,19 @@ jobs:
     outputs:
       uploaded: ${{ steps.upload.outcome == 'success' }}
     steps:
+      - name: Temporary - print the token's sub and aud
+        run: |
+          node -e '
+            (async () => {
+              const url = `${process.env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com`;
+              const response = await fetch(url, { headers: { Authorization: `bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
+              if (!response.ok) throw new Error(`token request refused: ${response.status}`);
+              const { value } = await response.json();
+              console.log(`::add-mask::${value}`);
+              const { sub, aud } = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString());
+              console.log(JSON.stringify({ sub, aud }));
+            })().catch((error) => { console.error(error.message.startsWith("token request") ? error.message : error.name); process.exit(1); });
+          '
       - name: Say that the diff is skipped
         if: env.HAS_ROLE != 'true'
         run: |
