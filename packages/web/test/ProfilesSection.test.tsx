@@ -473,23 +473,29 @@ describe('the readers section of the settings', () => {
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Readers' })));
     });
 
-    it('leaves the room of a question that closes for another reader’s, so no button moves', async () => {
+    it('keeps one reader’s question open when another’s is opened', async () => {
       const { user, opener } = await openSettings();
       await user.click(screen.getByRole('button', { name: 'Delete Pat' }));
-      const openQuestion = screen.getByRole('group', { name: /^Delete Pat/ }).parentElement!;
-      vi.spyOn(openQuestion, 'getBoundingClientRect').mockReturnValue({ height: 90 } as DOMRect);
-      const row = openQuestion.parentElement!;
       await user.click(opener);
-      expect((row.lastElementChild as HTMLElement).style.height).toBe('90px');
+      expect(screen.getAllByText(/cannot be undone/)).toHaveLength(2);
     });
 
-    it('has one confirmation open at a time', async () => {
-      renderAt('/settings', { SettingsProfiles: readers(PAT, SAM) });
-      const user = userEvent.setup();
-      await user.click(await screen.findByRole('button', { name: 'Delete Sam' }));
+    it('leaves the other question open when one is answered', async () => {
+      const { user, opener } = await openSettings();
       await user.click(screen.getByRole('button', { name: 'Delete Pat' }));
-      expect(screen.getAllByText(/cannot be undone/)).toHaveLength(1);
-      expect(screen.getByText('Delete Pat and all their books? This cannot be undone.')).toBeTruthy();
+      await user.click(opener);
+      await user.click(screen.getByRole('button', { name: 'Keep Sam' }));
+      expect(screen.getByRole('group', { name: /^Delete Pat/ })).toBeTruthy();
+      expect(screen.queryByRole('group', { name: /^Delete Sam/ })).toBeNull();
+    });
+
+    it('closes the question about a reader who has become the only one', async () => {
+      renderAt('/settings', { SettingsProfiles: [readers(PAT, SAM), readers(PAT)], DeleteProfile: deleted });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Delete Pat' }));
+      await user.click(screen.getByRole('button', { name: 'Delete Sam' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, delete Sam' }));
+      await waitFor(() => expect(screen.queryByText(/cannot be undone/)).toBeNull());
     });
 
     it('cannot delete the only reader', async () => {

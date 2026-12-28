@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
@@ -430,16 +430,54 @@ describe('removing a read', () => {
     expect(sent(api, 'RemoveRead')).toEqual([]);
   });
 
-  it('leaves the room of a question that closes for another, so no button moves', async () => {
+  const other = 'Remove the read finished Feb 14, 2025';
+  const questions = () => screen.queryAllByRole('group', { name: /^Remove the read/ });
+
+  it('keeps one read’s question open when another’s is opened', async () => {
     const { user } = await open('READ', twice);
+
     await user.click(button(remove));
-    const openQuestion = screen.getByRole('group', { name: /^Remove the read/ }).parentElement!;
-    vi.spyOn(openQuestion, 'getBoundingClientRect').mockReturnValue({ height: 90 } as DOMRect);
-    const line = openQuestion.parentElement!;
+    await user.click(button(other));
 
-    await user.click(button('Remove the read finished Feb 14, 2025'));
+    expect(questions()).toHaveLength(2);
+  });
 
-    expect((line.lastElementChild as HTMLElement).style.height).toBe('90px');
+  it('leaves the other question open when one is answered', async () => {
+    const { user } = await open('READ', twice);
+
+    await user.click(button(remove));
+    await user.click(button(other));
+    await user.click(screen.getAllByRole('button', { name: 'Keep it' })[1]!);
+
+    expect(questions()).toEqual([screen.getByRole('group', { name: 'Remove the read finished Mar 5, 2026?' })]);
+  });
+
+  it('keeps a refusal on another line when asking about a read, so no button moves', async () => {
+    const { user } = await open('READ', twice, { RemoveRead: refusal('Read not found', 'NOT_FOUND') });
+    await user.click(button(remove));
+    await user.click(button('Remove it'));
+    await screen.findByRole('alert');
+
+    await user.click(button(other));
+    await user.click(button(other));
+
+    expect(screen.getByRole('alert').textContent).toBe('Read not found');
+  });
+
+  it('does not bring back a date form after the list of reads has gone', async () => {
+    const { user } = await open('READ', twice, {
+      RemoveRead: reply('removeRead', 'READ', once),
+      ReadAgain: reply('readAgain', 'CURRENTLY_READING', once),
+    });
+    await user.click(button('Change dates of the read finished Feb 14, 2025'));
+    await user.click(button(remove));
+    await user.click(button('Remove it'));
+    await waitFor(() => expect(within(region('Earlier reads')!).queryByRole('list')).toBeNull());
+
+    await user.click(button('Read it again'));
+
+    await waitFor(() => expect(button(other)).toBeTruthy());
+    expect(noButton('Done')).toBeNull();
   });
 
   it('keeps a date form open when asking about another read, so no button moves', async () => {

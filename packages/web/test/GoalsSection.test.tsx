@@ -443,12 +443,20 @@ describe('the goals section of the settings', () => {
       await waitFor(() => expect(document.activeElement).toBe(line(s, 'Pat')));
     });
 
-    it('closes the first question when another is opened, and focuses the new one', async () => {
+    it('keeps the first question open when another is opened, and focuses the new one', async () => {
       const { s, press } = await open();
       await press('Remove goal for Sam');
-      expect(s.getAllByRole('group')).toEqual([document.activeElement]);
+      expect(s.getAllByRole('group')).toHaveLength(2);
       expect(document.activeElement!.textContent).toContain('Sam’s goal');
-      expect(s.getByRole('button', { name: 'Remove goal for Pat' })).toBeTruthy();
+    });
+
+    it('leaves the other question open when one is answered', async () => {
+      const { s, press, removals } = await open();
+      await press('Remove goal for Sam');
+      await press('Keep Sam’s goal');
+      expect(s.getByRole('group', { name: PAT_QUESTION })).toBeTruthy();
+      expect(document.activeElement).toBe(s.getByRole('button', { name: 'Remove goal for Sam' }));
+      expect(removals()).toEqual([]);
     });
 
     it('closes when the year changes, and stays closed on coming back', async () => {

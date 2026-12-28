@@ -10,7 +10,6 @@ export default function Question({ question, yes, no, busy = false, yesUnavailab
   yes: string;
   no: string;
   busy?: boolean;
-  /** For a "yes" that has to wait while "no" still works. */
   yesUnavailable?: boolean;
   danger?: boolean;
   onYes: () => void;

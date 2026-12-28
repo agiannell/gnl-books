@@ -10,7 +10,6 @@ import Question from './Question.tsx';
 import { Alert, Confirmation, Panel } from './ui.tsx';
 import { dropCachedGoals, type Edit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
-import { useOneQuestion } from './useOneQuestion.ts';
 
 /** The line that stands for every read with no date, which cannot be told apart. */
 const UNDATED = 'undated';
@@ -52,8 +51,8 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   onPanelGone: () => void;
 }) {
   const [editing, setEditing] = useState<{ id: string; order: string[] } | null>(null);
-  const { asking: removing, room, ask: askToRemove, close: closeRemoval } = useOneQuestion();
-  const [sendingRemoval, setSendingRemoval] = useState(false);
+  const [removing, setRemoving] = useState<string[]>([]);
+  const [sendingRemoval, setSendingRemoval] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('pick-a-date');
   const [problem, setProblem] = useState<{ line: string; message: string } | null>(null);
@@ -80,10 +79,17 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   if (readsNow !== readsBefore) {
     setReadsBefore(readsNow);
     // A refused removal reloads the reads, and its question stays to ask about them as they are.
-    if (removing && !sendingRemoval) {
-      closeRemoval();
+    const staying = removing.filter((line) => line === sendingRemoval);
+    if (staying.length < removing.length) {
+      setRemoving(staying);
       setFocusNext('add');
     }
+  }
+
+  // Or a form or a question would be back when the list is.
+  if (!listed && (editing || removing.length > 0)) {
+    setEditing(null);
+    setRemoving([]);
   }
 
   // An effect, because the button to focus is only there once React has rendered.
@@ -104,7 +110,6 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   function startOver() {
     setProblem(null);
     setAnnouncement('');
-    closeRemoval();
     setEditing(null);
     setAsking(false);
   }
@@ -120,20 +125,27 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     if (await edit({ mutation: ADD_READ, variables, update }, reportAt('add'))) setAnnouncement(timesRead(count));
   }
 
+  const stopAsking = (line: string) => setRemoving((lines) => lines.filter((asked) => asked !== line));
+
+  // A refusal further up stays: taking it away would move the button that was pressed.
+  function clearProblemFrom(line: string) {
+    if (problemAt === line || problemAt === 'add') setProblem(null);
+  }
+
   async function remove(line: string, read: Read) {
-    setProblem(null);
+    clearProblemFrom(line);
     const left = reads.length - 1;
     // With no read left off Read, the panel goes, and there is nothing here to hold.
     const panelStays = onRead || left > 0;
     if (panelStays) hold();
     const seenDates = { dateStarted: read.dateStarted, dateRead: read.dateRead };
     const change = { mutation: REMOVE_READ, variables: { readId: read.id, seenDates }, update };
-    setSendingRemoval(true);
+    setSendingRemoval(line);
     const removed = await edit(change, reportAt(line));
-    setSendingRemoval(false);
+    setSendingRemoval(null);
     if (!removed) return setFocusNext(`remove-${line}`);
 
-    closeRemoval();
+    stopAsking(line);
     setAnnouncement(left > 0 ? `Read removed. ${timesRead(left)}` : 'Read removed');
     if (panelStays) setFocusNext('add');
     else onPanelGone();
@@ -150,8 +162,9 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     );
   }
 
-  function correct(read: Read) {
+  function correct(line: string, read: Read) {
     startOver();
+    stopAsking(line);
     setEditing({ id: read.id, order: reads.map(({ id }) => id) });
   }
 
@@ -161,13 +174,13 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   }
 
   function keep(line: string) {
-    closeRemoval();
-    setProblem(null);
+    stopAsking(line);
+    clearProblemFrom(line);
     setFocusNext(`remove-${line}`);
   }
 
   function actions(line: string, read: Read, changeLabel: string, removeLabel: string, named?: string) {
-    const asked = removing === line;
+    const asked = removing.includes(line);
     const name = line === UNDATED && undated.length > 1 ? 'one of the reads with no date' : readName(read);
     return (
       <>
@@ -178,7 +191,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
             variant="soft"
             className="below-header"
             aria-label={named && `${changeLabel} of ${named}`}
-            onClick={() => correct(read)}
+            onClick={() => correct(line, read)}
           >
             {changeLabel}
           </Button>
@@ -190,31 +203,28 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
             className="below-header"
             aria-label={named && `${removeLabel} ${named}`}
             aria-expanded={asked}
-            onClick={(event) => {
+            onClick={() => {
               if (asked) return keep(line);
               // Not `startOver`: closing a form above would move this button.
-              setProblem(null);
+              clearProblemFrom(line);
               setAnnouncement('');
               setAsking(false);
-              askToRemove(line, event.currentTarget);
+              setRemoving((lines) => [...lines, line]);
             }}
           >
             {removeLabel}
           </Button>
         </Flex>
         {asked && (
-          <div data-open-question>
-            <Question
-              question={`Remove ${name}?`}
-              yes="Remove it"
-              no="Keep it"
-              yesUnavailable={busy || !answered}
-              onYes={() => void remove(line, read)}
-              onNo={() => keep(line)}
-            />
-          </div>
+          <Question
+            question={`Remove ${name}?`}
+            yes="Remove it"
+            no="Keep it"
+            yesUnavailable={busy || !answered}
+            onYes={() => void remove(line, read)}
+            onNo={() => keep(line)}
+          />
         )}
-        {room[line] !== undefined && <div style={{ height: room[line] }} />}
       </>
     );
   }

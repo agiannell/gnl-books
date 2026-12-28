@@ -16,7 +16,7 @@ import { COLORS, emojiProblem } from './readerLook.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
-import { useOneQuestion } from './useOneQuestion.ts';
+import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 
 // Matches the API's limit on a name.
 const MAX_NAME_CHARACTERS = 60;
@@ -188,19 +188,11 @@ function EditForm({
 function Reader({
   profile,
   onlyOne,
-  confirming,
-  room,
-  onAsk,
-  onClose,
   edit,
   busy,
 }: {
   profile: SettingsProfile;
   onlyOne: boolean;
-  confirming: boolean;
-  room: number | undefined;
-  onAsk: (pressed: Element) => void;
-  onClose: () => void;
   edit: Edit;
   busy: boolean;
 }) {
@@ -208,10 +200,13 @@ function Reader({
   const [announcement, setAnnouncement] = useState('');
   const editButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  // The only reader cannot be deleted, so there is nothing left to ask.
+  if (confirming && onlyOne) setConfirming(false);
 
   function keep() {
     focusBelowHeader(deleteButton.current);
-    onClose();
+    setConfirming(false);
   }
 
   function toggleEdit() {
@@ -225,15 +220,13 @@ function Reader({
     editButton.current?.focus({ preventScroll: true });
   }
 
-  const remove = async () => {
-    const gone = await edit({
+  const remove = () =>
+    edit({
       mutation: DELETE_PROFILE,
       variables: { profileId: profile.id },
       update: dropFromCache('Profile', profile.id),
       refetchQueries: [SETTINGS_PROFILES],
     });
-    if (gone) onClose();
-  };
   return (
     <li>
       <Flex direction="column" gap="2">
@@ -269,7 +262,7 @@ function Reader({
               aria-disabled={busy}
               data-disabled={busy || onlyOne || undefined}
               title={onlyOne ? 'A family needs at least one reader' : undefined}
-              onClick={(event) => !busy && (confirming ? keep() : onAsk(event.currentTarget))}
+              onClick={() => !busy && (confirming ? keep() : setConfirming(true))}
             >
               Delete {profile.name}
             </Button>
@@ -286,19 +279,16 @@ function Reader({
         )}
         <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
         {confirming && (
-          <div data-open-question>
-            <Question
-              question={`Delete ${profile.name} and all their books? This cannot be undone.`}
-              yes={`Yes, delete ${profile.name}`}
-              no={`Keep ${profile.name}`}
-              busy={busy}
-              danger
-              onYes={() => void remove()}
-              onNo={keep}
-            />
-          </div>
+          <Question
+            question={`Delete ${profile.name} and all their books? This cannot be undone.`}
+            yes={`Yes, delete ${profile.name}`}
+            no={`Keep ${profile.name}`}
+            busy={busy}
+            danger
+            onYes={() => void remove()}
+            onNo={keep}
+          />
         )}
-        {room !== undefined && <div style={{ height: room }} />}
       </Flex>
     </li>
   );
@@ -308,10 +298,8 @@ function Reader({
 export default function ProfilesSection() {
   const { data, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   const { edit, busy, error: editError } = useEdit();
-  const { asking, room, ask, close } = useOneQuestion();
   const heading = useRef<HTMLHeadingElement>(null);
-  // A deleted reader takes its row and the focus with it.
-  useFocusAfterQuestion(asking !== null, () => heading.current);
+  useFocusWhenFewer(data?.family.profiles.length, () => heading.current);
 
   if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
 
@@ -325,10 +313,6 @@ export default function ProfilesSection() {
             key={profile.id}
             profile={profile}
             onlyOne={profiles.length === 1}
-            confirming={asking === profile.id}
-            room={room[profile.id]}
-            onAsk={(pressed) => ask(profile.id, pressed)}
-            onClose={close}
             edit={edit}
             busy={busy}
           />
