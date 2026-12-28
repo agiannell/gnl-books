@@ -38,7 +38,7 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
       </ParentSessionProvider>
     </ApolloProvider>,
   );
-  return api;
+  return Object.assign(api, { client });
 };
 
 type Section = ReturnType<typeof within>;
@@ -61,6 +61,13 @@ const calls = (api: ReturnType<typeof fakeApi>, name: string) => api.calls.filte
 async function choose(user: ReturnType<typeof userEvent.setup>, s: Section, query: string, name: string) {
   await user.type(searchBox(s), query);
   await user.click(match(s, name));
+}
+
+const answer = (s: Section, name: 'Change it' | 'Keep it') => s.getByRole('button', { name });
+
+async function saveZone(user: ReturnType<typeof userEvent.setup>, s: Section) {
+  await user.click(saveButton(s));
+  await user.click(answer(s, 'Change it'));
 }
 
 function deviceReports(timeZone: string) {
@@ -200,7 +207,7 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await waitFor(() => expect(current(s)).toContain('Paris (Central European Time)'));
     await waitFor(() => expect(document.activeElement).toBe(s.getByText(/^Set to /)));
     expect(saveButton(s).textContent).toBe('Save time zone');
@@ -214,7 +221,7 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'utc', 'UTC');
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await waitFor(() => expect(sent(api)).toEqual([{ timezone: 'UTC' }]));
   });
 
@@ -223,10 +230,10 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     expect((await s.findByRole('alert')).textContent).toBe('Time zone not recognized');
     expect(saveButton(s).textContent).toBe('Save time zone: Paris');
-    expect(document.activeElement).toBe(saveButton(s));
+    expect(document.activeElement).toBe(answer(s, 'Change it'));
     expect(current(s)).toContain('Chicago');
   });
 
@@ -238,9 +245,9 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await s.findByRole('alert');
-    await user.click(saveButton(s));
+    await user.click(answer(s, 'Change it'));
     await waitFor(() => expect(s.queryByRole('alert')).toBeNull());
   });
 
@@ -251,8 +258,9 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await waitFor(() => expect(saveButton(s).getAttribute('aria-disabled')).toBe('true'));
+    await user.click(answer(s, 'Change it'));
     await user.click(saveButton(s));
     release(saved('Europe/Paris'));
     await waitFor(() => expect(current(s)).toContain('Paris'));
@@ -265,7 +273,7 @@ describe('the time zone section of the settings', () => {
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
     expect(saveButton(s).hasAttribute('data-disabled')).toBe(false);
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await waitFor(() => expect(saveButton(s).hasAttribute('data-disabled')).toBe(true));
   });
 
@@ -276,7 +284,7 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await choose(user, s, 'tokyo', 'Tokyo Asia');
     release(saved('Europe/Paris'));
     await waitFor(() => expect(current(s)).toContain('Paris'));
@@ -297,13 +305,96 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await user.click(screen.getByRole('link', { name: 'Back to who’s reading' }));
     await screen.findByRole('link', { name: 'Parent settings' });
     // Vitest fails the run on an error thrown after the reply, which this waits for.
     await act(async () => {
       release(saved('Europe/Paris'));
       await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+  });
+
+  describe('asking before the zone is changed', () => {
+    const QUESTION =
+      'Change the time zone from Chicago (Central Time) to Paris (Central European Time)? Dates already saved don’t change.';
+    const question = (s: Section) => s.queryByRole('group');
+    const ask = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const api = renderSettings({
+        SettingsTimezone: [zone('America/Chicago'), zone('Europe/Paris')],
+        SetTimezone: saved('Europe/Paris'),
+        ...handlers,
+      });
+      const user = userEvent.setup();
+      const s = await loaded();
+      await choose(user, s, 'paris', 'Paris Europe');
+      await user.click(saveButton(s));
+      return { api, user, s };
+    };
+
+    it('names both zones and takes focus, saving nothing yet', async () => {
+      const { api, s } = await ask();
+      expect(document.activeElement).toBe(s.getByRole('group', { name: QUESTION }));
+      expect(saveButton(s).getAttribute('aria-expanded')).toBe('true');
+      expect(sent(api)).toEqual([]);
+    });
+
+    it('returns to the button on “Keep it”, keeping the choice', async () => {
+      const { api, user, s } = await ask();
+      await user.click(answer(s, 'Keep it'));
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(saveButton(s));
+      expect(saveButton(s).textContent).toBe('Save time zone: Paris');
+      expect(sent(api)).toEqual([]);
+    });
+
+    it('closes on a second press of the button, saving nothing', async () => {
+      const { api, user, s } = await ask();
+      await user.click(saveButton(s));
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(saveButton(s));
+      expect(sent(api)).toEqual([]);
+    });
+
+    it('saves nothing on a double press', async () => {
+      const api = renderSettings({ SettingsTimezone: zone('America/Chicago') });
+      const user = userEvent.setup();
+      const s = await loaded();
+      await choose(user, s, 'paris', 'Paris Europe');
+      await user.dblClick(saveButton(s));
+      expect(sent(api)).toEqual([]);
+    });
+
+    it('is not answered by a second Enter', async () => {
+      const api = renderSettings({ SettingsTimezone: zone('America/Chicago') });
+      const user = userEvent.setup();
+      const s = await loaded();
+      await choose(user, s, 'paris', 'Paris Europe');
+      await user.keyboard('{Enter}{Enter}');
+      expect(question(s)).not.toBeNull();
+      expect(sent(api)).toEqual([]);
+    });
+
+    it('closes when another place is chosen, and stays closed on choosing the first again', async () => {
+      const { user, s } = await ask();
+      await choose(user, s, 'tokyo', 'Tokyo Asia');
+      expect(question(s)).toBeNull();
+      await choose(user, s, 'paris', 'Paris Europe');
+      expect(question(s)).toBeNull();
+    });
+
+    it('closes when the saved zone changes elsewhere, and returns to the button', async () => {
+      const api = renderSettings({
+        Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
+        SettingsTimezone: [zone('America/Chicago'), zone('Asia/Tokyo')],
+      });
+      const user = userEvent.setup();
+      const s = await loaded();
+      await choose(user, s, 'paris', 'Paris Europe');
+      await user.click(saveButton(s));
+      await act(() => api.client.refetchQueries({ include: ['SettingsTimezone'] }));
+      await waitFor(() => expect(question(s)).toBeNull());
+      expect(document.activeElement).toBe(saveButton(s));
     });
   });
 
@@ -349,7 +440,7 @@ describe('the time zone section of the settings', () => {
       .mockReturnValue({ top: 300 } as DOMRect)
       .mockReturnValueOnce({ top: 100 } as DOMRect);
     await user.click(s.getByRole('button', { name: 'Use Tokyo' }));
-    await user.click(saveButton(s));
+    await saveZone(user, s);
     await waitFor(() => expect(current(s)).toContain('Tokyo'));
     expect(scrollBy).not.toHaveBeenCalled();
   });
@@ -412,7 +503,7 @@ describe('the time zone section of the settings', () => {
       const user = userEvent.setup();
       const s = await loaded();
       await user.click(s.getByRole('button', { name: 'Use Kyiv' }));
-      await user.click(saveButton(s));
+      await saveZone(user, s);
       await waitFor(() => expect(sent(api)).toEqual([{ timezone: 'Europe/Kiev' }]));
     });
   });

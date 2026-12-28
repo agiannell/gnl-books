@@ -521,6 +521,7 @@ describe('the goals section of the settings', () => {
       await user.type(await s.findByRole('searchbox'), 'paris');
       await user.click(s.getByRole('button', { name: 'Paris Europe' }));
       await user.click(s.getByRole('button', { name: 'Save time zone: Paris' }));
+      await user.click(s.getByRole('button', { name: 'Change it' }));
     };
 
     it.each([

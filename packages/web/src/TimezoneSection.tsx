@@ -1,14 +1,16 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Flex, Text, TextField } from '@radix-ui/themes';
-import { type MouseEvent, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { focusBelowHeader, refocus } from './focus.ts';
 import { formatClockTime } from './format.ts';
 import { SET_TIMEZONE, SETTINGS_GOALS, SETTINGS_TIMEZONE, type SettingsTimezoneData } from './queries.ts';
+import Question from './Question.tsx';
 import { apiZoneName, findPlaces, isKnownZone, type Place, placeFor, zonesFor } from './timeZones.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useCurrentMinute } from './useCurrentMinute.ts';
 import { useEdit } from './useEdit.ts';
+import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldControl } from './useHeldControl.ts';
 
 const MOST_MATCHES_SHOWN = 8;
@@ -74,8 +76,11 @@ function Picker({ saved, query, onQuery }: PickerProps) {
     focusBelowHeader(zone === savedPlace.zone ? savedSentence.current : saveButton.current);
   }
 
-  async function save(event: MouseEvent<HTMLButtonElement>) {
-    const pressed = event.currentTarget;
+  const [asking, setAsking] = useState<{ from: string; to: string } | null>(null);
+  if (asking && (asking.from !== savedPlace.zone || asking.to !== chosen)) setAsking(null);
+  useFocusAfterQuestion(asking !== null, () => (saveButton.current?.disabled ? savedSentence.current : saveButton.current));
+
+  async function save(pressed: Element | null) {
     const worked = await edit({
       mutation: SET_TIMEZONE,
       variables: { timezone: chosen },
@@ -141,13 +146,24 @@ function Picker({ saved, query, onQuery }: PickerProps) {
           size="3"
           className="zone-save below-header"
           disabled={!unsaved}
+          aria-expanded={asking !== null}
           aria-disabled={busy}
           data-disabled={!unsaved || busy || undefined}
-          onClick={(event) => void save(event)}
+          onClick={() => !busy && setAsking(asking ? null : { from: savedPlace.zone, to: chosen })}
         >
           {unsaved ? `Save time zone: ${placeFor(chosen, now).city}` : 'Save time zone'}
         </Button>
       </Flex>
+      {asking && (
+        <Question
+          question={`Change the time zone from ${cityAndName(savedPlace)} to ${cityAndName(placeFor(chosen, now))}? Dates already saved don’t change.`}
+          yes="Change it"
+          no="Keep it"
+          busy={busy}
+          onYes={() => void save(document.activeElement)}
+          onNo={() => setAsking(null)}
+        />
+      )}
       {error && <Alert>{error}</Alert>}
     </Flex>
   );

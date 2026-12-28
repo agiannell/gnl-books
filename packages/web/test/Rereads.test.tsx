@@ -324,12 +324,25 @@ describe('correcting a read', () => {
 
     await user.click(button(change));
     await user.click(button('I don’t remember'));
+    await user.click(button('Clear it'));
 
     await waitFor(() => expect(lines()).toEqual(['Date not known', 'Finished Feb 14, 2025']));
     expect((screen.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
     await user.click(button('Done'));
     expect(lines()).toEqual(['Finished Feb 14, 2025', '1 more, date not known']);
     expect(focused()).toBe(button('Add a date'));
+  });
+
+  it('asks before clearing an earlier read’s date, and returns to the button on “Keep it”', async () => {
+    const { api, user } = await open('READ', twice);
+
+    await user.click(button(change));
+    await user.click(button('I don’t remember'));
+    expect(screen.getByRole('group', { name: 'Clear the date finished, Mar 5, 2026?' })).toBeTruthy();
+    await user.click(button('Keep it'));
+
+    expect(focused()).toBe(button('I don’t remember'));
+    expect(sent(api, 'SetReadDates')).toEqual([]);
   });
 
   it('adds a date to one of the reads that have none', async () => {
@@ -623,6 +636,7 @@ describe('the reader’s goal', () => {
       async (user) => {
         await user.click(button('Change dates of the read finished Mar 5, 2026'));
         await user.click(button('I don’t remember'));
+        await user.click(button('Clear it'));
       },
       { SetReadDates: reply('setReadDates', 'READ', [read('r-1', '2025-02-14'), read('r-2')]) },
     );

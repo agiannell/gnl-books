@@ -300,6 +300,7 @@ describe('BookPage', () => {
       const user = userEvent.setup();
       await user.clear(await screen.findByLabelText(/what did you think/i));
       await user.click(screen.getByRole('button', { name: 'Save review' }));
+      await user.click(screen.getByRole('button', { name: 'Remove it' }));
       await waitFor(() => expect(names(api)).toContain('ReviewBook'));
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', review: '' });
     });
@@ -476,6 +477,143 @@ describe('BookPage', () => {
       await screen.findByRole('alert');
       await user.click(save);
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+
+    describe('asking before it is removed or much shortened', () => {
+      const LONG = 'a'.repeat(40);
+      const REMOVE = 'Remove your review?';
+      const SHORTEN = 'Replace your review with a much shorter one?';
+      const question = () => screen.queryByRole('group', { name: /your review/ });
+      const answer = (name: string) => screen.getByRole('button', { name });
+      const sent = (api: ReturnType<typeof renderAt>) => names(api).filter((name) => name === 'ReviewBook');
+      const write = async (user: ReturnType<typeof userEvent.setup>, box: HTMLTextAreaElement, text: string) => {
+        await user.clear(box);
+        if (text) await user.type(box, text);
+      };
+      const ask = async (review: string, text: string, handlers: Parameters<typeof fakeApi>[0] = {}) => {
+        const page = await open({ BookPage: bookPage({ review }), ReviewBook: savedAs(text.trim() || null), ...handlers });
+        await write(page.user, page.box, text);
+        await page.user.click(page.save);
+        return page;
+      };
+
+      it('asks before an empty review replaces a saved one, and sends nothing yet', async () => {
+        const { api, save } = await ask('Fun', '');
+        expect(document.activeElement).toBe(screen.getByRole('group', { name: REMOVE }));
+        expect(answer('Remove it')).toBeTruthy();
+        expect(save.getAttribute('aria-expanded')).toBe('true');
+        expect(sent(api)).toEqual([]);
+      });
+
+      it('leaves what was typed and returns to the button on “Keep it”', async () => {
+        const { api, user, box, save } = await ask(LONG, 'Short');
+        await user.click(answer('Keep it'));
+        expect(question()).toBeNull();
+        expect(box.value).toBe('Short');
+        expect(document.activeElement).toBe(save);
+        expect(sent(api)).toEqual([]);
+      });
+
+      it.each([
+        { text: '', yes: 'Remove it', confirmation: 'Review removed' },
+        { text: 'Short', yes: 'Replace it', confirmation: 'Review saved' },
+      ])('saves on “$yes”, keeping focus on the button', async ({ text, yes, confirmation }) => {
+        const { api, user, save } = await ask(LONG, text);
+        await user.click(answer(yes));
+        await screen.findByText(confirmation);
+        expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', review: text });
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(save);
+      });
+
+      it('sends one save when “yes” is pressed twice', async () => {
+        const { api, user } = await ask('Fun', '', { ReviewBook: held().handler });
+        await user.dblClick(answer('Remove it'));
+        expect(sent(api)).toEqual(['ReviewBook']);
+        expect(question()).not.toBeNull();
+      });
+
+      it('shows a refusal, keeping the question, what was typed and the focus', async () => {
+        const { user, box } = await ask(LONG, 'Short', { ReviewBook: failure('Too long') });
+        await user.click(answer('Replace it'));
+        expect((await screen.findByRole('alert')).textContent).toContain('Too long');
+        expect(box.value).toBe('Short');
+        expect(document.activeElement).toBe(answer('Replace it'));
+      });
+
+      it('drops the refusal on “Keep it”', async () => {
+        const { user } = await ask(LONG, 'Short', { ReviewBook: failure('Too long') });
+        await user.click(answer('Replace it'));
+        await screen.findByRole('alert');
+        await user.click(answer('Keep it'));
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('closes on a second press of the button, sending nothing', async () => {
+        const { api, user, save } = await ask('Fun', '');
+        await user.click(save);
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(save);
+        expect(sent(api)).toEqual([]);
+      });
+
+      it('sends nothing on a double press', async () => {
+        const { api, user, box, save } = await open({ BookPage: bookPage({ review: 'Fun' }) });
+        await user.clear(box);
+        await user.dblClick(save);
+        expect(sent(api)).toEqual([]);
+      });
+
+      it('is not answered by a second Enter', async () => {
+        const { api, user, box, save } = await open({ BookPage: bookPage({ review: 'Fun' }) });
+        await user.clear(box);
+        save.focus();
+        await user.keyboard('{Enter}{Enter}');
+        expect(question()).not.toBeNull();
+        expect(sent(api)).toEqual([]);
+      });
+
+      it('closes when the reader goes on typing', async () => {
+        const { user, box } = await ask('Fun', '');
+        await user.type(box, 'N');
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(box);
+      });
+
+      it('closes when the saved review changes elsewhere, and returns to the button', async () => {
+        const { api, user, box, save } = await open({ BookPage: changedElsewhere() });
+        await write(user, box, '');
+        await user.click(save);
+        await refresh(api);
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(save);
+      });
+
+      it.each([
+        { case: 'a saved review of 39 characters cut short', review: 'a'.repeat(39), text: 'a', asked: null },
+        { case: 'a saved review of 40 characters cut to 19', review: LONG, text: 'a'.repeat(19), asked: SHORTEN },
+        { case: 'a saved review cut to exactly half', review: LONG, text: 'a'.repeat(20), asked: null },
+        { case: 'spaces that pad a much shorter review', review: LONG, text: `a${' '.repeat(30)}`, asked: SHORTEN },
+        { case: 'a longer review', review: LONG, text: 'b'.repeat(41), asked: null },
+      ])('for $case, asks: $asked', async ({ review, text, asked }) => {
+        const { api } = await ask(review, text);
+        if (asked) expect(screen.getByRole('group', { name: asked })).toBeTruthy();
+        else await waitFor(() => expect(sent(api)).toEqual(['ReviewBook']));
+        expect(question() === null).toBe(asked === null);
+      });
+
+      it('compares with a review that is still on its way', async () => {
+        const saving = held();
+        const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: saving.handler });
+        await write(user, box, LONG);
+        await user.click(save);
+        await write(user, box, 'Short');
+        await user.click(save);
+        expect(screen.getByRole('group', { name: SHORTEN })).toBeTruthy();
+        await act(async () => saving.release(savedAs(LONG)));
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        expect(screen.getByRole('group', { name: SHORTEN })).toBeTruthy();
+      });
     });
 
     it('shows the other book’s review when going straight to another book', async () => {
@@ -952,6 +1090,7 @@ describe('BookPage', () => {
     it('can be cleared', async () => {
       const { api, user, input } = await open('2026-02-14', savedAs(null));
       await user.click(screen.getByRole('button', { name: 'I don’t remember' }));
+      await user.click(screen.getByRole('button', { name: 'Clear it' }));
       await waitFor(() => expect(screen.queryByText(/Finished Feb/)).toBeNull());
       expect(lastCall(api)).toEqual({ readId: 'r-1', dateRead: null });
       expect(input.value).toBe('');
@@ -1023,7 +1162,9 @@ describe('BookPage', () => {
       </ApolloProvider>,
     );
 
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'I don’t remember' }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'I don’t remember' }));
+    await user.click(screen.getByRole('button', { name: 'Clear it' }));
     await screen.findByText('Finish date cleared');
     const cachedProfile = client.cache.extract() as Record<string, Record<string, unknown>>;
     expect(Object.keys(cachedProfile['Profile:p-2']!).filter((field) => field.startsWith('goal'))).toEqual([]);
@@ -1118,6 +1259,7 @@ describe('BookPage', () => {
         savedAs({ shelf: 'READ', dateStarted: null, dateRead: '2026-02-14' }),
       );
       await user.click(forgetStart());
+      await user.click(screen.getByRole('button', { name: 'Clear it' }));
       await waitFor(() => expect(summary()).toBe('On Sam’s shelf: Read · Finished Feb 14, 2026'));
       expect(lastCall(api)).toEqual({ readId: 'r-1', dateStarted: null });
       expect(started.value).toBe('');
@@ -1133,6 +1275,7 @@ describe('BookPage', () => {
       const finished = screen.getByLabelText('Date finished') as HTMLInputElement;
       await retype(user, finished, '2026-02-20');
       await user.click(forgetStart());
+      await user.click(screen.getByRole('button', { name: 'Clear it' }));
       await screen.findByText('Start date cleared');
       expect(finished.value).toBe('2026-02-20');
     });
@@ -1166,10 +1309,125 @@ describe('BookPage', () => {
     });
 
     // Safari leaves focus where it was when a button is clicked.
-    it.each(['Save date', 'I don’t remember'])('takes focus to “%s” when the click does not', async (name) => {
+    describe('asking before a date is cleared', () => {
+      const STARTED = 'Clear the date started, Feb 1, 2026?';
+      const question = () => screen.queryByRole('group', { name: /^Clear the date/ });
+      const answer = (name: string) => screen.getByRole('button', { name });
+      const cleared = savedAs({ shelf: 'READ', dateStarted: null, dateRead: '2026-02-14' });
+      const ask = async (saved: unknown = cleared) => {
+        const page = await open(read('2026-02-01', '2026-02-14'), saved);
+        await page.user.click(page.forgetStart());
+        return page;
+      };
+
+      it('names the date and takes focus, sending nothing yet', async () => {
+        const { api, forgetStart } = await ask();
+        expect(document.activeElement).toBe(screen.getByRole('group', { name: STARTED }));
+        expect(forgetStart().getAttribute('aria-expanded')).toBe('true');
+        expect(names(api)).toEqual(['BookPage']);
+      });
+
+      it('returns to the button on “Keep it”', async () => {
+        const { api, user, forgetStart } = await ask();
+        await user.click(answer('Keep it'));
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(forgetStart());
+        expect(names(api)).toEqual(['BookPage']);
+      });
+
+      it('clears on “Clear it” and moves to the box', async () => {
+        const { api, user, started } = await ask();
+        await user.click(answer('Clear it'));
+        await screen.findByText('Start date cleared');
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(started);
+        expect(lastCall(api)).toEqual({ readId: 'r-1', dateStarted: null });
+      });
+
+      it('sends one request when “Clear it” is pressed twice', async () => {
+        const { api, user } = await ask(() => new Promise(() => {}));
+        await user.dblClick(answer('Clear it'));
+        expect(names(api)).toEqual(['BookPage', 'SetReadDates']);
+      });
+
+      it('shows a refusal by the form, keeping the question and the focus', async () => {
+        const { user, started } = await ask(failure('Not that one'));
+        await user.click(answer('Clear it'));
+        expect((await screen.findByRole('alert')).textContent).toContain('Not that one');
+        expect(document.activeElement).toBe(answer('Clear it'));
+        expect(started.value).toBe('2026-02-01');
+      });
+
+      it('drops the refusal on “Keep it”', async () => {
+        const { user } = await ask(failure('Not that one'));
+        await user.click(answer('Clear it'));
+        await screen.findByRole('alert');
+        await user.click(answer('Keep it'));
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('closes on a second press of the button, sending nothing', async () => {
+        const { api, user, forgetStart } = await ask();
+        await user.click(forgetStart());
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(forgetStart());
+        expect(names(api)).toEqual(['BookPage']);
+      });
+
+      it('sends nothing on a double press', async () => {
+        const { api, user, forgetStart } = await open(read('2026-02-01', '2026-02-14'), cleared);
+        await user.dblClick(forgetStart());
+        expect(names(api)).toEqual(['BookPage']);
+      });
+
+      it('is not answered by a second Enter', async () => {
+        const { api, user, forgetStart } = await open(read('2026-02-01', '2026-02-14'), cleared);
+        forgetStart().focus();
+        await user.keyboard('{Enter}{Enter}');
+        expect(question()).not.toBeNull();
+        expect(names(api)).toEqual(['BookPage']);
+      });
+
+      it('asks about the other date when its button is pressed instead', async () => {
+        const { user } = await ask();
+        const finished = within(screen.getByRole('group', { name: 'Finish date' }));
+        await user.click(finished.getByRole('button', { name: 'I don’t remember' }));
+        expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Clear the date finished, Feb 14, 2026?' }));
+        expect(screen.queryByRole('group', { name: STARTED })).toBeNull();
+      });
+
+      it('closes when the reader types a date', async () => {
+        const { user, started } = await ask();
+        await retype(user, started, '2026-02-03');
+        expect(question()).toBeNull();
+      });
+
+      it('closes when the date changes elsewhere, and returns to the button', async () => {
+        const api = renderAt(PATH, {
+          BookPage: [read('2026-02-01', '2026-02-14'), read('2026-02-05', '2026-02-14')],
+        });
+        const user = userEvent.setup();
+        const group = within(await screen.findByRole('group', { name: 'Start date' }));
+        await user.click(group.getByRole('button', { name: 'I don’t remember' }));
+        await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+        await waitFor(() => expect(question()).toBeNull());
+        expect(document.activeElement).toBe(group.getByRole('button', { name: 'I don’t remember' }));
+      });
+
+      it('does not ask when a date is added or changed', async () => {
+        const { api, user, started, save } = await open(reading('2026-02-01'), savedAs({ dateStarted: '2026-02-03' }));
+        await retype(user, started, '2026-02-03');
+        await user.click(save);
+        await screen.findByText('Start date saved');
+        expect(question()).toBeNull();
+        expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', dateStarted: '2026-02-03' });
+      });
+    });
+
+    it('takes focus to “Save date” when the click does not', async () => {
       const { started } = await open(reading('2026-02-01'), () => new Promise(() => {}));
       fireEvent.change(started, { target: { value: '2026-02-03' } });
-      const button = screen.getByRole('button', { name });
+      const button = screen.getByRole('button', { name: 'Save date' });
       fireEvent.click(button, { detail: 1 });
       expect(document.activeElement).toBe(button);
     });

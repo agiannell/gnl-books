@@ -11,9 +11,11 @@ import {
   type SettingsProfilesData,
 } from './queries.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
+import Question from './Question.tsx';
 import { COLORS, emojiProblem } from './readerLook.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
+import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 
 // Matches the API's limit on a name.
 const MAX_NAME_CHARACTERS = 60;
@@ -117,17 +119,35 @@ function EditForm({
   // Not a callback ref: Radix re-runs it on every render, taking the focus back from the checkbox.
   useEffect(() => focusWithoutScrolling(nameInput.current), []);
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    const name = text.trim();
-    if (!name) return setProblem(NAME_MISSING);
+  const name = text.trim();
+  const [asking, setAsking] = useState<{ from: string; to: string } | null>(null);
+  if (asking && (asking.from !== profile.name || asking.to !== name)) setAsking(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  useFocusAfterQuestion(asking !== null, () => saveButton.current);
+
+  async function save() {
     setProblem(null);
     const saved = await edit({ mutation: EDIT_PROFILE, variables: { profileId: profile.id, name, isParent } }, setProblem);
     if (saved) onSaved(name);
   }
 
+  function keep() {
+    setProblem(null);
+    setAsking(null);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!name) return setProblem(NAME_MISSING);
+    if (busy) return;
+    if (name === profile.name.trim()) return void save();
+    if (asking) return keep();
+    setProblem(null);
+    setAsking({ from: profile.name, to: name });
+  }
+
   return (
-    <form onSubmit={(event) => void save(event)}>
+    <form onSubmit={submit}>
       <Flex direction="column" gap="2">
         <Field label={`Name for ${profile.name}`}>
           <TextField.Root
@@ -142,13 +162,23 @@ function EditForm({
         {problem && <Alert>{problem}</Alert>}
         <Flex gap="3">
           {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-          <Button type="submit" size="3" aria-disabled={busy}>
+          <Button ref={saveButton} type="submit" size="3" className="below-header" aria-expanded={asking !== null} aria-disabled={busy}>
             Save
           </Button>
           <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onCancel}>
             Cancel
           </Button>
         </Flex>
+        {asking && (
+          <Question
+            question={`Rename ${asking.from} to ${asking.to}?`}
+            yes="Rename"
+            no={`Keep the name ${asking.from}`}
+            busy={busy}
+            onYes={() => void save()}
+            onNo={keep}
+          />
+        )}
       </Flex>
     </form>
   );

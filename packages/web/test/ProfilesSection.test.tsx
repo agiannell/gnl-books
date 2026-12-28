@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -42,7 +42,7 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
       </ParentSessionProvider>
     </ApolloProvider>,
   );
-  return api;
+  return Object.assign(api, { client });
 };
 
 const reader = (id: string, name: string, over: Record<string, unknown> = {}) => ({
@@ -245,6 +245,7 @@ describe('the readers section of the settings', () => {
       const { api, user, button } = await open({ EditProfile: edited('Patricia', true) });
       await user.clear(nameBox());
       await user.type(nameBox(), '  Patricia {Enter}');
+      await user.click(screen.getByRole('button', { name: 'Rename' }));
       expect(await screen.findByRole('button', { name: 'Delete Patricia' })).toBeTruthy();
       expect(variablesOf(api, 1)).toEqual({ profileId: 'p-1', name: 'Patricia', isParent: true });
       expect(names(api)).toEqual(['SettingsProfiles', 'EditProfile']);
@@ -269,10 +270,107 @@ describe('the readers section of the settings', () => {
       await user.type(nameBox(), 'ricia');
       await user.click(parentBox());
       await save(user);
+      await user.click(form().getByRole('button', { name: 'Rename' }));
       await screen.findByRole('button', { name: 'Delete Patricia' });
       expect(variablesOf(api, 1)).toEqual({ profileId: 'p-1', name: 'Patricia', isParent: false });
       expect(names(api)).toEqual(['SettingsProfiles', 'EditProfile']);
       expect(patsRow().queryByText('Parent')).toBeNull();
+    });
+
+    describe('asking before a reader is renamed', () => {
+      const question = () => screen.queryByRole('group', { name: /^Rename / });
+      const answer = (name: string) => form().getByRole('button', { name });
+      const saveButton = () => answer('Save');
+      const ask = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+        const page = await open({ EditProfile: edited('Patricia', true), ...handlers });
+        await page.user.type(nameBox(), 'ricia');
+        await save(page.user);
+        return page;
+      };
+
+      it('names both and takes focus, sending nothing yet', async () => {
+        const { api } = await ask();
+        expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Rename Pat to Patricia?' }));
+        expect(saveButton().getAttribute('aria-expanded')).toBe('true');
+        expect(names(api)).toEqual(['SettingsProfiles']);
+      });
+
+      it('returns to the button on “no”, keeping what was typed', async () => {
+        const { api, user } = await ask();
+        await user.click(answer('Keep the name Pat'));
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(saveButton());
+        expect(nameBox().value).toBe('Patricia');
+        expect(names(api)).toEqual(['SettingsProfiles']);
+      });
+
+      it('renames on “Rename” and returns to the Edit button', async () => {
+        const { user, button } = await ask();
+        await user.click(answer('Rename'));
+        await screen.findByRole('button', { name: 'Delete Patricia' });
+        expect(document.activeElement).toBe(button);
+      });
+
+      it('sends one request when “Rename” is pressed twice', async () => {
+        const { api, user } = await ask({ EditProfile: () => new Promise(() => {}) });
+        await user.dblClick(answer('Rename'));
+        expect(names(api)).toEqual(['SettingsProfiles', 'EditProfile']);
+      });
+
+      it('drops a refusal on “no”', async () => {
+        const { user } = await ask({ EditProfile: failure('Not authorized', 'FORBIDDEN') });
+        await user.click(answer('Rename'));
+        await screen.findByRole('alert');
+        await user.click(answer('Keep the name Pat'));
+        expect(screen.queryByRole('alert')).toBeNull();
+      });
+
+      it('closes on a second press of the button, sending nothing', async () => {
+        const { api, user } = await ask();
+        await save(user);
+        expect(question()).toBeNull();
+        expect(document.activeElement).toBe(saveButton());
+        expect(names(api)).toEqual(['SettingsProfiles']);
+      });
+
+      it('sends nothing on a double press', async () => {
+        const { api, user } = await open();
+        await user.type(nameBox(), 'ricia');
+        await user.dblClick(saveButton());
+        expect(names(api)).toEqual(['SettingsProfiles']);
+      });
+
+      it('is not answered by a second Enter', async () => {
+        const { api, user } = await open();
+        await user.type(nameBox(), 'ricia{Enter}{Enter}');
+        expect(question()).not.toBeNull();
+        expect(names(api)).toEqual(['SettingsProfiles']);
+      });
+
+      it('closes when the reader goes on typing', async () => {
+        const { user } = await ask();
+        await user.type(nameBox(), '!');
+        expect(question()).toBeNull();
+      });
+
+      it('closes when the saved name changes elsewhere', async () => {
+        const renamed = reader('p-1', 'Patsy', { isParent: true });
+        const api = renderAt('/settings', { SettingsProfiles: [readers(PAT, SAM), readers(renamed, SAM)] });
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: 'Edit Pat' }));
+        await user.type(nameBox(), 'ricia{Enter}');
+        const box = nameBox();
+        await act(() => api.client.refetchQueries({ include: ['SettingsProfiles'] }));
+        await waitFor(() => expect(question()).toBeNull());
+        expect(document.activeElement).toBe(within(box.closest('form')!).getByRole('button', { name: 'Save' }));
+      });
+
+      it('does not ask about spaces at the ends of the name', async () => {
+        const { api, user } = await open({ EditProfile: edited('Pat', true) });
+        await user.type(nameBox(), '  {Enter}');
+        await waitFor(() => expect(names(api)).toEqual(['SettingsProfiles', 'EditProfile']));
+        expect(question()).toBeNull();
+      });
     });
 
     it('changes nothing on Cancel, returning focus to the button', async () => {
@@ -300,12 +398,14 @@ describe('the readers section of the settings', () => {
     it('shows a refusal inside the form, keeping what was typed and the focus', async () => {
       const { user } = await open({ EditProfile: failure('Not authorized', 'FORBIDDEN') });
       await user.type(nameBox(), 'ricia{Enter}');
+      const yes = screen.getByRole('button', { name: 'Rename' });
+      await user.click(yes);
       const alert = await screen.findByRole('alert');
       expect(nameBox().closest('form')!.contains(alert)).toBe(true);
       expect(alert.textContent).toBe('Not authorized');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
       expect(nameBox().value).toBe('Patricia');
-      expect(document.activeElement).toBe(nameBox());
+      expect(document.activeElement).toBe(yes);
     });
   });
 
