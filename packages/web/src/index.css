@@ -544,7 +544,20 @@ input[type='checkbox'] {
   min-height: var(--line-height-3);
 }
 
+/* As tall as its Undo button, with or without it. */
+.undo-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--space-6);
+}
+.undo-line-empty {
+  position: absolute;
+}
+
 /* At the foot of a panel the empty line borrows from the padding, and reads as more of it. */
+.panel > .undo-line:last-child,
 .panel > .reserved-line:last-child {
   margin-block: calc(-1 * var(--space-1)) calc(-1 * var(--space-3));
 }
@@ -556,6 +569,13 @@ input[type='checkbox'] {
 /* Gives the card a row to itself, so that closing it moves no panel to the other column. */
 .finished-place + * {
   grid-column-start: 1;
+}
+
+/* Once the card has gone, its words stay at its foot, where Undo was. */
+.kept-place {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 .finished-title {

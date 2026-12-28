@@ -78,15 +78,19 @@ export {
   setReadingDates,
   StartAfterFinishError,
   stopReadingAgain,
+  undoMove,
+  UndoRejectedError,
   updateRead,
   type CurrentRead,
   type Finish,
+  type MoveState,
   type ProgressDay,
   type ProgressSource,
   type Shelf,
   type ShelfEntry,
   type StoredBook,
 } from './shelf';
+export { isUuid } from './ids';
 export {
   MAX_READS,
   ReadConflictError,

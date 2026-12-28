@@ -1,6 +1,7 @@
 import type { ApolloCache } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { useRef, useState } from 'react';
+import { noteChange } from './changes.ts';
 import { describeError, isConflict } from './errors.ts';
 import { atOnce, type InTurn } from './turns.ts';
 
@@ -19,9 +20,13 @@ export const dropCachedGoals = (profileId: string) => (cache: ApolloCache) => {
 
 function useAttempt(inTurn: InTurn) {
   const client = useApolloClient();
-  return async (change: () => Promise<unknown>, reportFailure: (message: string) => void): Promise<boolean> => {
+  return async (
+    change: (changeNumber: number) => Promise<unknown>,
+    reportFailure: (message: string) => void,
+  ): Promise<boolean> => {
+    const changeNumber = noteChange(client);
     try {
-      await inTurn(change);
+      await inTurn(() => change(changeNumber));
       return true;
     } catch (e) {
       // Reload first, or drawing the newer state would clear the message. A failed reload shows through the query.
@@ -42,7 +47,7 @@ export function useEdit(inTurn: InTurn = atOnce) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run(
-    change: () => Promise<unknown>,
+    change: (changeNumber: number) => Promise<unknown>,
     // For a form that shows its own failure; `error` then stays empty.
     reportFailure: (message: string) => void = setError,
   ): Promise<boolean> {

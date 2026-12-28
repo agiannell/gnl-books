@@ -8,7 +8,9 @@ export function useHeldPosition<Row extends HTMLElement>(settled: boolean) {
   const held = useRef<{ top: number; scrollY: number; stopWatching: () => void } | null>(null);
 
   function release() {
-    held.current?.stopWatching();
+    // One that holds nothing must not end another's hold as it unmounts.
+    if (!held.current) return;
+    held.current.stopWatching();
     held.current = null;
     document.documentElement.style.overflowAnchor = '';
   }

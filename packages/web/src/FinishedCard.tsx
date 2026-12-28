@@ -1,11 +1,12 @@
 import { gql } from '@apollo/client';
 import { useApolloClient, useFragment } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
-import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { confettiColor, type GoalStep } from './celebration.ts';
-import { focusBelowHeader } from './focus.ts';
-import { ADD_TO_SHELF, RATE_BOOK } from './queries.ts';
+import { focusBelowHeader, focusClicked, focusIfLost } from './focus.ts';
+import { makeMove } from './moveMade.ts';
+import { ADD_TO_SHELF, type MoveState, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation } from './ui.tsx';
@@ -13,6 +14,7 @@ import { type InTurn, turnsFor } from './turns.ts';
 import type { Celebration } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
 import { useEdit, useSave } from './useEdit.ts';
+import { useUndo } from './useUndo.ts';
 
 const PIECES = Array.from({ length: 36 }, (_, index) => ({
   left: `${(index * 37) % 98}%`,
@@ -93,18 +95,35 @@ export interface NextBook {
 }
 
 function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: string; inTurn: InTurn }) {
-  const { edit, error } = useEdit(inTurn);
+  const client = useApolloClient();
+  const { run, error } = useEdit(inTurn);
+  const undo = useUndo(profileId, run);
   const [started, setStarted] = useState(false);
   const link = useRef<HTMLAnchorElement>(null);
+  const undoneText = useRef<HTMLSpanElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const failure = error ?? undo.problem;
 
   // Not a ref callback: the theme's link would run it again on every render, taking focus back.
   useEffect(() => {
     if (started) focusBelowHeader(link.current);
   }, [started]);
 
+  useEffect(() => {
+    if (undo.undone) focusIfLost(undoneText.current, undoButton.current);
+    else if (undo.problem && !undo.available) focusIfLost(link.current, undoButton.current);
+  }, [undo.undone, undo.problem, undo.available]);
+
   async function start() {
-    const variables = { profileId, bookId: book.id, shelf: 'CURRENTLY_READING', seenRead: null };
-    if (await edit({ mutation: ADD_TO_SHELF, variables })) setStarted(true);
+    const worked = await run(async (change) => {
+      const { made } = await makeMove(client, profileId, book.id, async () => {
+        const variables = { profileId, bookId: book.id, shelf: 'CURRENTLY_READING', seenRead: null };
+        const { data } = await client.mutate<{ addToShelf: MoveState & { id: string } }>({ mutation: ADD_TO_SHELF, variables });
+        return data!.addToShelf;
+      });
+      undo.offerUndo(made, change);
+    });
+    if (worked) setStarted(true);
   }
 
   return (
@@ -114,22 +133,51 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
           {book.title}
         </Text>
         {started ? (
-          <Text size="3">
-            On {SHELF_NAMES.CURRENTLY_READING} ·{' '}
-            <ThemeLink asChild highContrast underline="always">
-              <Link ref={link} className="below-header" to={`/p/${profileId}/book/${book.id}`}>
-                Open
-                <VisuallyHidden> {book.title}</VisuallyHidden>
-              </Link>
-            </ThemeLink>
-          </Text>
+          // Undo goes under the words, which are what a second press on “Start reading” finds.
+          <Flex direction="column" gap="2" align="start">
+            {undo.undone ? (
+              <Text ref={undoneText} size="3" role="status" tabIndex={-1} className="below-header">
+                Back on {SHELF_NAMES[undo.undone]}
+              </Text>
+            ) : (
+              <Text size="3">
+                On {SHELF_NAMES.CURRENTLY_READING} ·{' '}
+                <ThemeLink asChild highContrast underline="always">
+                  <Link ref={link} className="below-header" to={`/p/${profileId}/book/${book.id}`}>
+                    Open
+                    <VisuallyHidden> {book.title}</VisuallyHidden>
+                  </Link>
+                </ThemeLink>
+              </Text>
+            )}
+            {undo.offered && (
+              // Hidden rather than removed, so that no other book's button moves up into its place.
+              <Button
+                ref={undoButton}
+                type="button"
+                variant="soft"
+                highContrast
+                style={{ visibility: undo.available ? undefined : 'hidden' }}
+                aria-label={`Undo starting ${book.title}`}
+                aria-disabled={undo.undoing}
+                data-disabled={undo.undoing || undefined}
+                onClick={(event) => {
+                  if (undo.undoing) return;
+                  focusClicked(event);
+                  void undo.undo();
+                }}
+              >
+                Undo
+              </Button>
+            )}
+          </Flex>
         ) : (
           <Button type="button" variant="soft" highContrast aria-label={`Start reading ${book.title}`} onClick={() => void start()}>
             Start reading
           </Button>
         )}
       </Flex>
-      {error && <Alert>{error}</Alert>}
+      {failure && <Alert>{failure}</Alert>}
     </li>
   );
 }
@@ -162,9 +210,10 @@ function NextBooks({ profileId, books, inTurn }: { profileId: string; books: Nex
   );
 }
 
-export default function FinishedCard({ title, celebration, next, onClose }: {
+export default function FinishedCard({ title, celebration, confirmation, next, onClose }: {
   title: string;
   celebration: Celebration;
+  confirmation?: ReactNode;
   next?: { profileId: string; books: NextBook[] };
   onClose: () => void;
 }) {
@@ -198,6 +247,8 @@ export default function FinishedCard({ title, celebration, next, onClose }: {
           )}
           {celebration.offerStars && <CardStars entryId={celebration.entryId} inTurn={inTurn} />}
           {next && <NextBooks profileId={next.profileId} books={next.books} inTurn={inTurn} />}
+          {/* Last, so that it pushes no other button under a second press on “I finished it”. */}
+          {confirmation}
         </Flex>
       </section>
     </Card>

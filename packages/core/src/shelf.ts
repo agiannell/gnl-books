@@ -609,6 +609,90 @@ export async function removeRead(db: Db, familyId: string, readId: string, seenD
   });
 }
 
+export type MoveState = Pick<ShelfEntry, 'shelf' | 'dateStarted' | 'dateRead' | 'currentPage' | 'reads'>;
+
+export class UndoRejectedError extends Error {
+  constructor() {
+    super('That is not a move that can be undone');
+    this.name = 'UndoRejectedError';
+  }
+}
+
+// One message for every conflict, so a read id in use elsewhere does not show.
+const undoConflict = () => new ReadConflictError('This book has changed since it was moved, so the move was not undone');
+
+const readsMissingFrom = (reads: Read[], others: Read[]) => reads.filter(({ id }) => !others.some((other) => other.id === id));
+
+const isSameState = (one: MoveState, other: MoveState) =>
+  one.shelf === other.shelf &&
+  sameDates(one, other) &&
+  one.currentPage === other.currentPage &&
+  one.reads.length === other.reads.length &&
+  one.reads.every((read) => other.reads.some((same) => same.id === read.id && sameDates(same, read)));
+
+// A move changes the shelf, adds or removes at most one read, and never edits one.
+function refuseWhatNoMoveDoes(before: MoveState, after: MoveState): void {
+  const changedReads = readsMissingFrom(before.reads, after.reads).length + readsMissingFrom(after.reads, before.reads).length;
+  const editsARead = before.reads.some((read) => after.reads.some((same) => same.id === read.id && !sameDates(same, read)));
+  const repeatsARead = new Set(before.reads.map(({ id }) => id)).size < before.reads.length;
+  const readWithoutAReading = before.shelf === 'read' && before.reads.length === 0;
+  const malformedId = before.reads.some(({ id }) => !isUuid(id));
+  if (before.shelf === after.shelf || changedReads > 1 || editsARead || repeatsARead || readWithoutAReading || malformedId) {
+    throw new UndoRejectedError();
+  }
+}
+
+async function restoreRead(trx: Db, entryId: string, read: Read, timezone: string | null): Promise<void> {
+  await refuseFutureDates(trx, read, timezone);
+  refuseStartAfterFinish(read, read);
+  await requireRoomForRead(trx, entryId);
+  // Another entry's id is kept for its legacy read, which has no row to collide with yet.
+  const otherEntry = await trx
+    .selectFrom('shelf_entries')
+    .select('id')
+    .where('id', '=', read.id)
+    .where('id', '!=', entryId)
+    .executeTakeFirst();
+  if (otherEntry) throw undoConflict();
+  await insertRead(trx, entryId, read);
+}
+
+/**
+ * Puts an entry back as it was before a move, if it is still as that move left it.
+ * `before` and `after` come from the client. The counts and, on Read, the dates
+ * are worked out from the reads rather than taken from `before`.
+ */
+export async function undoMove(db: Db, familyId: string, entryId: string, before: MoveState, after: MoveState) {
+  refuseWhatNoMoveDoes(before, after);
+  try {
+    return await editReads(db, familyId, entryId, async (trx, state) => {
+      const reads = await findReads(trx, entryId);
+      // As `withReads` shows it: with no read, a stored finish date is a leftover.
+      const current = { ...state, dateRead: reads.length === 0 ? null : state.dateRead, reads };
+      if (!isSameState(current, after)) throw undoConflict();
+
+      for (const read of readsMissingFrom(after.reads, before.reads)) await deleteRead(trx, read.id);
+      for (const read of readsMissingFrom(before.reads, after.reads)) {
+        await restoreRead(trx, entryId, read, state.timezone);
+      }
+
+      const { shelf, dateStarted, currentPage } = before;
+      if (shelf !== 'read' && dateStarted !== state.dateStarted) {
+        await refuseFutureDates(trx, { dateStarted }, state.timezone);
+      }
+      if (currentPage !== null && currentPage !== state.currentPage) refusePagePastEnd(currentPage, state.bookPages);
+
+      await followReads(trx, entryId, shelf);
+
+      return { shelf, current_page: currentPage, ...(shelf !== 'read' && { date_started: dateStarted }) };
+    });
+  } catch (error) {
+    // 23505: the id of the read to restore is in use.
+    if ((error as { code?: unknown }).code === '23505') throw undoConflict();
+    throw error;
+  }
+}
+
 /** The furthest page that can be logged, so a typo cannot overflow the integer column. */
 export const MAX_PAGE = 100_000;
 
@@ -623,6 +707,13 @@ export class ProgressRejectedError extends Error {
     super(message);
     this.name = 'ProgressRejectedError';
   }
+}
+
+function refusePagePastEnd(page: number, bookPages: number | null): void {
+  if (page <= Math.min(bookPages ?? MAX_PAGE, MAX_PAGE)) return;
+  throw new ProgressRejectedError(
+    bookPages === null ? 'That is past the last page this app can log' : `This book has ${bookPages} pages`,
+  );
 }
 
 /**
@@ -643,12 +734,7 @@ export async function logProgress(db: Db, familyId: string, entryId: string, inp
     if (state.shelf === 'read') throw new ProgressRejectedError('This book is already finished');
     const before = state.currentPage ?? 0;
     const page = 'page' in input ? input.page : before + input.pagesRead;
-    const limit = state.bookPages ?? MAX_PAGE;
-    if (page > Math.min(limit, MAX_PAGE)) {
-      throw new ProgressRejectedError(
-        state.bookPages === null ? 'That is past the last page this app can log' : `This book has ${state.bookPages} pages`,
-      );
-    }
+    refusePagePastEnd(page, state.bookPages);
     const pagesRead = 'pagesRead' in input ? input.pagesRead : Math.max(0, page - before);
 
     await trx

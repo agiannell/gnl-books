@@ -10,6 +10,7 @@ import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
 import { focusBelowHeader, focusClicked, focusWithoutScrolling, refocus } from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
+import { makeMove } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import PageProgress from './PageProgress.tsx';
@@ -25,6 +26,7 @@ import {
   type BookPageEntry,
   FINISH_BOOK,
   LOG_PROGRESS,
+  type MoveState,
   RATE_BOOK,
   READ_AGAIN,
   REVIEW_BOOK,
@@ -37,12 +39,18 @@ import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES } from './shelfMo
 import StarButtons from './StarButtons.tsx';
 import { type InTurn, turnsFor } from './turns.ts';
 import { Alert, Confirmation, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import UndoLine from './UndoLine.tsx';
 import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import { dropCachedGoals, type Edit, useEdit, useSave } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
+import { type Undo, undoneMessage, useUndo } from './useUndo.ts';
+
+type SavedMove = SavedEntry & MoveState;
+
+type Place = 'panel' | 'above' | 'card';
 
 const MOVES: Record<ShelfName, ShelfName[]> = {
   TO_READ: ['READ'],
@@ -365,8 +373,12 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
   );
 }
 
-function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }: {
+function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, confirmation, undo, onMoved, onAsk }: {
   entry: BookPageEntry;
+  confirmation: string | null;
+  undo: Undo | null;
+  onMoved: (shelf: ShelfName) => void;
+  onAsk: () => void;
   /** Resolves to whether the panel has a move to confirm, as `readAgain` does. */
   move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => Promise<boolean>;
   readAgain: (reportFailure: (message: string) => void) => Promise<boolean>;
@@ -376,7 +388,6 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
   answered: boolean;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
-  const [movedTo, setMovedTo] = useState<ShelfName | null>(null);
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState<ShelfName | null>(null);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
@@ -422,21 +433,15 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
     setConfirming(null);
     setKeptFrom(null);
     setProblem(null);
-    // The move's own answer can be in before the shelf it names is drawn.
-    if (movedTo !== entry.shelf) setMovedTo(null);
-  }
-
-  function forgetOutcome() {
-    setProblem(null);
-    setMovedTo(null);
   }
 
   async function confirmMove(shelf: ShelfName, moved: Promise<boolean>) {
-    if (await moved) setMovedTo(shelf);
+    if (await moved) onMoved(shelf);
   }
 
   function choose(shelf: ShelfName) {
-    forgetOutcome();
+    setProblem(null);
+    onAsk();
     setKeptFrom(null);
     if (shelf === 'READ') return setAsking(true);
     setAsking(false);
@@ -450,7 +455,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
 
   function moveBack(shelf: ShelfName) {
     setConfirming(null);
-    forgetOutcome();
+    setProblem(null);
     // Moving off "Reading now" removes the panels above. The card for "Read" scrolls to itself.
     if (shelf !== 'READ') hold();
     void confirmMove(shelf, move(shelf, setProblem));
@@ -535,7 +540,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
               onClick={(event) => {
                 if (busy) return;
                 event.currentTarget.focus({ preventScroll: true });
-                forgetOutcome();
+                setProblem(null);
                 void confirmMove('CURRENTLY_READING', readAgain(setProblem));
               }}
             >
@@ -547,7 +552,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
           </Flex>
         </Flex>
       )}
-      <Confirmation reserved>{movedTo === entry.shelf && `Moved to ${SHELF_NAMES[movedTo]}`}</Confirmation>
+      <UndoLine message={confirmation} undo={undo} reserved />
       {problem && <Alert>{problem}</Alert>}
     </Panel>
   );
@@ -579,7 +584,8 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const cardPlace = useRef<HTMLDivElement>(null);
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const stoppedHere = useRef(false);
-  const [movedAbove, setMovedAbove] = useState<{ shelf: ShelfName; message: string } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ place: Place; shelf: ShelfName; message: string } | null>(null);
+  const undo = useUndo(profileId, run);
   const readsList = useRef<HTMLUListElement>(null);
   const moveHeading = useRef<HTMLHeadingElement>(null);
 
@@ -608,19 +614,47 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const readingAgain = entry.shelf === 'CURRENTLY_READING' && entry.reads.length > 0;
   const move = async (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => {
     setKeptHeight(null);
-    setMovedAbove(null);
+    forgetMove();
     let cardShown = false;
-    const worked = await run(async () => {
-      cardShown = await celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, async () => {
-        const variables = { profileId, bookId: book.id, shelf, ...finishedOn, seenRead: seenRead(entry) };
-        const { data } = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
-        return data!.addToShelf;
-      });
+    const worked = await run(async (change) => {
+      cardShown = await celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, () =>
+        moveWithUndo(change, async () => {
+          const variables = { profileId, bookId: book.id, shelf, ...finishedOn, seenRead: seenRead(entry) };
+          const { data } = await client.mutate<{ addToShelf: SavedMove }>({ mutation: ADD_TO_SHELF, variables });
+          return data!.addToShelf;
+        }),
+      );
     }, reportFailure);
+    if (worked && cardShown) confirm('card', 'READ');
     return worked && !cardShown;
   };
 
-  const confirmAbove = (shelf: ShelfName, message = `Moved to ${SHELF_NAMES[shelf]}`) => setMovedAbove({ shelf, message });
+  function forgetMove() {
+    setConfirmation(null);
+    undo.forget();
+  }
+
+  async function moveWithUndo(change: number, save: () => Promise<SavedMove>) {
+    const { saved, made } = await makeMove(client, profileId, book.id, save);
+    undo.offerUndo(made, change);
+    return saved;
+  }
+
+  const confirm = (place: Place, shelf: ShelfName, message = `Moved to ${SHELF_NAMES[shelf]}`) =>
+    setConfirmation({ place, shelf, message });
+
+  function confirmationAt(place: Place) {
+    if (confirmation?.place !== place) return null;
+    if (entry!.shelf !== (undo.undone ?? confirmation.shelf)) return null;
+    return undo.undone ? undoneMessage(undo.undone) : confirmation.message;
+  }
+
+  const undoAt = (place: Place) => (confirmation?.place === place ? undo : null);
+
+  // Asking is not yet a change, so a message with an Undo stays.
+  function dropSettledConfirmation() {
+    if (!undo.available) setConfirmation(null);
+  }
 
   async function startReading(reportFailure: (message: string) => void) {
     startedHere.current = true;
@@ -636,27 +670,42 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   }
 
   async function readAgain(reportFailure: (message: string) => void) {
-    setMovedAbove(null);
+    forgetMove();
     // Or the card for the last finish would come back with the book.
     closeCelebration();
     setKeptHeight(null);
     startedHere.current = true;
-    const change = { mutation: READ_AGAIN, variables: { shelfEntryId: entry!.id } };
-    const moved = await edit(change, reportFailure);
+    const moved = await run(
+      (change) =>
+        moveWithUndo(change, async () => {
+          const variables = { shelfEntryId: entry!.id };
+          const { data } = await client.mutate<{ readAgain: SavedMove }>({ mutation: READ_AGAIN, variables });
+          return data!.readAgain;
+        }),
+      reportFailure,
+    );
     if (!moved) startedHere.current = false;
     return moved;
   }
 
   async function startFromAbove(reportFailure: (message: string) => void) {
     const start = entry!.shelf === 'READ' ? readAgain : startReading;
-    if (await start(reportFailure)) confirmAbove('CURRENTLY_READING');
+    if (await start(reportFailure)) confirm('above', 'CURRENTLY_READING');
   }
 
   async function stopReadingAgain(reportFailure: (message: string) => void) {
-    setMovedAbove(null);
+    forgetMove();
     stoppedHere.current = true;
-    const change = { mutation: STOP_READING_AGAIN, variables: { shelfEntryId: entry!.id } };
-    if (await edit(change, reportFailure)) confirmAbove('READ', `Moved back to ${SHELF_NAMES.READ}`);
+    const stopped = await run(
+      (change) =>
+        moveWithUndo(change, async () => {
+          const variables = { shelfEntryId: entry!.id };
+          const { data } = await client.mutate<{ stopReadingAgain: SavedMove }>({ mutation: STOP_READING_AGAIN, variables });
+          return data!.stopReadingAgain;
+        }),
+      reportFailure,
+    );
+    if (stopped) confirm('above', 'READ', `Moved back to ${SHELF_NAMES.READ}`);
     else stoppedHere.current = false;
   }
 
@@ -667,24 +716,29 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   }
 
   const finish = async (dateRead: string | null, reportFailure: (message: string) => void) => {
-    setMovedAbove(null);
+    forgetMove();
     let cardShown = false;
-    const worked = await run(async () => {
-      cardShown = await celebrate({ shelf: 'READ' }, async () => {
-        const variables = { shelfEntryId: entry.id, dateRead };
-        const { data } = await client.mutate<{ finishBook: SavedEntry }>({ mutation: FINISH_BOOK, variables });
-        return data!.finishBook;
-      });
+    const worked = await run(async (change) => {
+      cardShown = await celebrate({ shelf: 'READ' }, () =>
+        moveWithUndo(change, async () => {
+          const variables = { shelfEntryId: entry.id, dateRead };
+          const { data } = await client.mutate<{ finishBook: SavedMove }>({ mutation: FINISH_BOOK, variables });
+          return data!.finishBook;
+        }),
+      );
     }, reportFailure);
+    if (worked && cardShown) confirm('card', 'READ');
     if (worked && !cardShown) {
       setFinishedWithoutCard(true);
-      confirmAbove('READ');
+      confirm('above', 'READ');
     }
     return worked;
   };
 
   function closeCard() {
     closeCelebration();
+    // Closing the card is no change, so its Undo moves to the top of the page.
+    if (undo.available) setConfirmation((shown) => shown && { ...shown, place: 'above' });
     focusBelowHeader(title.current);
   }
 
@@ -694,6 +748,18 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     setKeptHeight(Math.max(0, cardPlace.current.offsetHeight - window.scrollY));
     closeCelebration();
   }
+
+  // The card goes as its move is undone, and nothing may slide into its place under a second press.
+  async function undoFromCard() {
+    setKeptHeight(cardPlace.current?.offsetHeight ?? null);
+    if (await undo.undo()) closeCelebration();
+    else setKeptHeight(null);
+  }
+
+  const cardLine = confirmation?.place === 'card' && undo.offered && (
+    <UndoLine message={confirmationAt('card')} undo={undo} onPress={() => void undoFromCard()} />
+  );
+  const undoingFromCard = confirmation?.place === 'card' && (undo.undoing || Boolean(undo.undone ?? undo.problem));
 
   return (
     <Flex direction="column" gap="5">
@@ -769,22 +835,20 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           stop={(reportFailure) => void stopReadingAgain(reportFailure)}
           busy={busy}
           pageLogged={Boolean(entry.currentPage)}
-          onAsk={() => setMovedAbove(null)}
+          onAsk={dropSettledConfirmation}
         />
       )}
-      <Confirmation>{movedAbove?.shelf === entry.shelf && movedAbove.message}</Confirmation>
+      <UndoLine message={confirmationAt('above')} undo={undoAt('above')} />
 
       <Grid columns={{ initial: '1', md: '2' }} gap="4">
-        {entry.shelf === 'CURRENTLY_READING' && (
-          <Progress key={`progress-${entry.id}`} entry={entry} inTurn={inTurn} headingRef={focusStartedProgress} />
-        )}
-        {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
-        {(celebration || keptHeight !== null) && entry.shelf === 'READ' && (
-          <div ref={cardPlace} className="finished-place" style={{ height: keptHeight ?? undefined }}>
-            {celebration && (
+        {/* First, so that the panels an undo brings back come after the space the card held. */}
+        {(((celebration || keptHeight !== null) && entry.shelf === 'READ') || undoingFromCard) && (
+          <div ref={cardPlace} className="finished-place kept-place" style={{ height: keptHeight ?? undefined }}>
+            {celebration && entry.shelf === 'READ' ? (
               <FinishedCard
                 title={book.title}
                 celebration={celebration}
+                confirmation={cardLine}
                 next={{
                   profileId,
                   // The shelf comes newest first.
@@ -795,9 +859,15 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
                 }}
                 onClose={closeCard}
               />
+            ) : (
+              undoingFromCard && cardLine
             )}
           </div>
         )}
+        {entry.shelf === 'CURRENTLY_READING' && (
+          <Progress key={`progress-${entry.id}`} entry={entry} inTurn={inTurn} headingRef={focusStartedProgress} />
+        )}
+        {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
         <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />
         <Review key={`review-${entry.id}`} entry={entry} inTurn={inTurn} />
         <Move
@@ -809,6 +879,10 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           headingRef={moveHeading}
           busy={busy}
           answered={answered}
+          confirmation={confirmationAt('panel')}
+          undo={undoAt('panel')}
+          onMoved={(shelf) => confirm('panel', shelf)}
+          onAsk={dropSettledConfirmation}
         />
         {/* After "Move to", so that moving a book to Read does not push that panel down. */}
         <ReadsPanel

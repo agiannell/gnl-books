@@ -60,6 +60,7 @@ const SAMPLE_VALUES: Record<string, unknown> = {
   Shelf: 'TO_READ',
   SeenReadInput: { id: 'id-1' },
   SeenDatesInput: {},
+  MoveStateInput: { shelf: 'READ', reads: [] },
   CreateProfileInput: { name: 'Sam' },
   ManualBookInput: { title: 'A Book', authors: ['Ann Lee'] },
 };

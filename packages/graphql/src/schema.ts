@@ -51,7 +51,12 @@ import {
   stopReadingAgain,
   TooManyReadsError,
   ReadConflictError,
+  undoMove,
+  UndoRejectedError,
   updateRead,
+  isUuid,
+  MAX_READS,
+  type MoveState,
   type Read,
   listCurrentReads,
   listProgressDays,
@@ -328,6 +333,16 @@ const readDates = (seen: { dateStarted?: string | null | undefined; dateRead?: s
   dateRead: seen.dateRead ?? null,
 });
 
+const MoveStateInput = builder.inputType('MoveStateInput', {
+  fields: (t) => ({
+    shelf: t.field({ type: ShelfEnum }),
+    dateStarted: t.string({ required: false }),
+    dateRead: t.string({ required: false }),
+    currentPage: t.int({ required: false }),
+    reads: t.field({ type: [SeenReadInput] }),
+  }),
+});
+
 const conflict = (error: ReadConflictError) => new GraphQLError(error.message, { extensions: { code: 'CONFLICT' } });
 
 ShelfEntryRef.implement({
@@ -547,6 +562,35 @@ function requestedFinish(shelf: Shelf, dateRead: string | undefined, dateUnknown
   return { dateRead };
 }
 
+function requireId(value: string | number): string {
+  const id = String(value);
+  if (!isUuid(id)) throw badInput('That is not an id');
+  return id;
+}
+
+function optionalDate(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  requireCalendarDate(value);
+  return value;
+}
+
+function requireMoveState(input: typeof MoveStateInput.$inferInput): MoveState {
+  const currentPage = input.currentPage ?? null;
+  if (currentPage !== null && (currentPage < 0 || currentPage > MAX_PAGE)) throw badInput(`Page must be 0 to ${MAX_PAGE}`);
+  if (input.reads.length > MAX_READS) throw badInput(`A book can have at most ${MAX_READS} reads`);
+  return {
+    shelf: input.shelf,
+    dateStarted: optionalDate(input.dateStarted),
+    dateRead: optionalDate(input.dateRead),
+    currentPage,
+    reads: input.reads.map((read) => ({
+      id: requireId(read.id),
+      dateStarted: optionalDate(read.dateStarted),
+      dateRead: optionalDate(read.dateRead),
+    })),
+  };
+}
+
 function foundEntry(entry: ShelfEntry | undefined): ShelfEntry {
   if (!entry) throw new GraphQLError('Shelf entry not found', { extensions: { code: 'NOT_FOUND' } });
   return entry;
@@ -565,7 +609,9 @@ async function changedEntry(change: () => Promise<ShelfEntry | undefined>, missi
       error instanceof DateInFutureError ||
       error instanceof NotFinishedError ||
       error instanceof NotReadingAgainError ||
-      error instanceof StartAfterFinishError
+      error instanceof StartAfterFinishError ||
+      error instanceof ProgressRejectedError ||
+      error instanceof UndoRejectedError
     ) {
       throw badInput(error.message);
     }
@@ -971,6 +1017,23 @@ builder.mutationType({
       authScopes: { inFamily: true },
       args: { shelfEntryId: t.arg.id() },
       resolve: (_root, args, ctx) => changedEntry(() => stopReadingAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
+    }),
+
+    // Takes back a move: `before` and `after` are the entry as the client saw it around that move.
+    undoMove: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: {
+        shelfEntryId: t.arg.id(),
+        before: t.arg({ type: MoveStateInput }),
+        after: t.arg({ type: MoveStateInput }),
+      },
+      resolve: (_root, args, ctx) => {
+        const entryId = requireId(args.shelfEntryId);
+        const before = requireMoveState(args.before);
+        const after = requireMoveState(args.after);
+        return changedEntry(() => undoMove(ctx.db, ctx.familyId!, entryId, before, after));
+      },
     }),
 
     addRead: t.field({
