@@ -40,6 +40,8 @@ Every line has `level`, `event`, `requestId` and `operationName`. `requestId` is
 | `db_retry` | `warn` | A transaction hit a write conflict and is run again. | `attempt`, `error.code` |
 | `db_retry_exhausted` | `warn` | A transaction still conflicted on its last attempt. | `attempt`, `error.code` |
 
+For a `SyntaxError`, `error.code`, `message` and `stack` are null: a JSON parse failure quotes the text it could not read.
+
 The alarm "gnl-books API errors logged" counts `error` lines, so a `warn` event never adds to it.
 
 Never add a token, PIN, email, review, name or search text to a line. The writer takes a fixed list of fields; do not pass it a whole error or request.

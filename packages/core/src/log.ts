@@ -42,6 +42,10 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 
 export function errorFields(error: unknown): Required<ErrorFields> {
   const { name, code, message, stack } = Object(error) as Record<string, unknown>;
+  // A JSON parse failure quotes the text it could not read, which can be private.
+  if (error instanceof SyntaxError || name === 'SyntaxError') {
+    return { name: text(name), code: null, message: null, stack: null };
+  }
   return { name: text(name), code: text(code), message: text(message), stack: text(stack) };
 }
 

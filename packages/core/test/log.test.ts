@@ -76,6 +76,22 @@ describe('errorFields', () => {
     expect(errorFields(error)).toEqual({ name: 'Error', code: '23505', message: 'duplicate key', stack: error.stack });
   });
 
+  it('gives only the name of a JSON parse failure, which quotes the text', () => {
+    let failure: unknown;
+    try {
+      JSON.parse('kid@example.test');
+    } catch (error) {
+      failure = error;
+    }
+    expect((failure as Error).message).toContain('kid@exampl');
+    expect(errorFields(failure)).toEqual({ name: 'SyntaxError', code: null, message: null, stack: null });
+  });
+
+  it('knows a parse failure by its name, when it is not an instance of this SyntaxError', () => {
+    const copy = { name: 'SyntaxError', message: 'kid@example.test', stack: 'kid@example.test' };
+    expect(errorFields(copy)).toEqual({ name: 'SyntaxError', code: null, message: null, stack: null });
+  });
+
   it.each([undefined, null, 'text', 42])('gives nulls for %j, which is not an error', (value) => {
     expect(errorFields(value)).toEqual({ name: null, code: null, message: null, stack: null });
   });

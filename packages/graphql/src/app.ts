@@ -36,7 +36,6 @@ const nameOperationInLogs: ApolloServerPlugin<Context> = {
   },
 };
 
-/** For the local server, where no Lambda gives a request its id. */
 export function giveRequestsIds(server: ApolloServer<Context>): void {
   const execute = server.executeHTTPGraphQLRequest.bind(server);
   server.executeHTTPGraphQLRequest = (request) => runAsRequest(randomUUID(), () => execute(request));
