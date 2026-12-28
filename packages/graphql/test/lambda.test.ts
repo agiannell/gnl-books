@@ -1,6 +1,7 @@
 import { GetSecretValueCommand, ResourceNotFoundException } from '@aws-sdk/client-secrets-manager';
 import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureOutput } from '../../core/test/capturedOutput';
 
 const { send, buildContext } = vi.hoisted(() => ({ send: vi.fn(), buildContext: vi.fn() }));
 
@@ -66,6 +67,15 @@ describe('the Lambda handler', () => {
     // 401: it got as far as the token check, and this request has no token.
     expect(response).toMatchObject({ statusCode: 401 });
     expect(buildContext).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs with the id of the invocation', async () => {
+    const output = captureOutput();
+    buildContext.mockRejectedValueOnce(new Error('no database'));
+    const { handler } = await import('../src/lambda.js');
+    await handler(postEvent({ 'x-origin-verify': 'current-value' }), { awsRequestId: 'aws-request-1' } as Context);
+    expect(output.lines()).toMatchObject([{ event: 'request_failed', requestId: 'aws-request-1' }]);
+    output.restore();
   });
 
   it.each<[string, Record<string, string>]>([

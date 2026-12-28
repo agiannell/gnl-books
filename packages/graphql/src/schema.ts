@@ -5,6 +5,7 @@ import {
   attemptParentUnlock,
   bootstrapFamily,
   BookSourceError,
+  writeLog,
   cacheHardcoverBook,
   compactIsbn,
   ISBN10_PATTERN,
@@ -377,7 +378,7 @@ async function viaCatalog<T>(call: () => Promise<T>): Promise<T> {
     return await call();
   } catch (error) {
     if (!(error instanceof BookSourceError)) throw error;
-    console.error(error);
+    writeLog('error', 'catalog_failed', { error: { code: error.code } });
     const { code, message } = BOOK_SOURCE_FAILURES[error.code];
     throw new GraphQLError(message, { extensions: { code, retryAfterSeconds: error.retryAfterSeconds } });
   }

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureOutput } from '../../core/test/capturedOutput';
 import { createOriginCheck, READ_TIMEOUT_MS, REFRESH_INTERVAL_MS } from '../src/origin';
 
+let output: ReturnType<typeof captureOutput>;
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  output = captureOutput();
 });
 
 afterEach(() => {
@@ -128,12 +130,15 @@ describe('createOriginCheck', () => {
     read.mockRejectedValue(failure);
     aMinuteLater();
     await Promise.all([isFromSite('sent-header'), isFromSite('sent-header')]);
-    expect(vi.mocked(console.error).mock.calls).toEqual([['Could not read the origin secret again', failure]]);
+    expect(output.lines()).toMatchObject([
+      { level: 'error', event: 'origin_secret_failed', error: { message: 'denied' } },
+    ]);
+    expect(output.text()).not.toContain('sent-header');
   });
 
   it('logs nothing for a refused request', async () => {
     await createOriginCheck(reader('current'))('wrong');
-    expect(console.error).not.toHaveBeenCalled();
+    expect(output.text()).toBe('');
   });
 
   it('gives up on a slow first read and cancels it', async () => {

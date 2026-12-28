@@ -24,6 +24,41 @@ Fields are guarded by scopes (`inFamily`, `noFamily`, `isParent`). The access to
 
 Expected failures come back with a GraphQL error code the web app relies on: `UNAUTHENTICATED`, `FORBIDDEN`, `BAD_USER_INPUT`, `NOT_FOUND`, `CONFLICT`, `LIMIT_REACHED`. Anything else is masked as `INTERNAL_SERVER_ERROR`.
 
+## Logs
+
+Each log line is one JSON object, written by [`core/src/log.ts`](../core/src/log.ts). In AWS they are in the log group `/gnl-books/api`.
+
+Every line has `level`, `event`, `requestId` and `operationName`. `requestId` is the Lambda's request id (the local server makes one up), or null outside a request. `operationName` is null when the operation has no name, or was not yet read when the line was written.
+
+| `event` | `level` | When | Also has |
+|---|---|---|---|
+| `request_failed` | `error` | A request failed unexpectedly (`INTERNAL_SERVER_ERROR`), one line for each field that reports it. | `error.name`, `code`, `message`, `stack` |
+| `catalog_failed` | `error` | A book search or import failed at the catalog. | `error.code` |
+| `account_email_failed` | `error` | An account's email could not be stored. The request carries on. | `error.name`, `code`, `message`, `stack` |
+| `origin_secret_failed` | `error` | The origin secret could not be read again, so the value already held is used. | `error.name`, `code`, `message`, `stack` |
+| `catalog_malformed` | `warn` | A book from the catalog could not be read, and was left out. | `catalogId` |
+| `db_retry` | `warn` | A transaction hit a write conflict and is run again. | `attempt`, `error.code` |
+| `db_retry_exhausted` | `warn` | A transaction still conflicted on its last attempt. | `attempt`, `error.code` |
+
+The alarm "gnl-books API errors logged" counts `error` lines, so a `warn` event never adds to it.
+
+Never add a token, PIN, email, review, name or search text to a line. The writer takes a fixed list of fields; do not pass it a whole error or request.
+
+Two CloudWatch Logs Insights queries to start from. Everything logged for one request:
+
+```
+fields @timestamp, level, event, operationName, error.code, error.message
+| filter requestId = "<request id>"
+| sort @timestamp asc
+```
+
+How often each thing happens:
+
+```
+filter ispresent(event)
+| stats count(*) as lines by event, error.code, bin(1h)
+```
+
 ## Running locally
 
 ```bash

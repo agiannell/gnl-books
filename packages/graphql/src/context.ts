@@ -1,4 +1,11 @@
-import { backfillAccountEmail, findFamilyIdForAccount, type BookSource, type Db } from '@gnl-books/core';
+import {
+  backfillAccountEmail,
+  errorFields,
+  findFamilyIdForAccount,
+  writeLog,
+  type BookSource,
+  type Db,
+} from '@gnl-books/core';
 import { GraphQLError } from 'graphql';
 import type { TokenVerifier } from './auth';
 import type { EmailLookup } from './identity';
@@ -70,7 +77,7 @@ export async function buildContext(args: {
       await backfillAccountEmail(args.db, sub, verifiedEmail);
       args.checkedEmails?.add(sub);
     } catch (error) {
-      console.error('Could not store the account email', error);
+      writeLog('error', 'account_email_failed', { error: errorFields(error) });
     }
   }
 
