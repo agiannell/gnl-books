@@ -84,10 +84,11 @@ export function Status({ children }: { children: ReactNode }) {
  * One line saying a change worked. `reserved` keeps its height while empty; `silent` is for where
  * something else announces the same words.
  */
-export function Confirmation({ children, reserved, silent }: {
+export function Confirmation({ children, reserved, silent, wraps }: {
   children: string | false | null;
   reserved?: boolean;
   silent?: boolean;
+  wraps?: boolean;
 }) {
   return (
     // On the page even when empty, or a screen reader can miss what appears in it.
@@ -95,6 +96,7 @@ export function Confirmation({ children, reserved, silent }: {
       role={silent ? undefined : 'status'}
       aria-hidden={silent}
       className={reserved ? 'confirmation reserved-line' : 'confirmation'}
+      style={wraps ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}
     >
       {children ? (
         <>

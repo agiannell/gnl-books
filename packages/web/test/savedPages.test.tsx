@@ -349,11 +349,15 @@ describe('a change made while the settings are still being asked for again', () 
     expect(screen.queryByRole('button', { name: 'Edit Sam' })).toBeNull();
   });
 
-  it.each(['Approve', 'Deny'])('does not bring back a join request after “%s”', async (answer) => {
+  it.each([
+    ['Approve', 'Yes, let them in'],
+    ['Deny', 'Yes, deny'],
+  ])('does not bring back a join request after “%s”', async (answer, yes) => {
     const app = await revisitHolding('SettingsJoinRequests', requests(), {
       [`${answer}JoinRequest`]: { data: { [`${answer.toLowerCase()}JoinRequest`]: true } },
     });
     await app.user.click(screen.getByRole('button', { name: `${answer} jo@example.com` }));
+    await app.user.click(screen.getByRole('button', { name: `${yes}: jo@example.com` }));
     await waitFor(() => expect(screen.queryByText('jo@example.com')).toBeNull());
     await app.answerOld();
     await waitFor(() => expect(app.sent('SettingsJoinRequests')).toBe(3));

@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -51,7 +51,7 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
       </ParentSessionProvider>
     </ApolloProvider>,
   );
-  return api;
+  return { ...api, client };
 };
 
 const section = async () => within(await screen.findByRole('region', { name: 'Join requests' }));
@@ -110,7 +110,9 @@ describe('the join requests section of the settings', () => {
       ApproveJoinRequest: { data: { approveJoinRequest: true } },
     });
     const s = await section();
-    await userEvent.setup().click(await s.findByRole('button', { name: 'Approve alex@example.test' }));
+    const user = userEvent.setup();
+    await user.click(await s.findByRole('button', { name: 'Approve alex@example.test' }));
+    await user.click(s.getByRole('button', { name: 'Yes, let them in: alex@example.test' }));
     await waitFor(() => expect(s.queryByText('alex@example.test')).toBeNull());
     expect(sent(api, 'ApproveJoinRequest')).toEqual([{ requestId: 'r-1' }]);
     expect(s.getByText('recruiter@example.test')).toBeTruthy();
@@ -122,26 +124,219 @@ describe('the join requests section of the settings', () => {
       DenyJoinRequest: { data: { denyJoinRequest: true } },
     });
     const s = await section();
-    await userEvent.setup().click(await s.findByRole('button', { name: 'Deny alex@example.test' }));
+    const user = userEvent.setup();
+    await user.click(await s.findByRole('button', { name: 'Deny alex@example.test' }));
+    await user.click(s.getByRole('button', { name: 'Yes, deny: alex@example.test' }));
     expect(await s.findByText('No one is waiting to join.')).toBeTruthy();
     expect(sent(api, 'DenyJoinRequest')).toEqual([{ requestId: 'r-1' }]);
     expect(sent(api, 'ApproveJoinRequest')).toEqual([]);
-  });
-
-  it('shows the API’s reason when it refuses, and keeps the request on the list', async () => {
-    renderSettings({
-      SettingsJoinRequests: requests(request('r-1', 'alex@example.test')),
-      ApproveJoinRequest: failure('Request not found'),
-    });
-    const s = await section();
-    await userEvent.setup().click(await s.findByRole('button', { name: 'Approve alex@example.test' }));
-    expect((await s.findByRole('alert')).textContent).toContain('Request not found');
-    expect(s.getByText('alex@example.test')).toBeTruthy();
   });
 
   it('shows the API’s message when the requests cannot be loaded', async () => {
     renderSettings({ SettingsJoinRequests: failure('Not authorized') });
     const s = await section();
     expect((await s.findByRole('alert')).textContent).toContain('Not authorized');
+  });
+});
+
+const ALEX = 'alex@example.test';
+const SAM = 'sam@example.test';
+const alex = request('r-1', ALEX);
+const sam = request('r-2', SAM);
+
+const ANSWERS = [
+  {
+    opener: 'Approve',
+    question: `Let ${ALEX} into your family? They will see every reader’s books, ratings and reviews, and can add and change books.`,
+    yes: `Yes, let them in: ${ALEX}`,
+    no: `Not yet: ${ALEX}`,
+    operation: 'ApproveJoinRequest',
+    reply: { data: { approveJoinRequest: true } },
+    confirmation: `${ALEX} is in your family`,
+  },
+  {
+    opener: 'Deny',
+    question: `Deny the request from ${ALEX}? They will be told, and can ask to join your family again after a week.`,
+    yes: `Yes, deny: ${ALEX}`,
+    no: `Keep the request: ${ALEX}`,
+    operation: 'DenyJoinRequest',
+    reply: { data: { denyJoinRequest: true } },
+    confirmation: 'Request denied',
+  },
+];
+
+const open = async (handlers: Record<string, unknown>) => {
+  const api = renderSettings({ SettingsJoinRequests: requests(alex, sam), ...handlers });
+  const s = await section();
+  await s.findByText(ALEX);
+  const user = userEvent.setup();
+  const button = (name: string) => s.getByRole<HTMLButtonElement>('button', { name });
+  const press = (name: string) => user.click(button(name));
+  return { api, s, user, button, press };
+};
+
+const held = (reply: unknown) => {
+  let release = () => {};
+  const waiting = new Promise<unknown>((resolve) => (release = () => resolve(reply)));
+  return { handler: () => waiting, release: () => release() };
+};
+
+const heading = (s: Awaited<ReturnType<typeof section>>) => s.getByRole('heading', { name: 'Join requests' });
+
+describe.each(ANSWERS)('answering a join request with “$opener”', (answer) => {
+  const opener = `${answer.opener} ${ALEX}`;
+
+  it('asks first, with the question focused and nothing sent', async () => {
+    const { api, s, button, press } = await open({});
+    await press(opener);
+    expect(document.activeElement).toBe(s.getByRole('group', { name: answer.question }));
+    expect(button(opener).getAttribute('aria-expanded')).toBe('true');
+    expect(sent(api, answer.operation)).toEqual([]);
+  });
+
+  it('sends nothing after “no”, and returns the focus to the button', async () => {
+    const { api, s, button, press } = await open({});
+    await press(opener);
+    await press(answer.no);
+    expect(s.queryByRole('group')).toBeNull();
+    expect(document.activeElement).toBe(button(opener));
+    expect(sent(api, answer.operation)).toEqual([]);
+  });
+
+  it('says what happened after “yes”, and focuses the heading', async () => {
+    const { s, press } = await open({
+      SettingsJoinRequests: [requests(alex, sam), requests(sam)],
+      [answer.operation]: answer.reply,
+    });
+    await press(opener);
+    await press(answer.yes);
+    expect((await s.findByRole('status')).textContent).toBe(answer.confirmation);
+    await waitFor(() => expect(document.activeElement).toBe(heading(s)));
+  });
+
+  it('closes without an answer when the button is double clicked', async () => {
+    const { api, s, user, button } = await open({});
+    await user.dblClick(button(opener));
+    expect(s.queryByRole('group')).toBeNull();
+    expect(sent(api, answer.operation)).toEqual([]);
+  });
+
+  it('takes no answer from a second Enter', async () => {
+    const { api, s, user, button } = await open({});
+    button(opener).focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(s.getByRole('group', { name: answer.question })).toBeTruthy();
+    expect(sent(api, answer.operation)).toEqual([]);
+  });
+
+  it('sends one request when “yes” is pressed twice', async () => {
+    const reply = held(answer.reply);
+    const { api, s, user, button, press } = await open({ [answer.operation]: reply.handler });
+    await press(opener);
+    await user.dblClick(button(answer.yes));
+    expect(sent(api, answer.operation)).toEqual([{ requestId: 'r-1' }]);
+    reply.release();
+    await s.findByText(answer.confirmation);
+  });
+
+  it('shows a failure in that row, and keeps the question', async () => {
+    const { s, button, press } = await open({ [answer.operation]: failure('Not authorized') });
+    await press(opener);
+    await press(answer.yes);
+    const alert = await s.findByRole('alert');
+    expect(alert.textContent).toContain('Not authorized');
+    expect(button(opener).closest('li')!.contains(alert)).toBe(true);
+    expect(s.getByRole('group', { name: answer.question })).toBeTruthy();
+  });
+
+  it('closes, says why and focuses the heading when the request is already gone', async () => {
+    const { s, press } = await open({
+      SettingsJoinRequests: [requests(alex, sam), requests(sam)],
+      [answer.operation]: failure('Request not found', 'NOT_FOUND'),
+    });
+    await press(opener);
+    await press(answer.yes);
+    expect((await s.findByRole('alert')).textContent).toContain(`The request from ${ALEX} is no longer there.`);
+    expect(s.queryByRole('group')).toBeNull();
+    expect(s.queryByText(ALEX)).toBeNull();
+    expect(document.activeElement).toBe(heading(s));
+  });
+});
+
+describe('questions about join requests', () => {
+  const [approve, deny] = ANSWERS;
+
+  it('swaps one question of a request for the other', async () => {
+    const { s, press } = await open({});
+    await press(`Approve ${ALEX}`);
+    await press(`Deny ${ALEX}`);
+    expect(s.getAllByRole('group')).toEqual([s.getByRole('group', { name: deny!.question })]);
+    expect(document.activeElement).toBe(s.getByRole('group', { name: deny!.question }));
+  });
+
+  it('keeps one request’s question open when another’s opens', async () => {
+    const { s, button, press } = await open({});
+    await press(`Approve ${ALEX}`);
+    await press(`Approve ${SAM}`);
+    expect(s.getAllByRole('group')).toHaveLength(2);
+    expect(button(`Yes, let them in: ${ALEX}`)).not.toBe(button(`Yes, let them in: ${SAM}`));
+  });
+
+  it('keeps the pressed button where it was on screen', async () => {
+    const { button, press } = await open({});
+    await press(`Approve ${ALEX}`);
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    vi.spyOn(button(`Deny ${ALEX}`), 'getBoundingClientRect')
+      .mockReturnValueOnce({ top: 300 } as DOMRect)
+      .mockReturnValue({ top: 340 } as DOMRect);
+    await press(`Deny ${ALEX}`);
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, 40);
+    vi.restoreAllMocks();
+  });
+
+  it('closes the other questions after an answer, so no “yes” can move under a second press', async () => {
+    const { s, press } = await open({
+      SettingsJoinRequests: [requests(alex, sam), requests(sam)],
+      ApproveJoinRequest: approve!.reply,
+    });
+    await press(`Approve ${SAM}`);
+    await press(`Approve ${ALEX}`);
+    await press(approve!.yes);
+    await s.findByText(approve!.confirmation);
+    expect(s.queryByRole('group')).toBeNull();
+  });
+
+  it('sends no other answer while one is on its way', async () => {
+    const reply = held(approve!.reply);
+    const { api, s, button, press } = await open({ ApproveJoinRequest: reply.handler });
+    await press(`Approve ${SAM}`);
+    await press(`Approve ${ALEX}`);
+    await press(approve!.yes);
+    await press(`Yes, let them in: ${SAM}`);
+    expect(sent(api, 'ApproveJoinRequest')).toEqual([{ requestId: 'r-1' }]);
+    expect(button(`Deny ${SAM}`).disabled).toBe(false);
+    expect(button(`Deny ${SAM}`).getAttribute('aria-disabled')).toBe('true');
+    reply.release();
+    await s.findByText(approve!.confirmation);
+  });
+
+  it('opens and closes nothing while an answer is on its way', async () => {
+    const reply = held(approve!.reply);
+    const { s, press } = await open({ ApproveJoinRequest: reply.handler });
+    await press(`Approve ${ALEX}`);
+    await press(approve!.yes);
+    await press(`Approve ${ALEX}`);
+    await press(`Deny ${SAM}`);
+    expect(s.getAllByRole('group')).toEqual([s.getByRole('group', { name: approve!.question })]);
+    reply.release();
+    await s.findByText(approve!.confirmation);
+  });
+
+  it('keeps the focus on the page when a reload takes the request being asked about', async () => {
+    const { api, s, press } = await open({ SettingsJoinRequests: [requests(alex, sam), requests(sam)] });
+    await press(`Approve ${ALEX}`);
+    await act(() => api.client.refetchQueries({ include: 'active' }));
+    await waitFor(() => expect(s.queryByRole('group')).toBeNull());
+    expect(document.activeElement).toBe(heading(s));
   });
 });

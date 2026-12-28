@@ -31,6 +31,12 @@ describe('a question asked in place', () => {
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
+  it('adds whom it is about to each button’s name', () => {
+    render(<Question question="Let them in?" yes="Yes" no="Not yet" about="sam@example.test" onYes={() => {}} onNo={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Yes: sam@example.test' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Not yet: sam@example.test' })).toBeTruthy();
+  });
+
   it('passes on each answer', async () => {
     const { onYes, onNo } = await pressBoth(false);
     expect([onYes.mock.calls.length, onNo.mock.calls.length]).toEqual([1, 1]);
