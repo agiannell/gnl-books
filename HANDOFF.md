@@ -53,13 +53,28 @@ Unfinished: a tried database restore (#104), searchable logs (#101); some reliab
 ## State that lives outside the repo
 
 - **Secrets Manager `gnl-books/app`** (hand-made, never touched by CDK): JSON with key `hardcoverApiKey`, the Hardcover token. Never put the token through chat or the repo. The API cannot work without this secret. **`gnl-books/cdk`** is stack-owned (`parentTokenKey`, the PIN-unlock signing key). A third is stack-owned with a generated name (`OriginHeaderSecret` in the stack): CloudFront adds it to API requests, and the API accepts only requests that come through the site ("Changing the origin header secret").
-- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, one workflow `ci.yml` (checks on push/PR, then deploys on push to `main`).
+- **GitHub:** repo secrets `AWS_DEPLOY_ROLE_ARN` and `AWS_DIFF_ROLE_ARN` (both contain the account id), environment `production`, and two workflows: `ci.yml` (checks on push/PR, then deploys on push to `main`) and `infra-diff.yml` ("The diff on a PR").
 - **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users; the throwaway sign-up from join-request testing was deleted on 2026-12-11. The second adult was created by hand and has not signed in yet (`FORCE_CHANGE_PASSWORD`); temporary passwords expire, so it may need a resend (`admin-create-user --message-action RESEND`). A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **An address record on `gnlfamily.com` itself**, which this stack does not make: Cognito requires it to create `books-auth.gnlfamily.com`.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
 - **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
 - AWS Backup copies the DSQL cluster daily and keeps each copy 35 days (see "Backups and restore"). The cluster, the backup vault and the pool are RETAIN; the cluster and the pool also have deletion protection.
+
+## The diff on a PR
+
+A PR that touches the stack, a migration or what the Lambdas bundle gets an **Infra diff** run (`infra-diff.yml`), whose summary shows what merging would change in the live stack. It is not a required check. It reads the live template with the role `gnl-books-infra-diff`, which can do nothing else but look up hosted zones. It compares templates only, so "replace" is what CDK knows about each resource type; CloudFormation is not asked. It also shows anything on `main` that is not deployed yet.
+
+After the deploy that makes the role, the owner does this once (about 3 minutes):
+
+1. Get the role's ARN (read-only). It holds the account id: keep it out of the repo, issues and PRs.
+
+   ```bash
+   aws iam get-role --role-name gnl-books-infra-diff --query Role.Arn --output text
+   ```
+
+2. On GitHub: **Settings → Secrets and variables → Actions → New repository secret**, named `AWS_DIFF_ROLE_ARN`, with the ARN as its value. A **repository** secret, not one of the `production` environment.
+3. Check it on the next PR that changes `infra/`, or push a commit to an open one. Its **Infra diff** run should pass both jobs, and the run's summary should start "What this PR changes in the live stack". A run that says `Infra diff skipped` did not see the secret.
 
 ## Changing the origin header secret
 

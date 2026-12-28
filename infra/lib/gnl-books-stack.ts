@@ -76,6 +76,9 @@ const API_SLOW_PERIODS = 2;
 // CloudWatch's own low-sample setting would need 100 calls a period for p90, more than a family makes.
 const API_SLOW_MINIMUM_CALLS = 10;
 const MIGRATION_ERROR_LIMIT = 1;
+const DIFF_ROLE_NAME = 'gnl-books-infra-diff';
+// GitHub adds the owner and repository IDs to this repository's subject.
+const DIFF_ROLE_SUBJECT = 'repo:agiannell@75139702/gnl-books@1444770046:pull_request';
 
 function createLogGroup(scope: Construct, id: string, logGroupName: string): logs.LogGroup {
   return new logs.LogGroup(scope, id, {
@@ -636,6 +639,30 @@ export class GnlBooksStack extends cdk.Stack {
         }),
       ],
     });
+
+    // CI
+    // No output for its ARN: the deploy log is public.
+    const diffRole = new iam.Role(this, 'InfraDiffRole', {
+      roleName: DIFF_ROLE_NAME,
+      description: 'Lets a pull request in the gnl-books repo read the template of this stack',
+      assumedBy: new iam.WebIdentityPrincipal(
+        `arn:${this.partition}:iam::${this.account}:oidc-provider/token.actions.githubusercontent.com`,
+        {
+          StringEquals: {
+            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+            'token.actions.githubusercontent.com:sub': DIFF_ROLE_SUBJECT,
+          },
+        },
+      ),
+    });
+    diffRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['cloudformation:GetTemplate'],
+        resources: [this.formatArn({ service: 'cloudformation', resource: 'stack', resourceName: `${this.stackName}/*` })],
+      }),
+    );
+    // Route 53 has no resource to narrow this one to.
+    diffRole.addToPolicy(new iam.PolicyStatement({ actions: ['route53:ListHostedZonesByName'], resources: ['*'] }));
 
     new cdk.CfnOutput(this, 'AlertTopicArn', { value: alertTopic.topicArn });
     new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${SITE_DOMAIN}` });
