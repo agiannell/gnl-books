@@ -28,7 +28,8 @@ jobs:
     services:
       # For the database tests. DSQL is compatible with Postgres 16.
       postgres:
-        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+        # bookworm: newer Debian images lack old zone names such as Asia/Calcutta, which the app offers.
+        image: postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
           # DSQL sorts text by C collation.
