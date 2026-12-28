@@ -12,9 +12,6 @@ import {
 import { getFamilyToday } from '../src/shelf';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the cluster or a local Postgres; skipped unless one is named. See CLAUDE.md for
-// the command. Each run makes its own family and removes it.
-
 describe.skipIf(!endpoint && !localUrl)('family time zone (live)', () => {
   let db: Db;
   const familyIds: string[] = [];

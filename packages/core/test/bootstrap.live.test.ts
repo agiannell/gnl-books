@@ -5,10 +5,6 @@ import type { Db } from '../src/db';
 import { verifyPin } from '../src/pin';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the cluster or a local Postgres; skipped unless one is named. See
-// CLAUDE.md for the command. Each run uses a fresh random Cognito subject and
-// removes everything it created.
-
 describe.skipIf(!endpoint && !localUrl)('bootstrapFamily (live)', () => {
   // Created in beforeAll: the body of a skipped suite still runs, and
   // createDb throws without a host.

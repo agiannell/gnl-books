@@ -5,9 +5,6 @@ import type { BookSearchResult } from '../src/books/types';
 import type { Db } from '../src/db';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the cluster or a local Postgres; skipped unless one is named. Every
-// row it makes is removed afterwards.
-
 describe.skipIf(!endpoint && !localUrl)('book cache (live)', () => {
   let db: Db;
   const made: string[] = [];

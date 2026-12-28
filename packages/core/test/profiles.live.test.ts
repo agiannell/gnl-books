@@ -14,9 +14,6 @@ import {
 } from '../src/profiles';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the cluster or a local Postgres; skipped unless one is named. Every
-// family it makes is removed afterwards.
-
 describe.skipIf(!endpoint && !localUrl)('profiles (live)', () => {
   let db: Db;
   const made: { familyId: string; sub: string }[] = [];

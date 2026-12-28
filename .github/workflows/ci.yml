@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
-      # For the database tests. DSQL is compatible with Postgres 16.
+      # DSQL is compatible with Postgres 16.
       postgres:
         # bookworm: newer Debian images lack old zone names such as Asia/Calcutta, which the app offers.
         image: postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
@@ -63,7 +63,6 @@ jobs:
         run: yarn workspace @gnl-books/core migrate:local
         env:
           LOCAL_PG_URL: postgres://postgres@127.0.0.1:5432/postgres
-      # One file at a time, or together they reach the cap on families.
       - name: Database tests
         run: yarn test --project packages live.test --no-file-parallelism
         env:

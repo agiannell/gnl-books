@@ -5,9 +5,7 @@ import { withTransaction } from '../src/db';
 import { isRetryable } from '../src/retry';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the cluster or a local Postgres; skipped unless one is named. Only the
-// cluster shows how DSQL itself reports conflicts. It writes two throwaway
-// `families` rows and deletes them afterwards.
+// Only the cluster shows how DSQL itself reports conflicts.
 
 describe.skipIf(!endpoint && !localUrl)('withTransaction (live)', () => {
   const WORKERS = 5;
