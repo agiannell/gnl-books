@@ -12,17 +12,22 @@ const migrate = vi.fn(async (_db: unknown, _migrations: unknown, _log?: (m: stri
 const provisionAppRole = vi.fn(async (_db: unknown, _config: unknown, _log?: (m: string) => void) => {
   calls.push('provision');
 });
+const provisionSignUpRole = vi.fn(async (_db: unknown, _config: unknown, _log?: (m: string) => void) => {
+  calls.push('provision sign-up');
+});
 
 vi.mock('@gnl-books/core', () => ({
   createDb: (...args: unknown[]) => (createDb as (...a: unknown[]) => unknown)(...args),
   loadMigrations: (dir: string) => loadMigrations(dir),
   migrate: (...args: [unknown, unknown, ((m: string) => void)?]) => migrate(...args),
   provisionAppRole: (...args: [unknown, unknown, ((m: string) => void)?]) => provisionAppRole(...args),
+  provisionSignUpRole: (...args: [unknown, unknown, ((m: string) => void)?]) => provisionSignUpRole(...args),
 }));
 
 import { handler } from '../lambda/migrate';
 
 const ROLE_ARN = 'arn:aws:iam::111111111111:role/api';
+const SIGN_UP_ROLE_ARN = 'arn:aws:iam::111111111111:role/sign-up';
 
 describe('migration handler', () => {
   beforeEach(() => {
@@ -30,6 +35,8 @@ describe('migration handler', () => {
     vi.stubEnv('DSQL_ENDPOINT', 'abc.dsql.us-west-2.on.aws');
     vi.stubEnv('DSQL_APP_USER', 'app_role');
     vi.stubEnv('DSQL_APP_ROLE_ARN', ROLE_ARN);
+    vi.stubEnv('DSQL_SIGN_UP_USER', 'sign_up_role');
+    vi.stubEnv('DSQL_SIGN_UP_ROLE_ARN', SIGN_UP_ROLE_ARN);
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
   afterEach(() => {
@@ -56,10 +63,11 @@ describe('migration handler', () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
-  it("sets up the API's database role after the migrations, so new tables are covered", async () => {
+  it('sets up both database roles after the migrations, so new tables are there', async () => {
     await handler();
-    expect(calls).toEqual(['migrate', 'provision']);
+    expect(calls).toEqual(['migrate', 'provision', 'provision sign-up']);
     expect(provisionAppRole.mock.calls[0][1]).toEqual({ role: 'app_role', roleArn: ROLE_ARN });
+    expect(provisionSignUpRole.mock.calls[0][1]).toEqual({ role: 'sign_up_role', roleArn: SIGN_UP_ROLE_ARN });
   });
 
   it('does not set the role up when a migration fails', async () => {
@@ -74,7 +82,19 @@ describe('migration handler', () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['DSQL_ENDPOINT', 'DSQL_APP_USER', 'DSQL_APP_ROLE_ARN'])('refuses to run without %s', async (name) => {
+  it('fails the deploy when the sign-up role cannot be set up, and still closes the pool', async () => {
+    provisionSignUpRole.mockRejectedValueOnce(new Error('no mapping'));
+    await expect(handler()).rejects.toThrow('no mapping');
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'DSQL_ENDPOINT',
+    'DSQL_APP_USER',
+    'DSQL_APP_ROLE_ARN',
+    'DSQL_SIGN_UP_USER',
+    'DSQL_SIGN_UP_ROLE_ARN',
+  ])('refuses to run without %s', async (name) => {
     vi.stubEnv(name, '');
     await expect(handler()).rejects.toThrow(`${name} is not set`);
     expect(createDb).not.toHaveBeenCalled();

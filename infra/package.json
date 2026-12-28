@@ -8,6 +8,7 @@
     "cdk": "cdk"
   },
   "devDependencies": {
+    "@types/aws-lambda": "^8.10.164",
     "aws-cdk": "2.1147.0",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.0"
