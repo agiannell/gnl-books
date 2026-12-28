@@ -19,14 +19,14 @@ const {
   addToShelf,
   listCurrentReads,
   listProgressDays,
-  listShelf,
+  listShelves,
   rateEntry,
   reviewEntry,
   finishEntry,
   setDateRead,
   setReadingDates,
   logProgress,
-  getGoal,
+  getGoals,
   setGoal,
   addManualBook,
   editManualBook,
@@ -74,13 +74,13 @@ const {
   createProfile: vi.fn(),
   addToShelf: vi.fn(),
   listCurrentReads: vi.fn(),
-  listShelf: vi.fn(),
+  listShelves: vi.fn(),
   rateEntry: vi.fn(),
   reviewEntry: vi.fn(),
   finishEntry: vi.fn(),
   setDateRead: vi.fn(),
   logProgress: vi.fn(),
-  getGoal: vi.fn(),
+  getGoals: vi.fn(),
   setGoal: vi.fn(),
   addManualBook: vi.fn(),
   editManualBook: vi.fn(),
@@ -119,14 +119,14 @@ vi.mock('@gnl-books/core', async () => {
     addToShelf,
     listCurrentReads,
     listProgressDays,
-    listShelf,
+    listShelves,
     rateEntry,
     reviewEntry,
     finishEntry,
     setDateRead,
     setReadingDates,
     logProgress,
-    getGoal,
+    getGoals,
     setGoal,
     addManualBook,
     editManualBook,
@@ -214,14 +214,14 @@ beforeEach(() => {
   addToShelf.mockReset();
   listCurrentReads.mockReset();
   listProgressDays.mockReset();
-  listShelf.mockReset();
+  listShelves.mockReset();
   rateEntry.mockReset();
   reviewEntry.mockReset();
   finishEntry.mockReset();
   setDateRead.mockReset();
   setReadingDates.mockReset();
   logProgress.mockReset();
-  getGoal.mockReset();
+  getGoals.mockReset();
   setGoal.mockReset();
   addManualBook.mockReset();
   editManualBook.mockReset();
@@ -1182,13 +1182,82 @@ describe('Profile.shelf', () => {
 
   it('lists the profile’s shelf within the caller’s family, optionally one shelf', async () => {
     getProfile.mockResolvedValue({ id: 'p-1', name: 'Sam', emoji: null, color: null, isParent: false });
-    listShelf.mockResolvedValue([{ id: 'e-1', book: { title: 'My Book' } }]);
+    listShelves.mockResolvedValue([{ id: 'e-1', profileId: 'p-1', book: { title: 'My Book' } }]);
     const all = await run(q(), { familyId: 'family-1' });
     expect(all.data).toEqual({ profile: { shelf: [{ id: 'e-1', book: { title: 'My Book' } }] } });
-    expect(listShelf).toHaveBeenLastCalledWith(db, 'family-1', 'p-1', undefined);
+    expect(listShelves).toHaveBeenLastCalledWith(db, 'family-1', ['p-1'], undefined);
 
     await run(q('(shelf: TO_READ)'), { familyId: 'family-1' });
-    expect(listShelf).toHaveBeenLastCalledWith(db, 'family-1', 'p-1', 'to-read');
+    expect(listShelves).toHaveBeenLastCalledWith(db, 'family-1', ['p-1'], 'to-read');
+  });
+});
+
+describe('goal and shelf for several readers', () => {
+  const family = { familyId: 'family-1' };
+  const readers = ['p-1', 'p-2', 'p-3'].map((id) => ({ id, name: id, emoji: null, color: null, isParent: false }));
+  const goalFor = (profileId: string, year = 2026) => ({ profileId, year, target: year - 2000, booksRead: 0 });
+  const entry = (id: string, profileId: string) => ({ id, profileId });
+  const profiles = (fields: string) => `{ family { profiles { ${fields} } } }`;
+
+  beforeEach(() => {
+    getFamily.mockResolvedValue({ id: 'family-1', name: 'Test' });
+    listProfiles.mockResolvedValue(readers);
+  });
+
+  it('asks for every reader’s goal at once, and gives each their own or null', async () => {
+    getGoals.mockResolvedValue([goalFor('p-3'), goalFor('p-1')]);
+    const result = await run(profiles('goal { profileId }'), family);
+    expect(result.data).toEqual({
+      family: { profiles: [{ goal: { profileId: 'p-1' } }, { goal: null }, { goal: { profileId: 'p-3' } }] },
+    });
+    expect(getGoals.mock.calls).toEqual([[db, 'family-1', ['p-1', 'p-2', 'p-3'], undefined]]);
+  });
+
+  it('asks for every reader’s shelf at once, and keeps each one’s order', async () => {
+    listShelves.mockResolvedValue([entry('e-3', 'p-3'), entry('e-2', 'p-1'), entry('e-1', 'p-1')]);
+    const result = await run(profiles('shelf { id }'), family);
+    expect(result.data).toEqual({
+      family: { profiles: [{ shelf: [{ id: 'e-2' }, { id: 'e-1' }] }, { shelf: [] }, { shelf: [{ id: 'e-3' }] }] },
+    });
+    expect(listShelves.mock.calls).toEqual([[db, 'family-1', ['p-1', 'p-2', 'p-3'], undefined]]);
+  });
+
+  it('keeps two years in one request apart, and treats a null year as one left out', async () => {
+    getGoals.mockImplementation(async (_db, _familyId, ids: string[], year?: number) =>
+      ids.map((id) => goalFor(id, year)),
+    );
+    const result = await run(profiles('now: goal { year } same: goal(year: null) { year } old: goal(year: 2024) { year }'), family);
+    const answer = { now: { year: 2026 }, same: { year: 2026 }, old: { year: 2024 } };
+    expect(result.data).toEqual({ family: { profiles: [answer, answer, answer] } });
+    expect(getGoals.mock.calls.map((call) => call[3])).toEqual([undefined, 2024]);
+  });
+
+  it('keeps different shelves in one request apart', async () => {
+    listShelves.mockImplementation(async (_db, _familyId, ids: string[], shelf?: string) =>
+      ids.map((id) => entry(`${id} ${shelf ?? 'all'}`, id)),
+    );
+    const result = await run(profiles('all: shelf { id } read: shelf(shelf: READ) { id }'), family);
+    expect(result.data).toMatchObject({
+      family: { profiles: [{ all: [{ id: 'p-1 all' }], read: [{ id: 'p-1 read' }] }, {}, {}] },
+    });
+    expect(listShelves).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports a failed batch on each reader’s field', async () => {
+    getGoals.mockRejectedValue(new Error('the database is away'));
+    const result = await run(profiles('id goal { year }'), family);
+    expect(result.data).toEqual({ family: { profiles: readers.map(({ id }) => ({ id, goal: null })) } });
+    expect(result.errors?.map((error) => [error.message, error.path])).toEqual(
+      [0, 1, 2].map((place) => ['the database is away', ['family', 'profiles', place, 'goal']]),
+    );
+  });
+
+  it('asks again after a later change in the same request', async () => {
+    editProfile.mockResolvedValue(readers[0]);
+    getGoals.mockResolvedValueOnce([goalFor('p-1', 2025)]).mockResolvedValueOnce([goalFor('p-1', 2026)]);
+    const edit = 'editProfile(profileId: "p-1", name: "Sam", isParent: false) { goal { year } }';
+    const result = await run(`mutation { first: ${edit} second: ${edit} }`, { ...family, isParent: true });
+    expect(result.data).toEqual({ first: { goal: { year: 2025 } }, second: { goal: { year: 2026 } } });
   });
 });
 
@@ -1442,29 +1511,29 @@ describe('reading goals', () => {
 
     it('reads the goal for the current year when no year is given', async () => {
       getProfile.mockResolvedValue(profile);
-      getGoal.mockResolvedValue(goal);
+      getGoals.mockResolvedValue([goal]);
       const result = await run(q(), family);
       expect(result.data).toEqual({ profile: { goal: { year: 2026, target: 30, booksRead: 7 } } });
-      expect(getGoal).toHaveBeenCalledWith(db, 'family-1', 'p-1', undefined);
+      expect(getGoals).toHaveBeenCalledWith(db, 'family-1', ['p-1'], undefined);
     });
 
     it('reads the year asked for', async () => {
       getProfile.mockResolvedValue(profile);
-      getGoal.mockResolvedValue(goal);
+      getGoals.mockResolvedValue([goal]);
       await run(q('(year: 2025)'), family);
-      expect(getGoal).toHaveBeenCalledWith(db, 'family-1', 'p-1', 2025);
+      expect(getGoals).toHaveBeenCalledWith(db, 'family-1', ['p-1'], 2025);
     });
 
     it('is null when no goal is set', async () => {
       getProfile.mockResolvedValue(profile);
-      getGoal.mockResolvedValue(undefined);
+      getGoals.mockResolvedValue([]);
       expect((await run(q(), family)).data).toEqual({ profile: { goal: null } });
     });
 
     it('refuses an out-of-range year, without touching the database', async () => {
       getProfile.mockResolvedValue(profile);
       expect(code(await run(q('(year: 2147483647)'), family))).toBe('BAD_USER_INPUT');
-      expect(getGoal).not.toHaveBeenCalled();
+      expect(getGoals).not.toHaveBeenCalled();
     });
   });
 });
