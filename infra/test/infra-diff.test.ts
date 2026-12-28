@@ -176,7 +176,7 @@ describe('the summary', () => {
       new sns.CfnTopic(stack, 'Renamed', { topicName: 'new' });
     });
     const cli = path.join(path.dirname(require.resolve('aws-cdk/package.json')), 'bin', 'cdk');
-    // No credentials and no network settings: the diff must work without AWS.
+    // The diff must work without AWS.
     const run = spawnSync(
       process.execPath,
       [cli, 'diff', '--app', next, '--method', 'template', '--template', path.join(live, 'S.template.json'), '--no-color', '--no-notices'],
@@ -187,7 +187,7 @@ describe('the summary', () => {
       },
     );
     expect(run.status).toBe(0);
-    // The diff is on stderr outside CI and on stdout in it, so both are read, as in the workflow.
+    // The diff is on stderr outside CI and on stdout in it.
     return run.stdout + run.stderr;
   };
 

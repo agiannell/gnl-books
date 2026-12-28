@@ -30,7 +30,7 @@ describe('the role for the infra diff', () => {
         Condition: {
           StringEquals: {
             'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-            'token.actions.githubusercontent.com:sub': 'repo:agiannell/gnl-books:pull_request',
+            'token.actions.githubusercontent.com:sub': 'repo:agiannell@75139702/gnl-books@1444770046:pull_request',
           },
         },
       },
@@ -58,7 +58,6 @@ describe('the role for the infra diff', () => {
     template.resourceCountIs('Custom::AWSCDKOpenIdConnectProvider', 0);
   });
 
-  // Outputs are printed in the deploy log, which is public.
   it('is not named in any output', () => {
     expect(JSON.stringify(template.findOutputs('*'))).not.toContain(roleId);
   });

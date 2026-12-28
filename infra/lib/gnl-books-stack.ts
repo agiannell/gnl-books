@@ -73,9 +73,9 @@ const API_SLOW_PERIODS = 2;
 // CloudWatch's own low-sample setting would need 100 calls a period for p90, more than a family makes.
 const API_SLOW_MINIMUM_CALLS = 10;
 const MIGRATION_ERROR_LIMIT = 1;
-// infra-diff.yml reads the live template with this role; HANDOFF.md names it.
 const DIFF_ROLE_NAME = 'gnl-books-infra-diff';
-const DIFF_ROLE_SUBJECT = 'repo:agiannell/gnl-books:pull_request';
+// GitHub adds the owner and repository IDs to this repository's subject.
+const DIFF_ROLE_SUBJECT = 'repo:agiannell@75139702/gnl-books@1444770046:pull_request';
 
 function createLogGroup(scope: Construct, id: string, logGroupName: string): logs.LogGroup {
   return new logs.LogGroup(scope, id, {
@@ -582,7 +582,7 @@ export class GnlBooksStack extends cdk.Stack {
     });
 
     // CI
-    // No output for its ARN: the deploy log is public. The sign-in provider is the account's own.
+    // No output for its ARN: the deploy log is public.
     const diffRole = new iam.Role(this, 'InfraDiffRole', {
       roleName: DIFF_ROLE_NAME,
       description: 'Lets a pull request in the gnl-books repo read the template of this stack',

@@ -1,10 +1,9 @@
-// GitHub drops a step summary over 1 MiB, and the diff's box drawing is 3 bytes a character.
+// The diff's box drawing is 3 bytes a character, so this stays well under GitHub's 1 MiB.
 const DIFF_LIMIT = 200_000;
 const LINE_LIMIT = 1_000;
 
-// How `cdk diff` ends the line of a resource it will not just update.
 const DESTRUCTIVE = /^\[[-~]\] \S+::\S+ .*\b(destroy|orphan|replace|may be replaced)$/;
-// Any change to these is worth a look: CDK does not know every change that loses data.
+// CDK does not know every change that loses data.
 const HOLDS_FAMILY_DATA = /^\[[-~]\] AWS::(DSQL::Cluster|Cognito::UserPool|Backup::BackupVault) /;
 
 function codeBlock(text: string): string {

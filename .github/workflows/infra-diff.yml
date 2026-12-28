@@ -1,6 +1,5 @@
 name: Infra diff
 
-# Shows on a PR's run what merging it would change in the live stack. Not a required check.
 on:
   pull_request:
     branches: [main]
@@ -22,8 +21,7 @@ concurrency:
   group: infra-diff-${{ github.ref }}
   cancel-in-progress: true
 
-# Two jobs, because every step of a job with `id-token: write` can ask for a
-# token: the job that has it installs no packages and runs nothing the PR builds.
+# Two jobs, because every step of a job with `id-token: write` can ask for a token.
 jobs:
   live-template:
     # A fork gets neither the token nor the secret.
@@ -38,19 +36,6 @@ jobs:
     outputs:
       uploaded: ${{ steps.upload.outcome == 'success' }}
     steps:
-      - name: Temporary - print the token's sub and aud
-        run: |
-          node -e '
-            (async () => {
-              const url = `${process.env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com`;
-              const response = await fetch(url, { headers: { Authorization: `bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
-              if (!response.ok) throw new Error(`token request refused: ${response.status}`);
-              const { value } = await response.json();
-              console.log(`::add-mask::${value}`);
-              const { sub, aud } = JSON.parse(Buffer.from(value.split(".")[1], "base64url").toString());
-              console.log(JSON.stringify({ sub, aud }));
-            })().catch((error) => { console.error(error.message.startsWith("token request") ? error.message : error.name); process.exit(1); });
-          '
       - name: Say that the diff is skipped
         if: env.HAS_ROLE != 'true'
         run: |
@@ -67,7 +52,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      # The credentials are step outputs, not job-wide variables: only the next step gets them.
       - name: Take the read-only role
         id: role
         if: env.HAS_ROLE == 'true'
@@ -126,7 +110,6 @@ jobs:
           cache: yarn
       - run: yarn install --frozen-lockfile
       - run: yarn build:web
-      # The same fake account and zone as `check` in ci.yml.
       - name: Seed a fake hosted-zone lookup
         run: |
           echo '{"hosted-zone:account=111111111111:domainName=gnlfamily.com:region=us-west-2":{"Id":"/hostedzone/ZFAKE","Name":"gnlfamily.com."}}' > cdk.context.json

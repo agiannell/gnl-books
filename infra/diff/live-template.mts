@@ -38,7 +38,6 @@ export function maskIds(text: string, real: Ids): string {
 }
 
 export function findUnmaskedIds(text: string, real: Ids): string[] {
-  // A run of 12 digits next to a hex letter is part of an asset hash.
   const accountLike = text.match(/(?<![0-9a-fA-F])\d{12}(?![0-9a-fA-F])/g) ?? [];
   const found: [boolean, string][] = [
     [text.includes(real.accountId), 'the account ID'],
