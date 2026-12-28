@@ -314,8 +314,29 @@ describe('the goals section of the settings', () => {
     it('names the reader, the year and the goal, and takes the focus without removing anything', async () => {
       const { s, removals } = await open();
       expect(s.getByRole('group', { name: PAT_QUESTION })).toBe(document.activeElement);
-      expect(s.queryByRole('button', { name: 'Remove goal for Pat' })).toBeNull();
+      expect(s.getByRole('button', { name: 'Remove goal for Pat' }).getAttribute('aria-expanded')).toBe('true');
       expect(removals()).toEqual([]);
+    });
+
+    it('closes on a second press of the button that opened it, and keeps the focus there', async () => {
+      const { s, press, removals } = await open();
+      await press('Remove goal for Pat');
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(s.getByRole('button', { name: 'Remove goal for Pat' }));
+      expect(removals()).toEqual([]);
+    });
+
+    it('sends nothing on a double press, with another number in the box', async () => {
+      const api = renderSettings({ SettingsGoals: both() });
+      const user = userEvent.setup();
+      const s = await section();
+      const button = await s.findByRole('button', { name: 'Remove goal for Pat' });
+      const box = s.getByLabelText(`Books to read in ${thisYear} for Pat`);
+      await user.clear(box);
+      await user.type(box, '99');
+      await user.dblClick(button);
+      expect(s.getByRole('button', { name: 'Remove goal for Pat' })).toBe(button);
+      expect(goalCalls(api).map((c) => c.name)).toEqual(['SettingsGoals']);
     });
 
     it('says "book" for a goal of one', async () => {
@@ -355,6 +376,32 @@ describe('the goals section of the settings', () => {
       await press('Yes, remove Pat’s goal');
       await press('Keep Pat’s goal');
       expect(question(s)).toBeTruthy();
+    });
+
+    it('stays open when its button is pressed while the removal is on its way', async () => {
+      const { s, press } = await open({ RemoveGoal: never });
+      await press('Yes, remove Pat’s goal');
+      await press('Remove goal for Pat');
+      expect(question(s)).toBeTruthy();
+      const button = s.getByRole('button', { name: 'Remove goal for Pat' });
+      expect([button.getAttribute('aria-disabled'), button.hasAttribute('disabled')]).toEqual(['true', false]);
+    });
+
+    it('shows a failure that arrives after the year was changed, on coming back', async () => {
+      let refuse!: () => void;
+      const refused = new Promise((resolve) => (refuse = () => resolve(failure('Goal not found', 'NOT_FOUND'))));
+      const { s, press } = await open({
+        SettingsGoals: [both(), goals(goal(thisYear + 1, 5)), both()],
+        RemoveGoal: () => refused as never,
+      });
+      await press('Yes, remove Pat’s goal');
+      await press('Later year');
+      await s.findByText(row(/Pat: 0 of 5 /));
+      await act(async () => refuse());
+      await waitFor(() => expect(s.getByRole('button', { name: 'Remove goal for Pat' }).getAttribute('aria-disabled')).toBe('false'));
+      expect(s.queryByRole('alert')).toBeNull();
+      await press('Earlier year');
+      expect((await s.findByRole('alert')).textContent).toBe('Goal not found');
     });
 
     it('shows a failure in that reader’s row, and leaves the focus on "yes"', async () => {

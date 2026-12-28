@@ -1,11 +1,12 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
-import { useId } from 'react';
-import { focusBelowHeader } from './focus.ts';
+import { useEffect, useId, useRef } from 'react';
+import { focusWithoutScrolling } from './focus.ts';
 
-/** A question asked in place before something is done. It takes the focus when it opens. */
+// The usual longest gap between the two halves of a double press.
+const DOUBLE_PRESS_MS = 500;
+
 export default function Question({ question, yes, no, busy, onYes, onNo }: {
   question: string;
-  /** Each button's words say whom or what it is about. */
   yes: string;
   no: string;
   busy: boolean;
@@ -13,9 +14,18 @@ export default function Question({ question, yes, no, busy, onYes, onNo }: {
   onNo: () => void;
 }) {
   const questionId = useId();
+  const group = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    focusWithoutScrolling(group.current);
+    // Scrolling at once could put "yes" under the second half of a double press.
+    const scroll = setTimeout(() => group.current?.scrollIntoView({ block: 'nearest' }), DOUBLE_PRESS_MS);
+    return () => clearTimeout(scroll);
+  }, []);
+
   return (
     // The question takes the focus rather than "yes", so that a second Enter answers nothing.
-    <div ref={focusBelowHeader} className="below-header question" role="group" aria-labelledby={questionId} tabIndex={-1}>
+    <div ref={group}className="below-header question" role="group" aria-labelledby={questionId} tabIndex={-1}>
       <Flex direction="column" gap="3" align="start">
         <Text as="p" size="3" id={questionId}>
           {question}

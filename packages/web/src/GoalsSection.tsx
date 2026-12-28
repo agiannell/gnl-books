@@ -99,8 +99,20 @@ function Goal({ reader, year, edit, busy, asking, problem, onAsk, onKeep, onRemo
           busy={busy}
           onSaving={onSaving}
         >
-          {goal && !asking && (
-            <Button ref={removeRef} type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onAsk}>
+          {/* Stays while asking, or "Set goal" would slide under a second press. */}
+          {goal && (
+            // Not `disabled`, which would drop the focus while another change is on its way.
+            <Button
+              ref={removeRef}
+              type="button"
+              size="3"
+              variant="soft"
+              color="gray"
+              aria-expanded={asking}
+              aria-disabled={busy}
+              data-disabled={busy || undefined}
+              onClick={() => !busy && (asking ? onKeep() : onAsk())}
+            >
               Remove goal for {name}
             </Button>
           )}
@@ -183,21 +195,16 @@ export default function GoalsSection() {
     );
   }
 
-  function pickYear(picked: number) {
-    setProblem(null);
-    setPickedYear(picked);
-  }
-
   return (
     <Panel id="goals-heading" title="Reading goals" headingRef={heading}>
       <Flex align="center" gap="3" wrap="wrap">
-        <Button type="button" variant="soft" disabled={year === null || year <= MIN_YEAR} onClick={() => pickYear(year! - 1)}>
+        <Button type="button" variant="soft" disabled={year === null || year <= MIN_YEAR} onClick={() => setPickedYear(year! - 1)}>
           Earlier year
         </Button>
         <Text size="5">
           <Strong>{year}</Strong>
         </Text>
-        <Button type="button" variant="soft" disabled={year === null || year >= MAX_YEAR} onClick={() => pickYear(year! + 1)}>
+        <Button type="button" variant="soft" disabled={year === null || year >= MAX_YEAR} onClick={() => setPickedYear(year! + 1)}>
           Later year
         </Button>
       </Flex>

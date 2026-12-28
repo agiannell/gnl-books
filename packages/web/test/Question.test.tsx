@@ -14,6 +14,21 @@ describe('a question asked in place', () => {
     return { onYes, onNo };
   };
 
+  it('takes the focus at once, and scrolls only after a double press is over', () => {
+    vi.useFakeTimers();
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    render(<Question question="Remove it?" yes="Yes" no="No" busy={false} onYes={() => {}} onNo={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Remove it?' }));
+
+    vi.advanceTimersByTime(499);
+    expect(scroll).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+
+    scroll.mockRestore();
+    vi.useRealTimers();
+  });
+
   it('passes on each answer', async () => {
     const { onYes, onNo } = await pressBoth(false);
     expect([onYes.mock.calls.length, onNo.mock.calls.length]).toEqual([1, 1]);
