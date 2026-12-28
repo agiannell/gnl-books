@@ -98,6 +98,7 @@ export interface ProgressEvents {
   id: string;
   page: number | null;
   pages_read: number | null;
+  percent: number | null;
   shelf_entry_id: string;
   source: "web" | "alexa" | "widget";
 }
@@ -111,7 +112,9 @@ export interface ReadingGoals {
 export interface Reads {
   created_at: Generated<Timestamp>;
   date_read: string | null;
+  date_read_precision: "year" | "month" | "day" | null;
   date_started: string | null;
+  date_started_precision: "year" | "month" | "day" | null;
   id: string;
   shelf_entry_id: string;
 }
@@ -124,15 +127,19 @@ export interface SchemaMigrations {
 export interface ShelfEntries {
   book_id: string;
   current_page: number | null;
+  current_percent: number | null;
   date_added: Generated<string>;
   date_read: string | null;
+  date_read_precision: "year" | "month" | "day" | null;
   date_started: string | null;
+  date_started_precision: "year" | "month" | "day" | null;
   id: string;
   owned: Generated<boolean>;
   private_notes: string | null;
   profile_id: string;
   rating: number | null;
   read_count: Generated<number>;
+  removed_at: Timestamp | null;
   review: string | null;
   shelf: "to-read" | "currently-reading" | "read";
   tags: Generated<ColumnType<string[], string, string>>;

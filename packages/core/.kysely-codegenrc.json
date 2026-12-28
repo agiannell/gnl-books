@@ -10,7 +10,11 @@
       "shelf_entries.tags": "Generated<ColumnType<string[], string, string>>",
       "books.source": "'hardcover' | 'manual'",
       "shelf_entries.shelf": "'to-read' | 'currently-reading' | 'read'",
-      "progress_events.source": "'web' | 'alexa' | 'widget'"
+      "progress_events.source": "'web' | 'alexa' | 'widget'",
+      "reads.date_started_precision": "'year' | 'month' | 'day' | null",
+      "reads.date_read_precision": "'year' | 'month' | 'day' | null",
+      "shelf_entries.date_started_precision": "'year' | 'month' | 'day' | null",
+      "shelf_entries.date_read_precision": "'year' | 'month' | 'day' | null"
     }
   }
 }
