@@ -23,8 +23,15 @@ describe('a connection failing in the pool of createDb', () => {
     client: { password: 'database-token' },
   });
 
+  const failureLine = [
+    'Database connection failed',
+    '{"code":"57P01","message":"terminating connection due to administrator command"}',
+  ];
+
   beforeEach(() => {
     pools.length = 0;
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(console.warn).mockClear();
     createDb({ host: 'abc.dsql.us-west-2.on.aws' });
   });
 
@@ -35,48 +42,43 @@ describe('a connection failing in the pool of createDb', () => {
     return { client, connection };
   }
 
-  it('does not throw', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-
+  it('does not throw or log on the pool error event, which the client reports', () => {
     expect(() => pools[0].emit('error', failure)).not.toThrow();
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
-  it('does not throw or log when the connection is in use', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    warn.mockClear();
+  it('logs one warning with only the code and message of a client error', () => {
     const { client } = connectFakeClient();
 
-    expect(() => client.emit('error', failure)).not.toThrow();
-    expect(warn).not.toHaveBeenCalled();
+    client.emit('error', failure);
+
+    expect(vi.mocked(console.warn).mock.calls).toEqual([failureLine]);
   });
 
-  it('ends a connection the server reports a FATAL error on', () => {
+  it('logs only the first error of a client', () => {
+    const { client } = connectFakeClient();
+
+    client.emit('error', failure);
+    client.emit('error', new Error('Connection terminated unexpectedly'));
+
+    expect(vi.mocked(console.warn).mock.calls).toEqual([failureLine]);
+  });
+
+  it('logs and ends a connection the server reports a FATAL error on', () => {
     const { client, connection } = connectFakeClient();
 
-    connection.emit('errorMessage', { severity: 'FATAL' });
+    connection.emit('errorMessage', Object.assign(failure, { severity: 'FATAL' }));
 
+    expect(vi.mocked(console.warn).mock.calls).toEqual([failureLine]);
     expect(client.end).toHaveBeenCalledOnce();
   });
 
-  it('keeps a connection after an ordinary query error', () => {
+  it('keeps a connection, and logs nothing, after an ordinary query error', () => {
     const { client, connection } = connectFakeClient();
 
     connection.emit('errorMessage', { severity: 'ERROR' });
 
+    expect(console.warn).not.toHaveBeenCalled();
     expect(client.end).not.toHaveBeenCalled();
-  });
-
-  it('logs one warning with only the code and message of the error', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    warn.mockClear();
-
-    pools[0].emit('error', failure);
-
-    expect(warn.mock.calls).toEqual([
-      [
-        'Idle database connection failed',
-        '{"code":"57P01","message":"terminating connection due to administrator command"}',
-      ],
-    ]);
   });
 });

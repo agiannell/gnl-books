@@ -4,9 +4,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createDb, withTransaction, type Db } from '../src/db';
 import { localUrl } from './liveDatabase';
 
-const { clients, closedPids } = vi.hoisted(() => ({
+const { clients, closedPids, poolOverrides } = vi.hoisted(() => ({
   clients: [] as PoolClient[],
   closedPids: new Set<number>(),
+  poolOverrides: {} as { idleTimeoutMillis?: number },
 }));
 
 // The connector can only sign in to a cluster, so its pool becomes a plain `pg.Pool` on the local server.
@@ -14,8 +15,8 @@ vi.mock('@aws/aurora-dsql-node-postgres-connector', async (importOriginal) => {
   const connector = await importOriginal<typeof import('@aws/aurora-dsql-node-postgres-connector')>();
   const { Pool } = await import('pg');
   class LocalPool extends Pool {
-    constructor({ max, types }: PoolConfig) {
-      super({ connectionString: process.env.LOCAL_PG_URL, max, types });
+    constructor({ max, types, idleTimeoutMillis }: PoolConfig) {
+      super({ connectionString: process.env.LOCAL_PG_URL, max, types, idleTimeoutMillis, ...poolOverrides });
       this.on('connect', (client) => {
         clients.push(client);
         const { processID } = client as PoolClient & { processID: number };
@@ -27,6 +28,10 @@ vi.mock('@aws/aurora-dsql-node-postgres-connector', async (importOriginal) => {
 });
 
 describe.skipIf(!localUrl)('createDb when the database closes a connection (live)', () => {
+  const terminatedLine = [
+    'Database connection failed',
+    '{"code":"57P01","message":"terminating connection due to administrator command"}',
+  ];
   let db: Db;
   let other: Client;
   const uncaught: string[] = [];
@@ -43,6 +48,7 @@ describe.skipIf(!localUrl)('createDb when the database closes a connection (live
 
   beforeEach(() => {
     clients.length = 0;
+    delete poolOverrides.idleTimeoutMillis;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(console.warn).mockClear();
     db = createDb({ host: 'unused' });
@@ -70,18 +76,27 @@ describe.skipIf(!localUrl)('createDb when the database closes a connection (live
     await vi.waitFor(() => expect(closedPids).toContain(pid));
   }
 
-  async function terminateDuringQuery(executor: Kysely<any>, pid: number): Promise<void> {
+  async function cutDuringQuery(
+    executor: Kysely<any>,
+    pid: number,
+    cut: () => unknown,
+    reason: string,
+  ): Promise<void> {
     const query = sql`select pg_sleep(10)`.execute(executor);
-    const rejected = expect(query).rejects.toThrow('terminating connection');
+    const rejected = expect(query).rejects.toThrow(reason);
 
     await vi.waitFor(async () => {
       const { rows } = await other.query('select wait_event from pg_stat_activity where pid = $1', [pid]);
       expect(rows).toEqual([{ wait_event: 'PgSleep' }]);
     });
-    await terminate(pid);
+    await cut();
 
     await rejected;
     await query;
+  }
+
+  function terminateDuringQuery(executor: Kysely<any>, pid: number): Promise<void> {
+    return cutDuringQuery(executor, pid, () => terminate(pid), 'terminating connection');
   }
 
   it('runs the next query on a new connection after an idle one is closed, with one warning', async () => {
@@ -91,7 +106,41 @@ describe.skipIf(!localUrl)('createDb when the database closes a connection (live
     await connectionClosed(closedPid);
 
     expect(await backendPid(db)).not.toBe(closedPid);
-    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(console.warn).mock.calls).toEqual([terminatedLine]);
+  });
+
+  it('logs one warning for a connection cut without a word from the server', async () => {
+    const closedPid = await backendPid(db);
+    const cutSocket = () => (clients[0] as unknown as Client).connection.stream.destroy();
+
+    await expect(cutDuringQuery(db, closedPid, cutSocket, 'Connection terminated unexpectedly')).rejects.toThrow();
+
+    await connectionClosed(closedPid);
+    expect(await backendPid(db)).not.toBe(closedPid);
+    expect(vi.mocked(console.warn).mock.calls).toEqual([
+      ['Database connection failed', '{"message":"Connection terminated unexpectedly"}'],
+    ]);
+    await terminate(closedPid);
+  });
+
+  it('logs nothing when destroying the database closes its connections', async () => {
+    const closedPid = await backendPid(db);
+
+    await db.destroy();
+    await connectionClosed(closedPid);
+
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('logs nothing when the pool closes a connection for being idle', async () => {
+    poolOverrides.idleTimeoutMillis = 50;
+    const shortLived = createDb({ host: 'unused' });
+    const closedPid = await backendPid(shortLived);
+
+    await connectionClosed(closedPid);
+
+    expect(console.warn).not.toHaveBeenCalled();
+    await shortLived.destroy();
   });
 
   it('rejects the query that was running, and runs the next on a new connection', async () => {
@@ -101,7 +150,7 @@ describe.skipIf(!localUrl)('createDb when the database closes a connection (live
 
     expect(await backendPid(db)).not.toBe(closedPid);
     await connectionClosed(closedPid);
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(vi.mocked(console.warn).mock.calls).toEqual([terminatedLine]);
   });
 
   it('rejects a transaction closed during a query, without running it again', async () => {
@@ -114,11 +163,12 @@ describe.skipIf(!localUrl)('createDb when the database closes a connection (live
       await terminateDuringQuery(trx, closedPid);
     });
 
-    await expect(transaction).rejects.toThrow(Error);
+    // Kysely's failed rollback replaces the reason, which only the log line keeps.
+    await expect(transaction).rejects.toThrow(/^Client was closed and is not queryable$/);
     await connectionClosed(closedPid);
     expect(runs).toBe(1);
     expect(await backendPid(db)).not.toBe(closedPid);
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(vi.mocked(console.warn).mock.calls).toEqual([terminatedLine]);
   });
 
   it('rejects a transaction closed between two queries, without running it again', async () => {
@@ -136,7 +186,7 @@ describe.skipIf(!localUrl)('createDb when the database closes a connection (live
     await expect(transaction).rejects.toThrow('not queryable');
     expect(runs).toBe(1);
     expect(await backendPid(db)).not.toBe(closedPid);
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(vi.mocked(console.warn).mock.calls).toEqual([terminatedLine]);
   });
 
   it('adds no error listeners when a connection is used again', async () => {
