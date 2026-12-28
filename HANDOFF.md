@@ -166,6 +166,26 @@ If no email comes, the alarm's History tab in CloudWatch says whether sending it
 
 A failed or expired backup job sends an email too, for any backup job in the account and region. It is not an alarm, so it has no `OK` email and `set-alarm-state` cannot test it.
 
+## Email (SES)
+
+The stack makes an SES identity for `books.gnlfamily.com`, with its DKIM, DMARC and MAIL FROM (`mail.books.gnlfamily.com`) records, so that sign-up and reset codes can later come from our own address. Nothing sends from it yet: the user pool still uses Cognito's own sender.
+
+After the deploy that makes it, the owner:
+
+1. Checks that SES shows the domain as verified (read-only; this can take a while after the deploy). Expect `true`, `SUCCESS` and `SUCCESS`:
+
+   ```bash
+   aws sesv2 get-email-identity --region us-west-2 --email-identity books.gnlfamily.com \
+     --query '{verified: VerifiedForSendingStatus, dkim: DkimAttributes.Status, mailFrom: MailFromAttributes.MailFromDomainStatus}'
+   ```
+
+2. Asks for production access: in the SES console, region `us-west-2`, choose **Request production access**. Do not pick the "Pro" or "Enterprise" plan, which have a monthly fee.
+   - Type: transactional.
+   - Website: `https://books.gnlfamily.com`
+   - Text to paste:
+
+     > A family reading tracker. We only send sign-up confirmation and password reset codes, through Amazon Cognito, to people who just asked for one. No marketing and no lists. A few emails a day. Bounces and complaints are handled by the account-level suppression list.
+
 ## Dependency updates
 
 Dependabot (`.github/dependabot.yml`) opens grouped PRs once a month for npm and GitHub Actions. **A Dependabot PR is a notice, not something to merge:** agents only act on work from the owner's account. The principal opens an issue for it, an engineer makes the same update on a `claude/` branch, and it is reviewed like any other change. Dependabot closes its own PR once the update is on `main`.

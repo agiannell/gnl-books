@@ -18,6 +18,7 @@ import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as ses from 'aws-cdk-lib/aws-ses';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
@@ -31,6 +32,7 @@ const ZONE_NAME = 'gnlfamily.com';
 const SITE_DOMAIN = 'books.gnlfamily.com';
 const AUTH_DOMAIN_PREFIX = 'gnl-books';
 const SIGN_IN_DOMAIN = 'books-auth.gnlfamily.com';
+const MAIL_FROM_DOMAIN = `mail.${SITE_DOMAIN}`;
 // Published by aws-foundation, which must be deployed before this stack.
 const CERTIFICATE_PARAMETER = '/foundation/certificate/gnlfamily-wildcard';
 // The stack-owned secret; the API reads PARENT_TOKEN_KEY out of its JSON.
@@ -290,6 +292,38 @@ export class GnlBooksStack extends cdk.Stack {
     });
     // The new index.html goes live only after the files it names are there.
     siteDeployment.node.addDependency(assetsDeployment);
+
+    // Email
+    const emailIdentity = new ses.EmailIdentity(this, 'EmailIdentity', {
+      // Not `publicHostedZone`, which would verify the zone's own domain.
+      identity: ses.Identity.domain(SITE_DOMAIN),
+      mailFromDomain: MAIL_FROM_DOMAIN,
+    });
+    emailIdentity.dkimRecords.forEach(({ name, value }, index) => {
+      // Not `CnameRecord`, which would append the zone to names only known at deploy time.
+      new route53.CfnRecordSet(this, `EmailDkimRecord${index + 1}`, {
+        hostedZoneId: hostedZone.hostedZoneId,
+        name,
+        type: 'CNAME',
+        resourceRecords: [value],
+        ttl: '1800',
+      });
+    });
+    new route53.MxRecord(this, 'MailFromMxRecord', {
+      zone: hostedZone,
+      recordName: MAIL_FROM_DOMAIN,
+      values: [{ priority: 10, hostName: `feedback-smtp.${this.region}.amazonses.com` }],
+    });
+    new route53.TxtRecord(this, 'MailFromSpfRecord', {
+      zone: hostedZone,
+      recordName: MAIL_FROM_DOMAIN,
+      values: ['v=spf1 include:amazonses.com ~all'],
+    });
+    new route53.TxtRecord(this, 'DmarcRecord', {
+      zone: hostedZone,
+      recordName: `_dmarc.${SITE_DOMAIN}`,
+      values: ['v=DMARC1; p=none'],
+    });
 
     // Auth. Adults sign in here; kids are profiles, not Cognito users.
     this.userPool = new cognito.UserPool(this, 'UserPool', {
