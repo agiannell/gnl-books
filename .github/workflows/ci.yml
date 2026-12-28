@@ -25,6 +25,23 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      # DSQL is compatible with Postgres 16.
+      postgres:
+        # bookworm: newer Debian images lack old zone names such as Asia/Calcutta, which the app offers.
+        image: postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          # DSQL sorts text by C collation.
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --lc-collate=C
+        ports:
+          - 127.0.0.1:5432:5432
+        # Over TCP, because the server that runs during initialization only listens on a socket.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -42,6 +59,14 @@ jobs:
       - run: yarn install --frozen-lockfile
       - run: yarn typecheck
       - run: yarn test
+      - name: Apply the migrations to the local Postgres
+        run: yarn workspace @gnl-books/core migrate:local
+        env:
+          LOCAL_PG_URL: postgres://postgres@127.0.0.1:5432/postgres
+      - name: Database tests
+        run: yarn test --project packages live.test --no-file-parallelism
+        env:
+          LOCAL_PG_URL: postgres://postgres@127.0.0.1:5432/postgres
       # The stack publishes packages/web/dist, so the real synth below needs it. This also
       # proves the web app builds, which `yarn typecheck` and `yarn test` do not.
       - name: Build the web app

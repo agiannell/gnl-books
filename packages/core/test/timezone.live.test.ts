@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, type Db } from '../src/db';
+import type { Db } from '../src/db';
 import {
   DEFAULT_TIMEZONE,
   getFamilyTimezone,
@@ -10,17 +10,14 @@ import {
   TIMEZONES,
 } from '../src/families';
 import { getFamilyToday } from '../src/shelf';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. See CLAUDE.md for the
-// command. Each run makes its own family and removes it.
-const endpoint = process.env.DSQL_ENDPOINT;
-
-describe.skipIf(!endpoint)('family time zone (live)', () => {
+describe.skipIf(!endpoint && !localUrl)('family time zone (live)', () => {
   let db: Db;
   const familyIds: string[] = [];
 
   beforeAll(() => {
-    db = createDb({ host: endpoint! });
+    db = openLiveDatabase(3);
   });
 
   afterAll(async () => {

@@ -15,13 +15,24 @@ yarn vitest run packages/core/test/shelf.live.test.ts     # one file
 yarn vitest run packages/core/test/pin.test.ts -t "name"  # one test
 # live tests need a real database: either the cluster ...
 zsh -ic 'assume agiannell >/dev/null 2>&1; export AWS_REGION=us-west-2 DSQL_ENDPOINT=<cluster>.dsql.us-west-2.on.aws; yarn vitest run packages/core/test/goals.live.test.ts'
-# ... or a throwaway local Postgres, for the files that take it (joinRequests, unlock, shelf, reads, goals, csv,
-# deleteProfile). One file at a time, or together they reach the cap on families:
-LOCAL_PG_URL=postgres://postgres@127.0.0.1:54329/gnlcheck yarn vitest run packages/core/test/*.live.test.ts --no-file-parallelism
+# ... or a throwaway local Postgres (a few tests take only the cluster: appRole, which needs DSQL's IAM roles,
+# and one bootstrap race until #224). Apply the migrations, then run one file at a time, or together they reach
+# the cap on families:
+LOCAL_PG_URL=postgres://postgres@127.0.0.1:54329/postgres yarn workspace @gnl-books/core migrate:local
+LOCAL_PG_URL=postgres://postgres@127.0.0.1:54329/postgres yarn test --project packages live.test --no-file-parallelism
 yarn workspace @gnl-books/core codegen                    # regenerate src/schema.ts; see the root CLAUDE.md for the DATABASE_URL recipe
 ```
 
-Postgres 14 is installed through Homebrew. To get a local test database: `initdb`, start it with `-c unix_socket_directories=` (a long socket path fails), apply `db/migrations/*.sql` with `sed 's/index async/index/'` (vanilla Postgres has no async indexes), and create the `schema_migrations` table the runner makes. Running `codegen` against it reproduces the cluster's `schema.ts` exactly, which is how types are regenerated when migrating the real cluster first is not allowed.
+Postgres 14 is installed through Homebrew. To start a throwaway server (the socket option is there because a long socket path fails; the collation is DSQL's):
+
+```bash
+initdb -D /tmp/gnl-pg -U postgres --auth=trust --encoding=UTF8 --lc-collate=C
+pg_ctl -D /tmp/gnl-pg -l /tmp/gnl-pg.log -o "-p 54329 -c unix_socket_directories=" start
+```
+
+`migrate:local` (`scripts/migrateLocal.ts`) runs the real migration runner, minus the `async` that vanilla Postgres lacks, and refuses a database that is not on this machine. Running `codegen` against the result reproduces the cluster's `schema.ts` exactly, which is how types are regenerated when migrating the real cluster first is not allowed. A failed test run can leave families behind, and they count against the cap, so start again with a fresh database.
+
+CI runs the same two commands against a Postgres 16 service (`.github/workflows/ci.yml`).
 
 ## Architecture
 
@@ -51,4 +62,4 @@ An entry's `date_read`, `date_started` and `read_count` follow its rows in `read
 
 ## Tests
 
-`*.test.ts` are unit tests; `*.live.test.ts` hit a real database and skip unless `DSQL_ENDPOINT` (or `LOCAL_PG_URL` where supported) is set. Several unit tests (`migrate`, `appRole`, `bootstrap`) use a Kysely instance over a fake driver that records statements and transaction boundaries, which is the pattern for testing SQL sequencing without a database. Live tests create their own families and delete them afterwards. When you add logic, mutation-check it: break the code, confirm a test fails, restore it. A test that survives the mutation is not testing what you think.
+`*.test.ts` are unit tests; `*.live.test.ts` hit a real database and skip unless `DSQL_ENDPOINT` or `LOCAL_PG_URL` is set (a few take only the cluster). Open it with `test/liveDatabase.ts`. Several unit tests (`migrate`, `appRole`, `bootstrap`) use a Kysely instance over a fake driver that records statements and transaction boundaries, which is the pattern for testing SQL sequencing without a database. Live tests create their own families and delete them afterwards. When you add logic, mutation-check it: break the code, confirm a test fails, restore it. A test that survives the mutation is not testing what you think.

@@ -1,15 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, withTransaction } from '../src/db';
+import { withTransaction } from '../src/db';
 import { isRetryable } from '../src/retry';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against a real DSQL cluster, so it only runs when DSQL_ENDPOINT is set
-// (with AWS credentials and AWS_REGION in the environment). It writes two
-// throwaway `families` rows and deletes them afterwards.
-const endpoint = process.env.DSQL_ENDPOINT;
+// Only the cluster shows how DSQL itself reports conflicts.
 
-describe.skipIf(!endpoint)('withTransaction against a real DSQL cluster', () => {
+describe.skipIf(!endpoint && !localUrl)('withTransaction (live)', () => {
   const WORKERS = 5;
   let db: Kysely<any>;
   const familyIds: string[] = [];
@@ -17,7 +15,7 @@ describe.skipIf(!endpoint)('withTransaction against a real DSQL cluster', () => 
   beforeAll(() => {
     // Every worker holds a connection while it waits at the barrier, so the
     // pool must be at least as big as WORKERS or they would deadlock.
-    db = createDb<any>({ host: endpoint!, max: WORKERS + 1 });
+    db = openLiveDatabase(WORKERS + 1);
   });
 
   afterAll(async () => {

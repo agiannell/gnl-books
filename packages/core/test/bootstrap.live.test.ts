@@ -1,22 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AlreadyBootstrappedError, bootstrapFamily } from '../src/bootstrap';
-import { createDb, type Db } from '../src/db';
+import type { Db } from '../src/db';
 import { verifyPin } from '../src/pin';
+import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
-// Runs against the real cluster; skipped unless DSQL_ENDPOINT is set. See
-// CLAUDE.md for the command. Each run uses a fresh random Cognito subject and
-// removes everything it created.
-const endpoint = process.env.DSQL_ENDPOINT;
-
-describe.skipIf(!endpoint)('bootstrapFamily (live)', () => {
+describe.skipIf(!endpoint && !localUrl)('bootstrapFamily (live)', () => {
   // Created in beforeAll: the body of a skipped suite still runs, and
   // createDb throws without a host.
   let db: Db;
   const created: { familyId?: string; sub: string }[] = [];
 
   beforeAll(() => {
-    db = createDb({ host: endpoint! });
+    db = openLiveDatabase(3);
   });
 
   afterAll(async () => {
@@ -66,7 +62,8 @@ describe.skipIf(!endpoint)('bootstrapFamily (live)', () => {
     expect(families).toHaveLength(0);
   });
 
-  it('lets exactly one of several simultaneous calls win', async () => {
+  // Cluster only until #224: Postgres can report the losing call as a duplicate key, which is not retried.
+  it.skipIf(localUrl)('lets exactly one of several simultaneous calls win', async () => {
     const sub = `test-${randomUUID()}`;
     const entry: (typeof created)[number] = { sub };
     created.push(entry);
