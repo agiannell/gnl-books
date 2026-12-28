@@ -297,7 +297,7 @@ describe('sessionExpired', () => {
 });
 
 describe('sign-in addresses', () => {
-  const hostedUi = 'https://gnl-books.auth.us-west-2.amazoncognito.com';
+  const hostedUi = 'https://books-auth.gnlfamily.com';
   const issuer = 'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_4TQuvImgw';
   // Spelled out: a session is found again only if this key never changes.
   const sessionKey = `oidc.user:${issuer}:1l3hn5l1gsngb3qvvckpogstvc`;
