@@ -82,7 +82,8 @@ describe('a signed-in user with no family', () => {
 
   it('does not flash the setup form while it finds out', async () => {
     let answer!: (reply: unknown) => void;
-    renderHome({ JoinRequestStatus: () => new Promise((resolve) => (answer = resolve)) });
+    const api = renderHome({ JoinRequestStatus: () => new Promise((resolve) => (answer = resolve)) });
+    await waitFor(() => expect(sentOf(api, 'JoinRequestStatus')).toBe(1));
     expect(await screen.findByText('Loading…')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Welcome to Family Library' })).toBeNull();
     answer(denied);
