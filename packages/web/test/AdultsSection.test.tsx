@@ -164,7 +164,9 @@ describe('the adults section of the settings', () => {
       ApproveJoinRequest: { data: { approveJoinRequest: true } },
     });
     const s = await section();
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Approve alex@example.test' }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Approve alex@example.test' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, let them in: alex@example.test' }));
     expect(await s.findByText('alex@example.test')).toBeTruthy();
   });
 });

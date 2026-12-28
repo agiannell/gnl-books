@@ -1,14 +1,13 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
 import { useEffect, useId, useRef } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
+import { DOUBLE_PRESS_MS, pageJustMoved, scrollWithinSight } from './scrollWithinSight.ts';
 
-// The usual longest gap between the two halves of a double press.
-const DOUBLE_PRESS_MS = 500;
-
-export default function Question({ question, yes, no, busy = false, yesUnavailable = false, danger = false, onYes, onNo }: {
+export default function Question({ question, yes, no, about, busy = false, yesUnavailable = false, danger = false, onYes, onNo }: {
   question: string;
   yes: string;
   no: string;
+  about?: string;
   busy?: boolean;
   yesUnavailable?: boolean;
   danger?: boolean;
@@ -22,7 +21,7 @@ export default function Question({ question, yes, no, busy = false, yesUnavailab
   useEffect(() => {
     focusWithoutScrolling(group.current);
     // Scrolling at once could put "yes" under the second half of a double press.
-    const scroll = setTimeout(() => group.current?.scrollIntoView({ block: 'nearest' }), DOUBLE_PRESS_MS);
+    const scroll = setTimeout(() => scrollWithinSight(group.current), DOUBLE_PRESS_MS);
     return () => clearTimeout(scroll);
   }, []);
 
@@ -39,9 +38,11 @@ export default function Question({ question, yes, no, busy = false, yesUnavailab
             type="button"
             size="3"
             color={danger ? 'red' : undefined}
+            aria-label={about && `${yes}: ${about}`}
             aria-disabled={yesOff}
             data-disabled={yesOff || undefined}
-            onClick={() => !yesOff && onYes()}
+            // A scroll can bring "yes" under a finger that is about to tap again.
+            onClick={() => !yesOff && !pageJustMoved() && onYes()}
           >
             {yes}
           </Button>
@@ -50,6 +51,7 @@ export default function Question({ question, yes, no, busy = false, yesUnavailab
             size="3"
             variant="soft"
             color="gray"
+            aria-label={about && `${no}: ${about}`}
             aria-disabled={busy}
             data-disabled={busy || undefined}
             onClick={() => !busy && onNo()}
