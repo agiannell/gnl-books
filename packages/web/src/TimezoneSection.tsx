@@ -82,8 +82,9 @@ function Picker({ saved, query, onQuery }: PickerProps) {
       refetchQueries: [SETTINGS_TIMEZONE, SETTINGS_GOALS],
     });
     if (!worked) return;
-    setPicked(null);
-    refocus(savedSentence.current, pressed);
+    flushSync(() => setPicked((latest) => (latest === chosen ? null : latest)));
+    const nothingLeftToSave = saveButton.current!.disabled;
+    if (nothingLeftToSave) refocus(savedSentence.current, pressed);
   }
 
   return (
@@ -140,6 +141,7 @@ function Picker({ saved, query, onQuery }: PickerProps) {
           className="zone-save below-header"
           disabled={!unsaved}
           aria-disabled={busy}
+          data-disabled={!unsaved || busy || undefined}
           onClick={(event) => void save(event)}
         >
           {unsaved ? `Save time zone: ${placeFor(chosen, now).city}` : 'Save time zone'}
@@ -157,7 +159,8 @@ export default function TimezoneSection() {
   const { container, hold } = useHeldControl<HTMLDivElement>(false);
 
   function search(text: string, box: Element) {
-    hold(box);
+    // A hold is let go when the page is next drawn, which unchanged text does not do.
+    if (text !== query) hold(box);
     setQuery(text);
   }
 

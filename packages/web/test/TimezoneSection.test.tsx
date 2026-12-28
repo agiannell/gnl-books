@@ -259,6 +259,32 @@ describe('the time zone section of the settings', () => {
     expect(sent(api)).toHaveLength(1);
   });
 
+  it('looks disabled while saving', async () => {
+    renderSettings({ SettingsTimezone: zone('America/Chicago'), SetTimezone: () => new Promise(() => {}) });
+    const user = userEvent.setup();
+    const s = await loaded();
+    await choose(user, s, 'paris', 'Paris Europe');
+    expect(saveButton(s).hasAttribute('data-disabled')).toBe(false);
+    await user.click(saveButton(s));
+    await waitFor(() => expect(saveButton(s).hasAttribute('data-disabled')).toBe(true));
+  });
+
+  it('keeps a zone picked while an earlier one is being saved', async () => {
+    let release: (value: unknown) => void = () => {};
+    const held = new Promise((resolve) => (release = resolve));
+    renderSettings({ SettingsTimezone: [zone('America/Chicago'), zone('Europe/Paris')], SetTimezone: () => held });
+    const user = userEvent.setup();
+    const s = await loaded();
+    await choose(user, s, 'paris', 'Paris Europe');
+    await user.click(saveButton(s));
+    await choose(user, s, 'tokyo', 'Tokyo Asia');
+    release(saved('Europe/Paris'));
+    await waitFor(() => expect(current(s)).toContain('Paris'));
+    await waitFor(() => expect(saveButton(s).hasAttribute('data-disabled')).toBe(false));
+    expect(saveButton(s).textContent).toBe('Save time zone: Tokyo');
+    expect(document.activeElement).toBe(saveButton(s));
+  });
+
   it('shows a saved zone this browser does not know, without a time', async () => {
     renderSettings({ SettingsTimezone: zone('Etc/Brand_New_Zone') });
     expect(current(await loaded())).toBe('Set to Brand New Zone');
@@ -289,6 +315,21 @@ describe('the time zone section of the settings', () => {
       .mockReturnValueOnce({ top: 100 } as DOMRect);
     fireEvent.change(searchBox(s), { target: { value: 'paris' } });
     expect(scrollBy).toHaveBeenCalledWith(0, 200);
+  });
+
+  it('does not scroll the page on saving a zone chosen with the search box empty', async () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    renderSettings({ SettingsTimezone: [zone('America/Chicago'), zone('Asia/Tokyo')], SetTimezone: saved('Asia/Tokyo') });
+    const user = userEvent.setup();
+    const s = await loaded();
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    vi.spyOn(searchBox(s), 'getBoundingClientRect')
+      .mockReturnValue({ top: 300 } as DOMRect)
+      .mockReturnValueOnce({ top: 100 } as DOMRect);
+    await user.click(s.getByRole('button', { name: 'Use Tokyo' }));
+    await user.click(saveButton(s));
+    await waitFor(() => expect(current(s)).toContain('Tokyo'));
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 
   describe('this device’s zone', () => {

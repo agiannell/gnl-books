@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPlaces, placeFor, zonesFor } from '../src/timeZones.ts';
+import { findPlaces, LARGE_CITY_ZONES, placeFor, zonesFor } from '../src/timeZones.ts';
 
 const WINTER = new Date('2026-01-15T12:00:00Z');
 const places = (...zones: string[]) => zones.map((zone) => placeFor(zone, WINTER));
@@ -23,7 +23,7 @@ describe('finding a time zone', () => {
   });
 
   it('matches a region', () => {
-    expect(found('europe')).toEqual(['Kyiv', 'Paris']);
+    expect(found('europe')).toEqual(['Paris', 'Kyiv']);
   });
 
   it('matches the middle part of a three-part name', () => {
@@ -69,6 +69,40 @@ describe('finding a time zone', () => {
     ['Saigon', 'Ho Chi Minh City'],
   ])('finds %s and shows %s', (query, city) => {
     expect(found(query)).toEqual([city]);
+  });
+});
+
+it('ignores periods and apostrophes', () => {
+  const list = places('America/St_Johns', 'Antarctica/DumontDUrville');
+  const cities = (query: string) => findPlaces(list, query).map((place) => place.city);
+  expect(cities('st. john')).toEqual(['St Johns']);
+  expect(cities("st. john's")).toEqual(['St Johns']);
+  expect(cities('st. john’s')).toEqual(['St Johns']);
+  expect(cities('dumont d’urville')).toEqual(['DumontDUrville']);
+});
+
+describe('among every zone there is', () => {
+  const everywhere = places(...zonesFor(Intl.supportedValuesOf('timeZone')));
+  const shown = (query: string) => findPlaces(everywhere, query).slice(0, 8).map((place) => place.city);
+
+  it.each([
+    ['eastern time', ['New York']],
+    ['eastern', ['New York']],
+    ['pacific', ['Los Angeles']],
+    ['pacific time', ['Los Angeles']],
+    ['central time', ['Chicago']],
+    ['europe', ['London', 'Paris']],
+  ])('shows the large cities for %s', (query, cities) => {
+    expect(shown(query)).toEqual(expect.arrayContaining(cities));
+  });
+
+  it('keeps a city that matches ahead of a large city that matches otherwise', () => {
+    expect(findPlaces(places('America/New_York', 'Pacific/Easter'), 'east')[0]!.city).toBe('Easter');
+  });
+
+  it('has every large city on its list of zones', () => {
+    const zones = everywhere.map((place) => place.zone);
+    expect(LARGE_CITY_ZONES.filter((zone) => !zones.includes(zone))).toEqual([]);
   });
 });
 

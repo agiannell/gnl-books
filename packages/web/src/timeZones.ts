@@ -75,13 +75,57 @@ export function placeFor(zone: string, moment: Date): Place {
   };
 }
 
+// Only a few matches show, so these come first among the many that a zone's name or region can match.
+export const LARGE_CITY_ZONES = [
+  'America/New_York',
+  'Europe/London',
+  'America/Los_Angeles',
+  'Europe/Paris',
+  'Asia/Tokyo',
+  'America/Chicago',
+  'Asia/Shanghai',
+  'Asia/Calcutta',
+  'Australia/Sydney',
+  'America/Sao_Paulo',
+  'Africa/Cairo',
+  'America/Mexico_City',
+  'America/Toronto',
+  'Europe/Berlin',
+  'Europe/Moscow',
+  'Asia/Hong_Kong',
+  'Asia/Singapore',
+  'Asia/Dubai',
+  'Africa/Lagos',
+  'Africa/Johannesburg',
+  'America/Buenos_Aires',
+  'Europe/Madrid',
+  'Europe/Rome',
+  'Europe/Istanbul',
+  'America/Denver',
+  'Asia/Bangkok',
+  'Asia/Jakarta',
+  'Asia/Seoul',
+  'Asia/Karachi',
+  'Asia/Manila',
+  'Africa/Nairobi',
+  'America/Lima',
+  'America/Bogota',
+  'America/Vancouver',
+  'America/Phoenix',
+  'Australia/Melbourne',
+  'Pacific/Auckland',
+  'Pacific/Honolulu',
+];
+
 const searchable = (text: string) =>
   text
     .normalize('NFD')
-    .replace(/\p{M}/gu, '')
+    .replace(/[\p{M}.'’]/gu, '')
     .toLowerCase()
     .replace(/[\s_-]+/g, ' ')
     .trim();
+
+const CITY_RANKS = 2;
 
 function matchRank(place: Place, wanted: string): number | null {
   const cities = [place.city, place.formerCity].map(searchable);
@@ -97,14 +141,20 @@ function matchRank(place: Place, wanted: string): number | null {
   return rank === -1 ? null : rank;
 }
 
+function largeCityOrder(place: Place, rank: number): number {
+  if (rank < CITY_RANKS) return -1;
+  const position = LARGE_CITY_ZONES.indexOf(place.zone);
+  return position === -1 ? LARGE_CITY_ZONES.length : position;
+}
+
 export function findPlaces(places: Place[], query: string): Place[] {
   const wanted = searchable(query);
   if (!wanted) return [];
   return places
     .flatMap((place) => {
       const rank = matchRank(place, wanted);
-      return rank === null ? [] : [{ place, rank }];
+      return rank === null ? [] : [{ place, rank, order: largeCityOrder(place, rank) }];
     })
-    .sort((a, b) => a.rank - b.rank || a.place.city.localeCompare(b.place.city, 'en-US'))
+    .sort((a, b) => a.order - b.order || a.rank - b.rank || a.place.city.localeCompare(b.place.city, 'en-US'))
     .map(({ place }) => place);
 }
