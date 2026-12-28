@@ -13,6 +13,7 @@ import { formatDate, seriesLabel, timesRead } from './format.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import PageProgress from './PageProgress.tsx';
+import ProgressHistory from './ProgressHistory.tsx';
 import { StartButton, StopReadingAgain } from './ReadingButtons.tsx';
 import ReadsPanel from './ReadsPanel.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
@@ -178,6 +179,7 @@ function Progress({ entry, inTurn, headingRef }: {
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   const [text, setText] = useState('');
+  const [pagesSaved, setPagesSaved] = useState(0);
   const { sending, saved, problem, save, forget, refuse } = useSave<string>(inTurn);
   const page = text.trim();
   const unavailable = sending !== null && sending.value === page;
@@ -187,7 +189,10 @@ function Progress({ entry, inTurn, headingRef }: {
     if (unavailable) return;
     if (!/^\d+$/.test(page)) return refuse('The page must be a whole number');
     const change = { mutation: LOG_PROGRESS, variables: { shelfEntryId: entry.id, page: Number(page) } };
-    if (await save(page, 'Page saved', change)) setText((latest) => (latest.trim() === page ? '' : latest));
+    if (await save(page, 'Page saved', change)) {
+      setText((latest) => (latest.trim() === page ? '' : latest));
+      setPagesSaved((count) => count + 1);
+    }
   }
 
   const { currentPage } = entry;
@@ -216,6 +221,11 @@ function Progress({ entry, inTurn, headingRef }: {
       </form>
       <Confirmation reserved>{saved}</Confirmation>
       {problem && <Alert>{problem}</Alert>}
+      <ProgressHistory
+        entryId={entry.id}
+        // The dates decide which saves belong to this read.
+        version={JSON.stringify([pagesSaved, entry.dateStarted, entry.reads])}
+      />
     </Panel>
   );
 }

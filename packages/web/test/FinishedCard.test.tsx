@@ -9,9 +9,10 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishDay, finishGoal, finishReads, TODAY } from './finishReads.ts';
+import { noProgress } from './noProgress.ts';
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
-  const api = fakeApi({ ...finishReads, ...handlers });
+  const api = fakeApi({ ...finishReads, ...noProgress, ...handlers });
   const session = createParentSession();
   const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });

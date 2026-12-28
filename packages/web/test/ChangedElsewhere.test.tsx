@@ -10,6 +10,7 @@ import { BOOK_PAGE } from '../src/queries.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads, TODAY } from './finishReads.ts';
+import { noProgress } from './noProgress.ts';
 
 const read = (id: string, dateRead: string | null = null) => ({ __typename: 'Read', id, dateStarted: null, dateRead });
 type Read = ReturnType<typeof read>;
@@ -55,7 +56,7 @@ const once = [read('r-1', '2025-02-14')];
 const twice = [read('r-2', '2026-03-05'), ...once];
 
 const renderAt = (handlers: Parameters<typeof fakeApi>[0], path = '/p/p-2/book/b-1') => {
-  const api = fakeApi({ ...finishReads, ...handlers });
+  const api = fakeApi({ ...finishReads, ...noProgress, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   const show = () =>

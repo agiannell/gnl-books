@@ -18,6 +18,7 @@ const {
   editProfile,
   addToShelf,
   listCurrentReads,
+  listProgressDays,
   listShelf,
   rateEntry,
   reviewEntry,
@@ -49,6 +50,7 @@ const {
   listAccounts,
   removeAccount,
 } = vi.hoisted(() => ({
+  listProgressDays: vi.fn(),
   readAgain: vi.fn(),
   stopReadingAgain: vi.fn(),
   addRead: vi.fn(),
@@ -116,6 +118,7 @@ vi.mock('@gnl-books/core', async () => {
     editProfile,
     addToShelf,
     listCurrentReads,
+    listProgressDays,
     listShelf,
     rateEntry,
     reviewEntry,
@@ -210,6 +213,7 @@ beforeEach(() => {
   editProfile.mockReset();
   addToShelf.mockReset();
   listCurrentReads.mockReset();
+  listProgressDays.mockReset();
   listShelf.mockReset();
   rateEntry.mockReset();
   reviewEntry.mockReset();
@@ -243,6 +247,26 @@ beforeEach(() => {
   books.search.mockReset();
   books.getById.mockReset();
   parentTokens.issue.mockReset().mockResolvedValue({ token: 'new-token', expiresAt });
+});
+
+describe('readingProgress', () => {
+  const ask = '{ readingProgress(shelfEntryId: "e-1") { day page } }';
+
+  it('is refused before the caller has a family, without reading anything', async () => {
+    const result = await run(ask);
+
+    expect(result.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(listProgressDays).not.toHaveBeenCalled();
+  });
+
+  it('lists the days of one entry, within the caller’s family', async () => {
+    listProgressDays.mockResolvedValue([{ day: '2026-03-05', page: 20 }]);
+
+    const result = await run(ask, { familyId: 'family-1' });
+
+    expect(result.data).toEqual({ readingProgress: [{ day: '2026-03-05', page: 20 }] });
+    expect(listProgressDays).toHaveBeenCalledExactlyOnceWith(db, 'family-1', 'e-1');
+  });
 });
 
 describe('me', () => {

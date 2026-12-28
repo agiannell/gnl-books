@@ -45,6 +45,8 @@ interface EntryDetails {
   /** The finish date of each read before `dateRead`'s, or null where it is not known. */
   earlierReads?: (string | null)[];
   currentPage?: number;
+  /** Oldest first, ending on `currentPage`. */
+  savedPages?: { day: string; page: number }[];
   rating?: number;
   review?: string;
 }
@@ -82,7 +84,22 @@ export function demoShelves(today: string): Entry[] {
     [robin.id, catalogBookId('1004'), 'currently-reading', { dateStarted: daysBefore(today, 20) }],
     [robin.id, catalogBookId('1005'), 'to-read', {}],
 
-    [juniper.id, catalogBookId('1001'), 'currently-reading', { dateStarted: daysBefore(today, 9), currentPage: 87 }],
+    [
+      juniper.id,
+      catalogBookId('1001'),
+      'currently-reading',
+      {
+        dateStarted: daysBefore(today, 9),
+        savedPages: [
+          { day: daysBefore(today, 8), page: 14 },
+          { day: daysBefore(today, 6), page: 33 },
+          { day: daysBefore(today, 5), page: 52 },
+          { day: daysBefore(today, 2), page: 70 },
+          { day: daysBefore(today, 1), page: 87 },
+        ],
+        currentPage: 87,
+      },
+    ],
     [juniper.id, catalogBookId('1002'), 'to-read', {}],
     [juniper.id, catalogBookId('1010'), 'read', { dateRead: earlierThisYear(today, 40), rating: 3 }],
     [juniper.id, catalogBookId('1009'), 'read', { dateRead: inYear(1, '11-02'), rating: 4, review: 'Better than I expected for homework.' }],

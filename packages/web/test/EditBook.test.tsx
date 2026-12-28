@@ -9,9 +9,10 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
+import { noProgress } from './noProgress.ts';
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
-  const api = fakeApi({ ...finishReads, ...handlers });
+  const api = fakeApi({ ...finishReads, ...noProgress, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
@@ -149,7 +150,7 @@ describe('EditBookPage', () => {
     for (const profileId of ['p-2', 'p-1']) {
       await act(() => api.router.navigate(`/p/${profileId}`));
       expect(screen.getByRole('link', { name: 'Our Magazine' })).toBeTruthy();
-      expect(screen.getByText('Page 30 of 12')).toBeTruthy();
+      expect(screen.getByText('Page 30 of 12 (100%)')).toBeTruthy();
     }
   });
 
