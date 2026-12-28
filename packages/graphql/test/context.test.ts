@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@gnl-books/core';
+import { captureOutput } from '../../core/test/capturedOutput';
 
 const { findFamilyIdForAccount, backfillAccountEmail } = vi.hoisted(() => ({
   findFamilyIdForAccount: vi.fn(),
   backfillAccountEmail: vi.fn(),
 }));
-vi.mock('@gnl-books/core', () => ({ findFamilyIdForAccount, backfillAccountEmail }));
+vi.mock('@gnl-books/core', async () => ({
+  ...(await vi.importActual<typeof import('../../core/src/log')>('../../core/src/log')),
+  findFamilyIdForAccount,
+  backfillAccountEmail,
+}));
 
 import { buildContext } from '../src/context';
 
@@ -120,16 +125,18 @@ describe('buildContext: filling in an account’s email', () => {
   it('never fails the request when the email cannot be stored, and tries again on the next one', async () => {
     findFamilyIdForAccount.mockResolvedValue('family-1');
     backfillAccountEmail.mockRejectedValueOnce(new Error('cognito unavailable'));
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const output = captureOutput();
     const checked = new Set<string>();
     await expect(buildWith(checked)).resolves.toMatchObject({ familyId: 'family-1' });
     expect(checked.has('sub-123')).toBe(false);
-    expect(log).toHaveBeenCalled();
+    expect(output.lines()).toMatchObject([
+      { level: 'error', event: 'account_email_failed', error: { message: 'cognito unavailable' } },
+    ]);
 
     await buildWith(checked);
     expect(backfillAccountEmail).toHaveBeenCalledTimes(2);
     expect(checked.has('sub-123')).toBe(true);
-    log.mockRestore();
+    output.restore();
   });
 });
 

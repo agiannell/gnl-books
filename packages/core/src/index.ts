@@ -10,6 +10,7 @@ export {
   type BookSource,
   type BookSourceErrorCode,
 } from './books/types';
+export { errorFields, nameOperation, runAsRequest, writeLog, type LogEvent } from './log';
 export { AlreadyBootstrappedError, bootstrapFamily, TooManyFamiliesError } from './bootstrap';
 export {
   approveJoinRequest,

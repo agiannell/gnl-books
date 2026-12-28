@@ -8,6 +8,7 @@ import {
   ServerError,
   TimeoutError,
 } from '@hardcover/sdk';
+import { writeLog } from '../log';
 import { compactIsbn, ISBN10_PATTERN, ISBN13_PATTERN } from './isbn';
 import { worthShowing } from './relevance';
 import { BookSourceError, type BookSearchResult, type BookSource } from './types';
@@ -34,7 +35,7 @@ export interface HardcoverSourceOptions {
   userAgent?: string;
   /** For tests. */
   client?: HardcoverClientLike;
-  warn?: (message: string, detail?: unknown) => void;
+  warn?: (catalogId: number | null) => void;
 }
 
 const DEFAULT_LIMIT = 20;
@@ -161,7 +162,7 @@ export function toBookSourceError(error: unknown): unknown {
 export function createHardcoverSource(options: HardcoverSourceOptions): BookSource {
   const client: HardcoverClientLike =
     options.client ?? new HardcoverClient({ token: options.token, userAgent: options.userAgent ?? 'gnl-books' });
-  const warn = options.warn ?? ((message, detail) => console.warn(message, detail));
+  const warn = options.warn ?? ((catalogId) => writeLog('warn', 'catalog_malformed', { catalogId }));
 
   return {
     name: 'hardcover',
@@ -208,7 +209,7 @@ export function createHardcoverSource(options: HardcoverSourceOptions): BookSour
         for (const hit of worthShowing(hits, text)) {
           const result = parseHit(hit);
           if (result) results.push(result);
-          else warn('Dropped a malformed Hardcover search hit', hit);
+          else warn((isRecord(hit) ? num(hit.id) : undefined) ?? null);
         }
         return results.slice(0, Math.max(limit, 1));
       } catch (error) {
@@ -226,7 +227,7 @@ export function createHardcoverSource(options: HardcoverSourceOptions): BookSour
         const [book, editions] = await Promise.all([client.books.get(id), client.books.editions(id, { limit: 10 })]);
         if (book === null) return null;
         const result = parseDetail(book, editions.items);
-        if (!result) warn('Hardcover returned a book this app could not read', book);
+        if (!result) warn(id);
         return result ?? null;
       } catch (error) {
         throw toBookSourceError(error);

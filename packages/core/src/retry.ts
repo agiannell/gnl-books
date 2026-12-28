@@ -1,4 +1,5 @@
 import { isOCCError } from '@aws/aurora-dsql-node-postgres-connector';
+import { errorFields, writeLog } from './log';
 
 // Aurora DSQL uses optimistic concurrency, so a transaction can fail at commit
 // and must simply be run again. This is the single retry policy for `core`.
@@ -40,7 +41,13 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
     try {
       return await fn();
     } catch (err) {
-      if (!isRetryable(err) || attempt >= maxAttempts) throw err;
+      if (!isRetryable(err)) throw err;
+      const conflict = { attempt, error: { code: errorFields(err).code } };
+      if (attempt >= maxAttempts) {
+        writeLog('warn', 'db_retry_exhausted', conflict);
+        throw err;
+      }
+      writeLog('warn', 'db_retry', conflict);
       const ceiling = Math.min(maxDelayMs, baseDelayMs * 2 ** (attempt - 1));
       await sleep(random() * ceiling);
     }

@@ -1,4 +1,6 @@
 import { handlers, startServerAndCreateLambdaHandler } from '@as-integrations/aws-lambda';
+import { runAsRequest } from '@gnl-books/core';
+import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { createApp, required } from './app';
 import { createOriginCheck, onlyFromSite, originSecretReader } from './origin';
 
@@ -16,4 +18,7 @@ const graphql = startServerAndCreateLambdaHandler(
   },
 );
 
-export const handler = onlyFromSite(isFromSite, graphql);
+const fromSite = onlyFromSite(isFromSite, graphql);
+
+export const handler = (event: APIGatewayProxyEventV2, context: Context) =>
+  runAsRequest(context.awsRequestId, () => fromSite(event, context));

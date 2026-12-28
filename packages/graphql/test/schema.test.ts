@@ -803,7 +803,7 @@ describe('searchBooks', () => {
     ['timeout', 'BOOK_SOURCE_TIMEOUT', 'too long'],
     ['unavailable', 'BOOK_SOURCE_UNAVAILABLE', 'unavailable'],
   ] as const)('reports a %s catalog failure as %s, without the catalog’s own message', async (code, graphqlCode, text) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     books.search.mockRejectedValue(new BookSourceError(code, 'api.hardcover.app said token abc123 is bad', { retryAfterSeconds: 7 }));
     const result = await run(search('dog man'), { familyId: 'family-1' });
     const [error] = result.errors ?? [];
@@ -836,7 +836,7 @@ describe('importBook', () => {
   });
 
   it('caches nothing when the catalog fails', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     books.getById.mockRejectedValue(new BookSourceError('unavailable', 'down'));
     const result = await run(imp, { familyId: 'family-1' });
     expect(result.errors?.[0]?.extensions?.code).toBe('BOOK_SOURCE_UNAVAILABLE');

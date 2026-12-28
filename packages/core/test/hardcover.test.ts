@@ -3,6 +3,7 @@ import { MockTransport, type MockResponse } from '@hardcover/sdk/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { createHardcoverSource, type HardcoverClientLike } from '../src/books/hardcover';
 import { BookSourceError } from '../src/books/types';
+import { captureOutput } from './capturedOutput';
 
 // A stand-in for the SDK client that returns canned data: `hits` are the first page of a search and
 // `page2` the second (empty unless given). `search` replaces both, to see or answer each request itself.
@@ -449,7 +450,17 @@ describe('getById', () => {
     warn.mockClear();
     const { source: s } = source({ book: { id: 1 } });
     expect(await s.getById('1')).toBeNull();
-    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls).toEqual([[1]]);
+  });
+
+  it('logs a malformed hit with the catalog’s id and nothing of the hit', async () => {
+    const output = captureOutput();
+    const { client } = fakeClient({ hits: [{ id: 7, description: 'secret-description' }] });
+    await createHardcoverSource({ token: 'unused', client }).search('secret-search');
+    expect(output.lines()).toEqual([
+      { level: 'warn', event: 'catalog_malformed', requestId: null, operationName: null, catalogId: 7 },
+    ]);
+    output.restore();
   });
 });
 
