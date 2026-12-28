@@ -103,9 +103,10 @@ describe('opening the app with an ended session', () => {
   it('shows the signed-in header, asking the API nothing, while a slow renewal runs', async () => {
     storeEndedSession();
     let answer!: (reply: Response) => void;
-    fakeTokenEndpoint(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const cognito = fakeTokenEndpoint(() => new Promise<Response>((resolve) => (answer = resolve)));
     const { api } = await openApp();
     await waitFor(() => expect(signOutButton().disabled).toBe(true));
+    await waitFor(() => expect(cognito).toHaveBeenCalled());
     expect(screen.getByText('Signing in…')).toBeTruthy();
     expect(api.calls).toEqual([]);
     answer(tokens());
