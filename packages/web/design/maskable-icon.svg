@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- The source of public/icon-maskable-512.png. Android may crop it to a circle 80% as wide.
+       public/icon-192.png and icon-512.png come from public/favicon.svg. To make any of the three again, screenshot
+       the SVG at that size in headless Chromium, with a transparent page. -->
+  <rect width="32" height="32" fill="#f76b15"/>
+  <g transform="translate(16 16) scale(.85) translate(-16 -15.65)">
+    <path fill="#fff" d="M16 9.5c-2.2-1.6-5.4-2.1-9-1.5v14c3.6-.6 6.8-.1 9 1.5 2.2-1.6 5.4-2.1 9-1.5V8c-3.6-.6-6.8-.1-9 1.5z"/>
+    <path d="M16 9.5v14" stroke="#f76b15" stroke-width="1.4" fill="none"/>
+  </g>
+</svg>

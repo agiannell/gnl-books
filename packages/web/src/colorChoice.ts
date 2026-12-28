@@ -46,9 +46,10 @@ function subscribe(listener: () => void) {
 
 export const useColorChoice = () => useSyncExternalStore(subscribe, readColorChoice);
 
-/** Colors what lies outside the theme: overscroll and the window's scroll bar. */
+/** Colors what lies outside the theme: overscroll, the window's scroll bar and the browser's bar. */
 export function paintPage(dark: boolean) {
   const mode = dark ? 'dark' : 'light';
   document.documentElement.style.colorScheme = mode;
   document.documentElement.style.backgroundColor = PAGE_COLORS[mode];
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PAGE_COLORS[mode]);
 }

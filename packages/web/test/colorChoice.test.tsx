@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import demoPage from '../../demo/index.html?raw';
 import page from '../index.html?raw';
 import earlyColors from '../public/early-colors.js?raw';
@@ -53,13 +53,22 @@ const themeMode = (container: HTMLElement) =>
 const pageColors = () => ({
   scheme: document.documentElement.style.colorScheme,
   background: document.documentElement.style.backgroundColor,
+  browserBar: document.querySelector('meta[name="theme-color"]')!.getAttribute('content'),
 });
 
-const colorsOf = (mode: 'light' | 'dark') => ({ scheme: mode, background: PAGE_COLORS[mode] });
+const colorsOf = (mode: 'light' | 'dark') => ({
+  scheme: mode,
+  background: PAGE_COLORS[mode],
+  browserBar: PAGE_COLORS[mode],
+});
 
 const runEarlyFile = () => new Function(earlyColors)();
 
 const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+
+beforeEach(() => {
+  document.head.innerHTML = '<meta name="theme-color">';
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -211,6 +220,12 @@ describe.each([
   it('loads the early file in its head, as a plain script', () => {
     const head = html.slice(0, html.indexOf('</head>'));
     expect(head).toContain('<script src="/early-colors.js"></script>');
+  });
+
+  it('has the browser bar’s tag before the early file that colors it', () => {
+    const tag = html.indexOf('<meta name="theme-color" />');
+    expect(tag).toBeGreaterThan(-1);
+    expect(tag).toBeLessThan(html.indexOf('<script src="/early-colors.js">'));
   });
 });
 
