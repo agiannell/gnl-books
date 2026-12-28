@@ -4,6 +4,7 @@ import { createDb, takeSignUpPlace, type Db } from '@gnl-books/core';
 export const HOUR_FULL_MESSAGE = 'Too many people are signing up right now. Please try again in an hour.';
 export const UNAVAILABLE_MESSAGE = "We couldn't sign you up just now. Please try again later.";
 
+// Cognito waits 5 seconds, cold start included.
 const DEADLINE_MS = 2500;
 const CONNECT_TIMEOUT_MS = 1500;
 const QUERY_TIMEOUT_MS = 1000;

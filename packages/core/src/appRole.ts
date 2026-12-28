@@ -33,6 +33,10 @@ type Log = (message: string) => void;
 const runStatement = (db: Kysely<any>, statement: string) =>
   withTransaction(db, (trx) => sql.raw(statement).execute(trx));
 
+/**
+ * Both values end up in SQL text (`aws iam grant` takes no parameters), so they
+ * are checked against strict patterns first.
+ */
 async function createMappedRole(
   db: Kysely<any>,
   { role, roleArn }: AppRoleConfig,
@@ -70,9 +74,6 @@ async function createMappedRole(
 /**
  * Creates the role, maps the Lambda's IAM role to it (and only it), and gives
  * it row access to every table, present and future. Safe to run on every deploy.
- *
- * Both values end up in SQL text (`aws iam grant` takes no parameters), so they
- * are checked against strict patterns first.
  */
 export async function provisionAppRole(
   // Like the migration runner, it works on whatever schema exists.

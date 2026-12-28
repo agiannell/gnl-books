@@ -717,41 +717,6 @@ describe('auth', () => {
   });
 });
 
-describe('sign-up count', () => {
-  const signUpFunction = () => {
-    const [, resource] = Object.entries(template.findResources('AWS::Lambda::Function')).find(([id]) =>
-      id.startsWith('PreSignUpFunction'),
-    )!;
-    return resource.Properties;
-  };
-
-  it('is not connected: the user pool has no trigger, and nothing lets Cognito invoke a function', () => {
-    const [pool] = Object.values(template.findResources('AWS::Cognito::UserPool'));
-    expect(pool!.Properties.LambdaConfig).toBeUndefined();
-    const permissions = Object.values(template.findResources('AWS::Lambda::Permission'));
-    expect(permissions.map((permission) => permission.Properties.Principal)).not.toContain('cognito-idp.amazonaws.com');
-  });
-
-  it('gives up before Cognito’s 5 seconds', () => {
-    expect(signUpFunction()).toMatchObject({ Runtime: 'nodejs24.x', Timeout: 4, MemorySize: 512 });
-  });
-
-  it('tells the function the cluster and its own database role, and nothing else', () => {
-    expect(signUpFunction().Environment.Variables).toEqual({
-      DSQL_ENDPOINT: expect.anything(),
-      DSQL_USER: 'gnl_books_sign_up',
-    });
-  });
-
-  it('gives its IAM role the right to connect to the cluster, and no other permission', () => {
-    const roleId = signUpFunction().Role['Fn::GetAtt'][0];
-    const statements = Object.values(template.findResources('AWS::IAM::Policy'))
-      .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(roleId))
-      .flatMap((policy) => policy.Properties.PolicyDocument.Statement as Statement[]);
-    expect(statements.map((statement) => statement.Action)).toEqual(['dsql:DbConnect']);
-  });
-});
-
 describe('sign-in branding', () => {
   const branding = () => {
     const [resource] = Object.values(template.findResources('AWS::Cognito::ManagedLoginBranding'));
@@ -1056,5 +1021,40 @@ describe('api', () => {
     it('updates the API only after its role has the new permissions', () => {
       expect(apiFunction().DependsOn).toContainEqual(expect.stringContaining('GraphqlFunctionServiceRoleDefaultPolicy'));
     });
+  });
+});
+
+describe('sign-up count', () => {
+  const signUpFunction = () => {
+    const [, resource] = Object.entries(template.findResources('AWS::Lambda::Function')).find(([id]) =>
+      id.startsWith('PreSignUpFunction'),
+    )!;
+    return resource.Properties;
+  };
+
+  it('is not connected: the user pool has no trigger, and nothing lets Cognito invoke a function', () => {
+    const [pool] = Object.values(template.findResources('AWS::Cognito::UserPool'));
+    expect(pool!.Properties.LambdaConfig).toBeUndefined();
+    const permissions = Object.values(template.findResources('AWS::Lambda::Permission'));
+    expect(permissions.map((permission) => permission.Properties.Principal)).not.toContain('cognito-idp.amazonaws.com');
+  });
+
+  it('gives up before Cognito’s 5 seconds', () => {
+    expect(signUpFunction()).toMatchObject({ Runtime: 'nodejs24.x', Timeout: 4, MemorySize: 512 });
+  });
+
+  it('tells the function the cluster and its own database role, and nothing else', () => {
+    expect(signUpFunction().Environment.Variables).toEqual({
+      DSQL_ENDPOINT: expect.anything(),
+      DSQL_USER: 'gnl_books_sign_up',
+    });
+  });
+
+  it('gives its IAM role the right to connect to the cluster, and no other permission', () => {
+    const roleId = signUpFunction().Role['Fn::GetAtt'][0];
+    const statements = Object.values(template.findResources('AWS::IAM::Policy'))
+      .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(roleId))
+      .flatMap((policy) => policy.Properties.PolicyDocument.Statement as Statement[]);
+    expect(statements.map((statement) => statement.Action)).toEqual(['dsql:DbConnect']);
   });
 });
