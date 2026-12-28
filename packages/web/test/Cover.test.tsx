@@ -34,6 +34,14 @@ describe('Cover', () => {
     'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
     '/covers/x.jpg',
     'ftp://example.com/x.jpg',
+    'https://example.com/x.jpg',
+    'https://assets.hardcover.app.example.com/x.jpg',
+    'https://hardcover.app/x.jpg',
+    'https://reader@assets.hardcover.app/x.jpg',
+    'https://:secret@assets.hardcover.app/x.jpg',
+    'https://assets.hardcover.app:8443/x.jpg',
+    'https://',
+    'not an address',
   ])('does not try %j, and shows the tile instead', (url) => {
     const { container } = render(<Cover url={url} />);
     expect(img(container)).toBeNull();
