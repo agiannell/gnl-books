@@ -42,7 +42,6 @@ const APP_SECRET_NAME = 'gnl-books/app';
 // The limited database role the API connects as. The migration runner creates
 // it and maps the API's IAM role to it; the API is told its name in DSQL_USER.
 const APP_DB_ROLE = 'gnl_books_app';
-// The same for the pre sign-up function, whose role can use the sign-up count and nothing else.
 const SIGN_UP_DB_ROLE = 'gnl_books_sign_up';
 // HANDOFF.md's restore runbook names the vault.
 const BACKUP_VAULT_NAME = 'gnl-books';
@@ -473,19 +472,16 @@ export class GnlBooksStack extends cdk.Stack {
     );
 
     // Sign-up count
-    // For Cognito's pre sign-up step. The user pool does not call it yet: a deploy updates the pool
-    // before it runs the migrations, so the table and database role have to be there first.
     const preSignUpLogGroup = createLogGroup(this, 'PreSignUpLogGroup', '/gnl-books/pre-sign-up');
     const preSignUpFunction = new nodejs.NodejsFunction(this, 'PreSignUpFunction', {
       entry: path.join(__dirname, '..', 'lambda', 'preSignUp.ts'),
       runtime: lambda.Runtime.NODEJS_24_X,
-      // Under Cognito's 5 seconds. The memory is for a quicker cold start.
+      // The memory is for a quicker cold start.
       timeout: cdk.Duration.seconds(4),
       memorySize: 512,
       logGroup: preSignUpLogGroup,
       environment: { DSQL_ENDPOINT: this.cluster.clusterEndpoint, DSQL_USER: SIGN_UP_DB_ROLE },
       bundling: {
-        // pg loads this optional native addon lazily; it is not installed.
         externalModules: ['pg-native'],
       },
       projectRoot: path.join(__dirname, '..', '..'),

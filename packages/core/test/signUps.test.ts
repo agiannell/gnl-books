@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import type { DB } from '../src/schema';
 import { takeSignUpPlace } from '../src/signUps';
 
-// The counting itself is in signUps.live.test.ts; this is for failures a real database won't produce on demand.
+// A fake, because a real database won't produce these failures on demand.
 function failingDb(code: string) {
   let attempts = 0;
   const connection: DatabaseConnection = {

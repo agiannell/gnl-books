@@ -65,12 +65,9 @@ describe.skipIf(!localUrl)('takeSignUpPlace (live)', () => {
     expect(found).toEqual([{ current: true }]);
   });
 
-  it('gives no more than 20 places when 40 ask at once, and counts exactly those it gave', async () => {
-    const given = await takeAtOnce();
-
-    expect(given).toBeGreaterThan(0);
-    expect(given).toBeLessThanOrEqual(SIGN_UPS_PER_HOUR);
-    expect((await rows()).map((row) => row.taken)).toEqual([given]);
+  it('gives exactly 20 places when 40 ask at once, and counts them', async () => {
+    expect(await takeAtOnce()).toBe(SIGN_UPS_PER_HOUR);
+    expect((await rows()).map((row) => row.taken)).toEqual([SIGN_UPS_PER_HOUR]);
   });
 
   it('gives no more than what is left when 40 ask for the last places', async () => {

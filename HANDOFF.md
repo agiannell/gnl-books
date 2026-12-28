@@ -313,7 +313,7 @@ this.cluster = dsql.Cluster.fromClusterAttributes(this, 'RestoredCluster', {
 
 In the same PR, update the six tests in `infra/test/gnl-books.test.ts` that expect a cluster the stack made (the `database` block, "runs the trigger only after the cluster exists", "selects the cluster by its ARN"). Merging deploys:
 
-- The API, both IAM grants and the backup plan switch to the new cluster. The old cluster leaves the stack but is not deleted (RETAIN).
+- The API, all three IAM grants and the backup plan switch to the new cluster. The old cluster leaves the stack but is not deleted (RETAIN).
 - The migration runner reruns, and `provisionAppRole` and `provisionSignUpRole` create `gnl_books_app` and `gnl_books_sign_up` and map the functions' IAM roles to them if anything is missing. Whether a restore brings them over is _unchecked_.
 - Then `live_endpoint` should print the new endpoint. Check the logs ("Deploy and verify", step 3). If the runner was refused access, IAM may not have caught up (_unchecked_): run the workflow again.
 

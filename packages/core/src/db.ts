@@ -26,7 +26,6 @@ export interface DbConfig {
   user?: string;
   /** Lambdas run one request at a time, so a small pool is plenty. */
   max?: number;
-  /** For a caller with a deadline; neither is limited otherwise. */
   connectTimeoutMillis?: number;
   queryTimeoutMillis?: number;
 }
