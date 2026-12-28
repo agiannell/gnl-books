@@ -4,8 +4,8 @@ const DAY = { year: 'numeric', month: 'short', day: 'numeric' } as const;
 
 export const formatLocalDay = (iso: string) => new Date(iso).toLocaleDateString(LANGUAGE, DAY);
 
-export const formatClockTime = (moment: Date) =>
-  moment.toLocaleTimeString(LANGUAGE, { hour: 'numeric', minute: '2-digit' });
+export const formatClockTime = (moment: Date, timeZone?: string) =>
+  moment.toLocaleTimeString(LANGUAGE, { hour: 'numeric', minute: '2-digit', timeZone });
 
 /**
  * `2026-02-14` as "Feb 14, 2026". The API sends calendar dates with no time or

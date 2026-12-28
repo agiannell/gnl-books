@@ -296,7 +296,7 @@ const SECTIONS: [name: string, operation: keyof typeof settings, shown: () => un
   ['Readers', 'SettingsProfiles', () => section('Readers').getByRole('button', { name: 'Edit Sam' })],
   ['Export books', 'SettingsProfiles', () => section('Export books').getByRole('button', { name: 'Download books for Sam' })],
   ['Reading goals', 'SettingsGoals', () => section('Reading goals').getByLabelText('Books to read in 2026 for Pat')],
-  ['Time zone', 'SettingsTimezone', () => section('Time zone').getByLabelText('Time zone')],
+  ['Time zone', 'SettingsTimezone', () => section('Time zone').getByText(/^Set to Chicago/)],
   ['Join requests', 'SettingsJoinRequests', () => section('Join requests').getByText('jo@example.com')],
   ['Adults who can sign in', 'SettingsAdults', () => section('Adults who can sign in').getByText('pat@example.com')],
 ];

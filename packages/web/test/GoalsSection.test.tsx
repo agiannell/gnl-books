@@ -300,8 +300,9 @@ describe('the goals section of the settings', () => {
 
     const saveNewZone = async (user: ReturnType<typeof userEvent.setup>) => {
       const s = within(screen.getByRole('region', { name: 'Time zone' }));
-      await user.selectOptions(await s.findByLabelText('Time zone'), 'Europe/Paris');
-      await user.click(s.getByRole('button', { name: 'Save time zone' }));
+      await user.type(await s.findByRole('searchbox'), 'paris');
+      await user.click(s.getByRole('button', { name: 'Paris Europe' }));
+      await user.click(s.getByRole('button', { name: 'Save time zone: Paris' }));
     };
 
     it.each([
@@ -368,7 +369,7 @@ describe('the goals section of the settings', () => {
       await saveNewZone(user);
       expect((await s.findByRole('alert')).textContent).toContain('Not authorized');
       expect(screen.getAllByRole('alert')).toHaveLength(1);
-      expect((screen.getByRole('combobox', { name: 'Time zone' }) as HTMLSelectElement).value).toBe('Europe/Paris');
+      expect(screen.getByText(/^Set to /).textContent).toContain('Paris');
     });
   });
 
