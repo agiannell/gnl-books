@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
@@ -207,10 +207,30 @@ describe('“Read it again”', () => {
     await user.click(button('Stop reading it again'));
 
     expect(screen.getByText('Stop reading it again? It goes back to Read, with its earlier reads.')).toBeTruthy();
-    expect(focused()).toBe(button('Stop'));
+    expect(focused()).toBe(screen.getByRole('group', { name: /^Stop reading it again\?/ }));
     expect(sent(api, 'StopReadingAgain')).toEqual([]);
     await user.click(button('Stop'));
     await waitFor(() => expect(focused()).toBe(button('Read it again')));
+  });
+
+  it('only opens and closes the question on a double click', async () => {
+    const { api, user } = await open('CURRENTLY_READING', once, {}, { currentPage: 30 });
+
+    await user.dblClick(button('Stop reading it again'));
+
+    expect(noButton('Stop')).toBeNull();
+    expect(button('Stop reading it again').getAttribute('aria-expanded')).toBe('false');
+    expect(sent(api, 'StopReadingAgain')).toEqual([]);
+  });
+
+  it('answers nothing on a second Enter', async () => {
+    const { api, user } = await open('CURRENTLY_READING', once, {}, { currentPage: 30 });
+
+    button('Stop reading it again').focus();
+    await user.keyboard('{Enter}{Enter}');
+
+    expect(focused()).toBe(screen.getByRole('group', { name: /^Stop reading it again\?/ }));
+    expect(sent(api, 'StopReadingAgain')).toEqual([]);
   });
 
   it('is left as it was on “Keep reading”', async () => {
@@ -383,11 +403,52 @@ describe('removing a read', () => {
 
     await user.click(button(remove));
     expect(screen.getByText('Remove the read finished Mar 5, 2026?')).toBeTruthy();
-    expect(focused()).toBe(button('Remove it'));
+    expect(focused()).toBe(screen.getByRole('group', { name: 'Remove the read finished Mar 5, 2026?' }));
     await user.click(button('Keep it'));
 
     expect(focused()).toBe(button(remove));
     expect(sent(api, 'RemoveRead')).toEqual([]);
+  });
+
+  it('only opens and closes the question on a double click', async () => {
+    const { api, user } = await open('READ', twice);
+
+    await user.dblClick(button(remove));
+
+    expect(noButton('Remove it')).toBeNull();
+    expect(button(remove).getAttribute('aria-expanded')).toBe('false');
+    expect(sent(api, 'RemoveRead')).toEqual([]);
+  });
+
+  it('answers nothing on a second Enter', async () => {
+    const { api, user } = await open('READ', twice);
+
+    button(remove).focus();
+    await user.keyboard('{Enter}{Enter}');
+
+    expect(focused()).toBe(screen.getByRole('group', { name: 'Remove the read finished Mar 5, 2026?' }));
+    expect(sent(api, 'RemoveRead')).toEqual([]);
+  });
+
+  it('leaves the room of a question that closes for another, so no button moves', async () => {
+    const { user } = await open('READ', twice);
+    await user.click(button(remove));
+    const openQuestion = screen.getByRole('group', { name: /^Remove the read/ }).parentElement!;
+    vi.spyOn(openQuestion, 'getBoundingClientRect').mockReturnValue({ height: 90 } as DOMRect);
+    const line = openQuestion.parentElement!;
+
+    await user.click(button('Remove the read finished Feb 14, 2025'));
+
+    expect((line.lastElementChild as HTMLElement).style.height).toBe('90px');
+  });
+
+  it('keeps a date form open when asking about another read, so no button moves', async () => {
+    const { user } = await open('READ', twice);
+    await user.click(button('Change dates of the read finished Mar 5, 2026'));
+
+    await user.click(button('Remove the read finished Feb 14, 2025'));
+
+    expect(button('Done')).toBeTruthy();
   });
 
   it('leaves a book with one read looking as such a book does, with focus nearby', async () => {

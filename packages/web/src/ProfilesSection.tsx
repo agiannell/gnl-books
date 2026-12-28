@@ -1,7 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
-import { focusWithoutScrolling } from './focus.ts';
+import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
 import {
   CREATE_PROFILE,
   DELETE_PROFILE,
@@ -16,6 +16,7 @@ import { COLORS, emojiProblem } from './readerLook.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
+import { useOneQuestion } from './useOneQuestion.ts';
 
 // Matches the API's limit on a name.
 const MAX_NAME_CHARACTERS = 60;
@@ -188,20 +189,30 @@ function Reader({
   profile,
   onlyOne,
   confirming,
-  setConfirming,
+  room,
+  onAsk,
+  onClose,
   edit,
   busy,
 }: {
   profile: SettingsProfile;
   onlyOne: boolean;
   confirming: boolean;
-  setConfirming: (confirming: boolean) => void;
+  room: number | undefined;
+  onAsk: (pressed: Element) => void;
+  onClose: () => void;
   edit: Edit;
   busy: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const editButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+
+  function keep() {
+    focusBelowHeader(deleteButton.current);
+    onClose();
+  }
 
   function toggleEdit() {
     setAnnouncement('');
@@ -221,7 +232,7 @@ function Reader({
       update: dropFromCache('Profile', profile.id),
       refetchQueries: [SETTINGS_PROFILES],
     });
-    if (gone) setConfirming(false);
+    if (gone) onClose();
   };
   return (
     <li>
@@ -247,18 +258,21 @@ function Reader({
             >
               Edit
             </Button>
-            {!confirming && (
-              <Button
-                type="button"
-                color="red"
-                variant="soft"
-                disabled={busy || onlyOne}
-                title={onlyOne ? 'A family needs at least one reader' : undefined}
-                onClick={() => setConfirming(true)}
-              >
-                Delete {profile.name}
-              </Button>
-            )}
+            <Button
+              ref={deleteButton}
+              type="button"
+              color="red"
+              variant="soft"
+              className="below-header"
+              disabled={onlyOne}
+              aria-expanded={confirming}
+              aria-disabled={busy}
+              data-disabled={busy || onlyOne || undefined}
+              title={onlyOne ? 'A family needs at least one reader' : undefined}
+              onClick={(event) => !busy && (confirming ? keep() : onAsk(event.currentTarget))}
+            >
+              Delete {profile.name}
+            </Button>
           </Flex>
         </Flex>
         {editing && (
@@ -272,16 +286,19 @@ function Reader({
         )}
         <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
         {confirming && (
-          <Flex align="center" gap="3" wrap="wrap">
-            <Text color="red">Delete {profile.name} and all their books? This cannot be undone.</Text>
-            <Button type="button" color="red" disabled={busy} onClick={() => void remove()}>
-              Yes, delete {profile.name}
-            </Button>
-            <Button type="button" variant="soft" color="gray" disabled={busy} onClick={() => setConfirming(false)}>
-              Keep {profile.name}
-            </Button>
-          </Flex>
+          <div data-open-question>
+            <Question
+              question={`Delete ${profile.name} and all their books? This cannot be undone.`}
+              yes={`Yes, delete ${profile.name}`}
+              no={`Keep ${profile.name}`}
+              busy={busy}
+              danger
+              onYes={() => void remove()}
+              onNo={keep}
+            />
+          </div>
         )}
+        {room !== undefined && <div style={{ height: room }} />}
       </Flex>
     </li>
   );
@@ -291,14 +308,16 @@ function Reader({
 export default function ProfilesSection() {
   const { data, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   const { edit, busy, error: editError } = useEdit();
-  // Only one confirmation is open at a time.
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const { asking, room, ask, close } = useOneQuestion();
+  const heading = useRef<HTMLHeadingElement>(null);
+  // A deleted reader takes its row and the focus with it.
+  useFocusAfterQuestion(asking !== null, () => heading.current);
 
   if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
 
   const { profiles } = data.family;
   return (
-    <Panel id="profiles-heading" title="Readers">
+    <Panel id="profiles-heading" title="Readers" headingRef={heading}>
       {error && <ErrorAlert error={error} onRetry={refetch} />}
       <ul className="card-list">
         {profiles.map((profile) => (
@@ -306,8 +325,10 @@ export default function ProfilesSection() {
             key={profile.id}
             profile={profile}
             onlyOne={profiles.length === 1}
-            confirming={confirming === profile.id}
-            setConfirming={(open) => setConfirming(open ? profile.id : null)}
+            confirming={asking === profile.id}
+            room={room[profile.id]}
+            onAsk={(pressed) => ask(profile.id, pressed)}
+            onClose={close}
             edit={edit}
             busy={busy}
           />

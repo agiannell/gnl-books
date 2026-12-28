@@ -21,6 +21,7 @@ import {
   type SearchShelfData,
   type ShelfName,
 } from './queries.ts';
+import Question from './Question.tsx';
 import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
@@ -73,7 +74,6 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const card = useRef<HTMLDivElement>(null);
-  const moveButton = useRef<HTMLButtonElement>(null);
   const bookLink = useRef<HTMLAnchorElement>(null);
   const title = useRef<HTMLDivElement>(null);
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
@@ -99,9 +99,11 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   }, [closedUnderReader]);
 
   useEffect(() => {
-    if (pending?.kind === 'move') moveButton.current?.focus();
     if (pending?.kind === 'kept') bookLink.current?.focus();
   }, [pending]);
+
+  const moveQuestionFor = (shelf: ShelfName) =>
+    shelved && !keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) ? moveQuestion(shelved.shelf, shelf, shelved) : null;
 
   function choose(shelf: ShelfName) {
     if (shelf === 'READ' && currentShelf !== 'CURRENTLY_READING') {
@@ -110,7 +112,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     }
     const notice = shelved ? keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) : null;
     if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: shelved!.book.id });
-    const question = shelved ? moveQuestion(shelved.shelf, shelf, shelved) : null;
+    const question = moveQuestionFor(shelf);
     if (question) setPending({ kind: 'move', shelf, question });
     else void add(shelf);
   }
@@ -199,31 +201,23 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     size="2"
                     variant="soft"
                     disabled={!hit.sourceId || !shelfLoaded || outcome?.kind === 'adding' || shelf === currentShelf}
-                    onClick={() => choose(shelf)}
+                    aria-expanded={moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined}
+                    onClick={() => (pending?.kind === 'move' && pending.shelf === shelf ? cancel() : choose(shelf))}
                   >
                     {SHELF_NAMES[shelf]}
                   </Button>
                 ))}
               </Flex>
               {pending?.kind === 'move' && (
-                <Flex direction="column" gap="2" mt="2">
-                  <Text size="2" role="status">
-                    {pending.question}
-                  </Text>
-                  <Flex gap="2">
-                    <Button
-                      ref={moveButton}
-                      type="button"
-                      size="2"
-                      disabled={outcome?.kind === 'adding'}
-                      onClick={() => void add(pending.shelf)}
-                    >
-                      Move it
-                    </Button>
-                    <Button type="button" size="2" variant="soft" color="gray" onClick={cancel}>
-                      Cancel
-                    </Button>
-                  </Flex>
+                <Flex direction="column" mt="2">
+                  <Question
+                    key={pending.shelf}
+                    question={pending.question}
+                    yes="Move it"
+                    no="Cancel"
+                    onYes={() => void add(pending.shelf)}
+                    onNo={cancel}
+                  />
                 </Flex>
               )}
               {pending?.kind === 'kept' && (
