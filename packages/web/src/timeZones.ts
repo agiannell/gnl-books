@@ -127,15 +127,23 @@ const searchable = (text: string) =>
     .trim();
 
 // `Intl` calls a zone "Eastern Time" where people also type "Eastern Standard Time".
+const SEASON_WORDS = ['standard', 'daylight', 'summer'];
+
+const startsSeasonWord = (word: string) => SEASON_WORDS.some((season) => season.startsWith(word));
+
 const withoutSeason = (name: string) =>
   name
-    .replace(/\b(standard|daylight|summer)\b/g, '')
-    .replace(/ +/g, ' ')
-    .trim();
+    .split(' ')
+    .filter((word) => !SEASON_WORDS.includes(word))
+    .join(' ');
 
 function matchesUsualName(place: Place, wanted: string): boolean {
-  const wantedName = withoutSeason(wanted);
-  return wantedName !== '' && withoutSeason(searchable(place.usualName ?? '')).includes(wantedName);
+  const name = searchable(place.usualName ?? '');
+  const words = wanted.split(' ');
+  const stillTypingSeason = startsSeasonWord(words.at(-1)!);
+  if (words.length === 1 && stillTypingSeason) return withoutSeason(name).includes(wanted);
+  const sought = withoutSeason((stillTypingSeason ? words.slice(0, -1) : words).join(' '));
+  return name.includes(wanted) || (sought !== '' && withoutSeason(name).includes(sought));
 }
 
 const CITY_RANKS = 2;
@@ -154,7 +162,6 @@ function matchRank(place: Place, wanted: string): number | null {
   return rank === -1 ? null : rank;
 }
 
-// City matches, then large cities, then the rest.
 function placing(place: Place, rank: number) {
   if (rank < CITY_RANKS) return { group: 0, rank, position: 0 };
   const position = LARGE_CITY_ZONES.indexOf(place.zone);

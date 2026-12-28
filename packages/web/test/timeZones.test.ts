@@ -107,6 +107,25 @@ describe('among every zone there is', () => {
     expect(shown(query)).toEqual([]);
   });
 
+  it.each([
+    ['eastern standard time', 'New York'],
+    ['mountain standard time', 'Denver'],
+    ['pacific daylight time', 'Los Angeles'],
+    ['india standard time', 'Kolkata'],
+  ])('shows the city all the way through typing %s', (query, city) => {
+    const firstWord = query.indexOf(' ');
+    const beginnings = [...query].map((_, i) => query.slice(0, i + 1)).slice(firstWord - 1);
+    expect(beginnings.filter((typed) => !shown(typed).includes(city))).toEqual([]);
+  });
+
+  it.each(['south', 'africa s', 'south africa standard time'])('still finds a usual name by "%s"', (query) => {
+    expect(shown(query)).toContain('Johannesburg');
+  });
+
+  it.each(['st', 'su', 'da'])('does not take "%s" alone as the start of a season word in a name', (query) => {
+    expect(findPlaces(places('Asia/Tokyo'), query)).toEqual([]);
+  });
+
   it('puts large cities of a region typed in full ahead of one with the word in its zone name', () => {
     const cities = findPlaces(places('Africa/Cairo', 'Europe/London', 'Europe/Istanbul'), 'europe');
     expect(cities.map((place) => place.city)).toEqual(['London', 'Istanbul', 'Cairo']);
