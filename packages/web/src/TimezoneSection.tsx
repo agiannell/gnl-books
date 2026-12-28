@@ -53,7 +53,8 @@ interface PickerProps {
 }
 
 function Picker({ saved, query, onQuery }: PickerProps) {
-  const { edit, busy, error } = useEdit();
+  const { edit, busy } = useEdit();
+  const [problem, setProblem] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const now = useCurrentMinute();
   const savedSentence = useRef<HTMLParagraphElement>(null);
@@ -80,12 +81,26 @@ function Picker({ saved, query, onQuery }: PickerProps) {
   if (asking && (asking.from !== savedPlace.zone || asking.to !== chosen)) setAsking(null);
   useFocusAfterQuestion(asking !== null, () => (saveButton.current?.disabled ? savedSentence.current : saveButton.current));
 
+  function keep() {
+    setProblem(null);
+    setAsking(null);
+  }
+
+  function toggleQuestion() {
+    if (busy) return;
+    if (asking) return keep();
+    setProblem(null);
+    setAsking({ from: savedPlace.zone, to: chosen });
+  }
+
   async function save(pressed: Element | null) {
-    const worked = await edit({
+    setProblem(null);
+    const change = {
       mutation: SET_TIMEZONE,
       variables: { timezone: chosen },
       refetchQueries: [SETTINGS_TIMEZONE, SETTINGS_GOALS],
-    });
+    };
+    const worked = await edit(change, setProblem);
     if (!worked) return;
     flushSync(() => setPicked((latest) => (latest === chosen ? null : latest)));
     // Gone if the page was left during the save.
@@ -122,7 +137,10 @@ function Picker({ saved, query, onQuery }: PickerProps) {
             size="3"
             autoComplete="off"
             value={query}
-            onChange={(event) => onQuery(event.target.value, event.target)}
+            onChange={(event) => {
+              setAsking(null);
+              onQuery(event.target.value, event.target);
+            }}
           />
         </Field>
         {/* On the page even when empty, or a screen reader can miss what appears in it. */}
@@ -149,7 +167,7 @@ function Picker({ saved, query, onQuery }: PickerProps) {
           aria-expanded={asking !== null}
           aria-disabled={busy}
           data-disabled={!unsaved || busy || undefined}
-          onClick={() => !busy && setAsking(asking ? null : { from: savedPlace.zone, to: chosen })}
+          onClick={toggleQuestion}
         >
           {unsaved ? `Save time zone: ${placeFor(chosen, now).city}` : 'Save time zone'}
         </Button>
@@ -161,10 +179,10 @@ function Picker({ saved, query, onQuery }: PickerProps) {
           no="Keep it"
           busy={busy}
           onYes={() => void save(document.activeElement)}
-          onNo={() => setAsking(null)}
+          onNo={keep}
         />
       )}
-      {error && <Alert>{error}</Alert>}
+      {problem && <Alert>{problem}</Alert>}
     </Flex>
   );
 }

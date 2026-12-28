@@ -375,6 +375,21 @@ describe('the time zone section of the settings', () => {
       expect(sent(api)).toEqual([]);
     });
 
+    it('closes when the reader types in the search box, which keeps the focus', async () => {
+      const { user, s } = await ask();
+      await user.type(searchBox(s), 't');
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(searchBox(s));
+    });
+
+    it.each(['Keep it', 'a second press of the button'])('drops the refusal on %s', async (way) => {
+      const { user, s } = await ask({ SetTimezone: failure('Time zone not recognized') });
+      await user.click(answer(s, 'Change it'));
+      await s.findByRole('alert');
+      await user.click(way === 'Keep it' ? answer(s, 'Keep it') : saveButton(s));
+      expect(s.queryByRole('alert')).toBeNull();
+    });
+
     it('closes when another place is chosen, and stays closed on choosing the first again', async () => {
       const { user, s } = await ask();
       await choose(user, s, 'tokyo', 'Tokyo Asia');
