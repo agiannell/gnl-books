@@ -93,6 +93,14 @@ describe('AuthGate', () => {
     expect(screen.getByRole('heading').textContent).toBe('Welcome back');
   });
 
+  it('tells a newcomer where to make an account, without naming the link', () => {
+    useAuth.mockReturnValue({ isLoading: false, isAuthenticated: false, signinRedirect });
+    renderGate();
+    const hint = screen.getByText(/New here\?/).textContent;
+    expect(hint).toContain('You can create an account on the next page');
+    expect(hint).not.toContain('Sign up');
+  });
+
   it('asks to sign in again after the session expired', () => {
     session.expired = true;
     useAuth.mockReturnValue({ isLoading: false, isAuthenticated: false, signinRedirect });

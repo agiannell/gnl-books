@@ -1,6 +1,6 @@
 # @gnl-books/web
 
-The single-page app: React 19, Vite, react-router, Apollo Client, and [Radix Themes](https://www.radix-ui.com/themes). Sign-in is Cognito's hosted UI through `react-oidc-context` (authorization code with PKCE). In production it is served from S3 through the same CloudFront distribution as the API.
+The single-page app: React 19, Vite, react-router, Apollo Client, and [Radix Themes](https://www.radix-ui.com/themes). Sign-in is Cognito's managed login page (`books-auth.gnlfamily.com`) through `react-oidc-context` (authorization code with PKCE). In production it is served from S3 through the same CloudFront distribution as the API.
 
 ## Commands
 
@@ -26,7 +26,7 @@ A local API whose `DSQL_ENDPOINT` is the live cluster reads and writes real data
 
 ## Configuration
 
-`src/config.ts` holds the Cognito region, user pool id, app client id and hosted-UI domain as literals copied from the stack's outputs. If the user pool or client is ever recreated, update that file. There is no `.env` for the web app.
+`src/config.ts` holds the Cognito region, user pool id, app client id and sign-in address as literals. The ids are copied from the stack's outputs, so if the user pool or client is ever recreated, update them; the address is the stack's `SIGN_IN_DOMAIN`. There is no `.env` for the web app.
 
 ## Structure
 

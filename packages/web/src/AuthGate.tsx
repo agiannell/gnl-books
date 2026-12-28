@@ -52,8 +52,8 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <Text size="3">Sign in to see your family’s library.</Text>
         {!expired && (
           <Text size="2" color="gray">
-            New here? Choose “Sign up” on the next page. You can set up your own family, or ask a parent to let you
-            join theirs.
+            New here? You can create an account on the next page, then set up your own family or ask a parent to let
+            you join theirs.
           </Text>
         )}
         <Button type="button" size="3" onClick={() => void signIn()}>

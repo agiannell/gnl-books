@@ -11,7 +11,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - the API connecting as a **limited database role**, not `admin`;
 - **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
 
-Since #170 the user pool (on the Essentials plan) has two sign-in pages: Cognito's classic one on its own prefix domain, which the app uses, and a branded managed login page at `books-auth.gnlfamily.com`, which nothing uses yet (#130).
+The user pool (on the Essentials plan) has two sign-in pages (#130). The app uses the branded managed login page at `books-auth.gnlfamily.com` (since #171). Cognito's classic page on its own prefix domain is kept for pages opened before the switch and as the way back; removing it is a later change, once nothing uses it. **To go back**, revert the #171 change to `COGNITO.hostedUi` in `packages/web/src/config.ts` and merge: nothing in `infra/` changes, and sessions should carry over, since the pool and client are the same.
 
 Unfinished: a tried database restore (#104), searchable logs (#101); some reliability and accessibility bugs; CI and dependency tooling; features such as a demo mode, rereads and reader editing; and cleanup, including the Alexa leftovers. The [open issues](https://github.com/agiannell/gnl-books/issues) have the detail and priority. Security work is tracked privately.
 
