@@ -25,7 +25,7 @@ export default function Question({ question, yes, no, busy, onYes, onNo }: {
 
   return (
     // The question takes the focus rather than "yes", so that a second Enter answers nothing.
-    <div ref={group}className="below-header question" role="group" aria-labelledby={questionId} tabIndex={-1}>
+    <div ref={group} className="below-header question" role="group" aria-labelledby={questionId} tabIndex={-1}>
       <Flex direction="column" gap="3" align="start">
         <Text as="p" size="3" id={questionId}>
           {question}
