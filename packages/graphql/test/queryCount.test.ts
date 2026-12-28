@@ -14,7 +14,6 @@ import { schema } from '../src/schema';
 
 const uuid = (kind: number, place: number) => `0000000${kind}-0000-4000-8000-${String(place).padStart(12, '0')}`;
 
-/** A family of `size` readers, each with a goal and one finished book, behind the real core. */
 function familyOf(size: number) {
   const queries: CompiledQuery[] = [];
   const readers = Array.from({ length: size }, (_, place) => uuid(1, place));

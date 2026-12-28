@@ -2,7 +2,6 @@ import { getGoals, listShelves, type ReadingGoal, type Shelf, type ShelfEntry } 
 import DataLoader from 'dataloader';
 import type { Context } from './context';
 
-// Loaders are keyed by the request's context, so none outlives it, and by argument, so two years cannot mix.
 function batchedByProfile<Argument, Answer>(
   loadAll: (ctx: Context, argument: Argument, profileIds: readonly string[]) => Promise<Answer[]>,
 ) {
