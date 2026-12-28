@@ -92,8 +92,28 @@ describe('among every zone there is', () => {
     ['pacific time', ['Los Angeles']],
     ['central time', ['Chicago']],
     ['europe', ['London', 'Paris']],
+    ['eastern standard time', ['New York']],
+    ['mountain standard time', ['Denver']],
+    ['pacific daylight time', ['Los Angeles']],
+    ['central standard time', ['Chicago']],
+    ['central time', ['Chicago', 'Mexico City']],
+    ['chile summer time', ['Santiago']],
+    ['atlantic', ['Halifax']],
   ])('shows the large cities for %s', (query, cities) => {
     expect(shown(query)).toEqual(expect.arrayContaining(cities));
+  });
+
+  it.each(['standard', 'daylight', 'summer'])('does not take "%s" alone as matching every name', (query) => {
+    expect(shown(query)).toEqual([]);
+  });
+
+  it('puts large cities of a region typed in full ahead of one with the word in its zone name', () => {
+    const cities = findPlaces(places('Africa/Cairo', 'Europe/London', 'Europe/Istanbul'), 'europe');
+    expect(cities.map((place) => place.city)).toEqual(['London', 'Istanbul', 'Cairo']);
+  });
+
+  it('keeps those words when matching a city', () => {
+    expect(findPlaces(places('Etc/Summer_Hill'), 'summer')).toHaveLength(1);
   });
 
   it('keeps a city that matches ahead of a large city that matches otherwise', () => {

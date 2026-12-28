@@ -111,6 +111,7 @@ export const LARGE_CITY_ZONES = [
   'America/Lima',
   'America/Bogota',
   'America/Vancouver',
+  'America/Halifax',
   'America/Phoenix',
   'Australia/Melbourne',
   'Pacific/Auckland',
@@ -125,6 +126,18 @@ const searchable = (text: string) =>
     .replace(/[\s_-]+/g, ' ')
     .trim();
 
+// `Intl` calls a zone "Eastern Time" where people also type "Eastern Standard Time".
+const withoutSeason = (name: string) =>
+  name
+    .replace(/\b(standard|daylight|summer)\b/g, '')
+    .replace(/ +/g, ' ')
+    .trim();
+
+function matchesUsualName(place: Place, wanted: string): boolean {
+  const wantedName = withoutSeason(wanted);
+  return wantedName !== '' && withoutSeason(searchable(place.usualName ?? '')).includes(wantedName);
+}
+
 const CITY_RANKS = 2;
 
 function matchRank(place: Place, wanted: string): number | null {
@@ -134,17 +147,18 @@ function matchRank(place: Place, wanted: string): number | null {
     cities.some((city) => city.startsWith(wanted)),
     cities.some((city) => city.includes(wanted)),
     region.split(', ')[0] === wanted,
-    searchable(place.usualName ?? '').includes(wanted),
+    matchesUsualName(place, wanted),
     region.includes(wanted),
   ];
   const rank = ranks.indexOf(true);
   return rank === -1 ? null : rank;
 }
 
-function largeCityOrder(place: Place, rank: number): number {
-  if (rank < CITY_RANKS) return -1;
+// City matches, then large cities, then the rest.
+function placing(place: Place, rank: number) {
+  if (rank < CITY_RANKS) return { group: 0, rank, position: 0 };
   const position = LARGE_CITY_ZONES.indexOf(place.zone);
-  return position === -1 ? LARGE_CITY_ZONES.length : position;
+  return position === -1 ? { group: 2, rank, position: 0 } : { group: 1, rank, position };
 }
 
 export function findPlaces(places: Place[], query: string): Place[] {
@@ -153,8 +167,11 @@ export function findPlaces(places: Place[], query: string): Place[] {
   return places
     .flatMap((place) => {
       const rank = matchRank(place, wanted);
-      return rank === null ? [] : [{ place, rank, order: largeCityOrder(place, rank) }];
+      return rank === null ? [] : [{ place, ...placing(place, rank) }];
     })
-    .sort((a, b) => a.order - b.order || a.rank - b.rank || a.place.city.localeCompare(b.place.city, 'en-US'))
+    .sort(
+      (a, b) =>
+        a.group - b.group || a.rank - b.rank || a.position - b.position || a.place.city.localeCompare(b.place.city, 'en-US'),
+    )
     .map(({ place }) => place);
 }

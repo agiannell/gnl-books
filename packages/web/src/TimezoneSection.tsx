@@ -83,7 +83,8 @@ function Picker({ saved, query, onQuery }: PickerProps) {
     });
     if (!worked) return;
     flushSync(() => setPicked((latest) => (latest === chosen ? null : latest)));
-    const nothingLeftToSave = saveButton.current!.disabled;
+    // Gone if the page was left during the save.
+    const nothingLeftToSave = saveButton.current?.disabled;
     if (nothingLeftToSave) refocus(savedSentence.current, pressed);
   }
 

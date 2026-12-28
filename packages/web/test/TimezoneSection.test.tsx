@@ -114,8 +114,8 @@ describe('the time zone section of the settings', () => {
     const user = userEvent.setup();
     const s = await loaded();
     await user.type(searchBox(s), 'pacific time');
-    expect(count(s)).toBe('3 matches');
-    expect(matches(s)).toHaveLength(3);
+    expect(count(s)).toBe('5 matches');
+    expect(matches(s)).toHaveLength(5);
   });
 
   it('shows at most 8 matches and says to keep typing', async () => {
@@ -283,6 +283,28 @@ describe('the time zone section of the settings', () => {
     await waitFor(() => expect(saveButton(s).hasAttribute('data-disabled')).toBe(false));
     expect(saveButton(s).textContent).toBe('Save time zone: Tokyo');
     expect(document.activeElement).toBe(saveButton(s));
+  });
+
+  it('can be left while a save is on its way', async () => {
+    let release: (value: unknown) => void = () => {};
+    const held = new Promise((resolve) => (release = resolve));
+    renderSettings({
+      Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
+      Family: { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [] } } },
+      SettingsTimezone: zone('America/Chicago'),
+      SetTimezone: () => held,
+    });
+    const user = userEvent.setup();
+    const s = await loaded();
+    await choose(user, s, 'paris', 'Paris Europe');
+    await user.click(saveButton(s));
+    await user.click(screen.getByRole('link', { name: 'Back to who’s reading' }));
+    await screen.findByRole('link', { name: 'Parent settings' });
+    // Vitest fails the run on an error thrown after the reply, which this waits for.
+    await act(async () => {
+      release(saved('Europe/Paris'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
   });
 
   it('shows a saved zone this browser does not know, without a time', async () => {
