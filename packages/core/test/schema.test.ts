@@ -32,6 +32,23 @@ function typeChecks() {
   // @ts-expect-error not a source the schema allows
   db.insertInto('progress_events').values({ id: 'a', shelf_entry_id: 'b', source: 'sms' });
 
+  db.updateTable('reads').set({ date_started_precision: 'year', date_read_precision: null });
+  db.updateTable('shelf_entries').set({ date_started_precision: 'month', date_read_precision: 'day' });
+  db.updateTable('shelf_entries').set({ current_percent: 50, removed_at: new Date() });
+  db.updateTable('progress_events').set({ percent: null });
+
+  // @ts-expect-error not a precision
+  db.updateTable('reads').set({ date_started_precision: 'week' });
+
+  // @ts-expect-error not a precision
+  db.updateTable('reads').set({ date_read_precision: 'week' });
+
+  // @ts-expect-error not a precision
+  db.updateTable('shelf_entries').set({ date_started_precision: 'week' });
+
+  // @ts-expect-error not a precision
+  db.updateTable('shelf_entries').set({ date_read_precision: 'week' });
+
   // @ts-expect-error no such table
   db.selectFrom('sys.jobs');
 }
