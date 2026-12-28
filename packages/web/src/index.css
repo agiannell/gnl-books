@@ -79,8 +79,15 @@ body {
 }
 
 .signed-in-email,
-.adult-email {
+.adult-email,
+.question {
   overflow-wrap: anywhere;
+}
+
+/* So that the focus ring does not touch the words and buttons inside it. */
+.question {
+  border-radius: var(--radius-3);
+  outline-offset: var(--space-1);
 }
 
 /* A label above its control. */
