@@ -2,6 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { EnvelopeClosedIcon, GearIcon } from '@radix-ui/react-icons';
 import { Button, Callout, Card, Flex, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import { Link } from 'react-router';
+import ColorChooser from './ColorChooser.tsx';
 import Cover from './Cover.tsx';
 import { type LatestRead, latestReads } from './currentReads.ts';
 import PageHeading from './PageHeading.tsx';
@@ -112,6 +113,7 @@ export default function ProfilePicker({ familyName, profiles }: { familyName: st
           </Link>
         </Button>
       </Flex>
+      <ColorChooser />
     </Flex>
   );
 }

@@ -83,6 +83,13 @@ describe('Home', () => {
 
   const ADD_FAMILY = 'Add the rest of your family in Parent settings';
 
+  it('offers the colors below Parent settings', async () => {
+    renderHome(oneReader([]));
+    const settings = await screen.findByRole('link', { name: 'Parent settings' });
+    const colors = screen.getByRole('group', { name: 'Colors' });
+    expect(settings.compareDocumentPosition(colors)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('points a family of one to Settings to add the others', async () => {
     renderHome(oneReader([]));
     expect((await screen.findByRole('link', { name: ADD_FAMILY })).getAttribute('href')).toBe('/settings');
