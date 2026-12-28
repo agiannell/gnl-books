@@ -44,6 +44,10 @@ export function createDb<D = DB>({ host, user = 'admin', max = 3 }: DbConfig): K
     // Retry lives in `withTransaction`, around Kysely's own BEGIN/COMMIT.
     retry: { maxRetries: 0 },
   });
+  // Never log the error itself: it carries the client, whose settings include the database token.
+  pool.on('error', (error: Error & { code?: string }) => {
+    console.warn('Idle database connection failed', JSON.stringify({ code: error.code, message: error.message }));
+  });
   return new Kysely<D>({ dialect: new PostgresDialect({ pool }) });
 }
 
