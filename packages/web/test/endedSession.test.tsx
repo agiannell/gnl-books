@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen,waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { AuthProvider } from 'react-oidc-context';
@@ -106,9 +106,9 @@ describe('opening the app with an ended session', () => {
     const cognito = fakeTokenEndpoint(() => new Promise<Response>((resolve) => (answer = resolve)));
     const { api } = await openApp();
     await waitFor(() => expect(signOutButton().disabled).toBe(true));
+    await waitFor(() => expect(cognito).toHaveBeenCalled());
     expect(screen.getByText('Signing in…')).toBeTruthy();
     expect(api.calls).toEqual([]);
-    await waitFor(() => expect(cognito).toHaveBeenCalled());
     answer(tokens());
     await screen.findByText('picker page');
     expect(signOutButton().disabled).toBe(false);
