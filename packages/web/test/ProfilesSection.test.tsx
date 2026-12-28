@@ -435,13 +435,67 @@ describe('the readers section of the settings', () => {
       expect(screen.queryByText(/cannot be undone/)).toBeNull();
     });
 
-    it('has one confirmation open at a time', async () => {
-      renderAt('/settings', { SettingsProfiles: readers(PAT, SAM) });
+    const openSettings = async () => {
+      const api = renderAt('/settings', { SettingsProfiles: readers(PAT, SAM) });
+      const user = userEvent.setup();
+      return { api, user, opener: await screen.findByRole('button', { name: 'Delete Sam' }) };
+    };
+
+    it('only opens and closes the question on a double click', async () => {
+      const { api, user, opener } = await openSettings();
+      await user.dblClick(opener);
+      expect(screen.queryByText(/cannot be undone/)).toBeNull();
+      expect(opener.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByLabelText('Name for Sam')).toBeNull();
+      expect(names(api)).toEqual(['SettingsProfiles']);
+    });
+
+    it('answers nothing on a second Enter', async () => {
+      const { api, user, opener } = await openSettings();
+      opener.focus();
+      await user.keyboard('{Enter}{Enter}');
+      expect(document.activeElement).toBe(screen.getByRole('group', { name: /^Delete Sam and all their books\?/ }));
+      expect(names(api)).toEqual(['SettingsProfiles']);
+    });
+
+    it('gives the focus back to the button on “Keep”', async () => {
+      const { user, opener } = await openSettings();
+      await user.click(opener);
+      await user.click(screen.getByRole('button', { name: 'Keep Sam' }));
+      expect(document.activeElement).toBe(opener);
+    });
+
+    it('moves the focus to the “Readers” heading once the reader is gone', async () => {
+      renderAt('/settings', { SettingsProfiles: [readers(PAT, SAM), readers(PAT)], DeleteProfile: deleted });
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: 'Delete Sam' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, delete Sam' }));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Readers' })));
+    });
+
+    it('keeps one reader’s question open when another’s is opened', async () => {
+      const { user, opener } = await openSettings();
       await user.click(screen.getByRole('button', { name: 'Delete Pat' }));
-      expect(screen.getAllByText(/cannot be undone/)).toHaveLength(1);
-      expect(screen.getByText('Delete Pat and all their books? This cannot be undone.')).toBeTruthy();
+      await user.click(opener);
+      expect(screen.getAllByText(/cannot be undone/)).toHaveLength(2);
+    });
+
+    it('leaves the other question open when one is answered', async () => {
+      const { user, opener } = await openSettings();
+      await user.click(screen.getByRole('button', { name: 'Delete Pat' }));
+      await user.click(opener);
+      await user.click(screen.getByRole('button', { name: 'Keep Sam' }));
+      expect(screen.getByRole('group', { name: /^Delete Pat/ })).toBeTruthy();
+      expect(screen.queryByRole('group', { name: /^Delete Sam/ })).toBeNull();
+    });
+
+    it('closes the question about a reader who has become the only one', async () => {
+      renderAt('/settings', { SettingsProfiles: [readers(PAT, SAM), readers(PAT)], DeleteProfile: deleted });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Delete Pat' }));
+      await user.click(screen.getByRole('button', { name: 'Delete Sam' }));
+      await user.click(screen.getByRole('button', { name: 'Yes, delete Sam' }));
+      await waitFor(() => expect(screen.queryByText(/cannot be undone/)).toBeNull());
     });
 
     it('cannot delete the only reader', async () => {

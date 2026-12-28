@@ -388,14 +388,10 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
     onBlur: (event: FocusEvent) => setFocusInQuestion(event.currentTarget.contains(event.relatedTarget)),
   };
   const moveButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
-  const moveButton = useRef<HTMLButtonElement>(null);
   const { row: shelfButtons, hold } = useHeldPosition<HTMLDivElement>(!busy);
   const question = confirming && moveQuestion(entry.shelf, confirming, entry);
   const notice = keptFrom && keptOnReadNotice(entry.shelf, keptFrom, entry.reads.length);
-
-  useEffect(() => {
-    if (confirming) focusBelowHeader(moveButton.current);
-  }, [confirming]);
+  const asksFirst = (shelf: ShelfName) => entry.shelf === 'READ' && !keptOnReadNotice(entry.shelf, shelf, entry.reads.length);
 
   useEffect(() => {
     if (keptFrom) focusBelowHeader(showReadsButton.current);
@@ -448,7 +444,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
       setConfirming(null);
       return setKeptFrom(shelf);
     }
-    if (entry.shelf === 'READ') return setConfirming(shelf);
+    if (asksFirst(shelf)) return setConfirming(shelf);
     moveBack(shelf);
   }
 
@@ -486,11 +482,13 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
             }}
             type="button"
             variant="soft"
+            aria-expanded={asksFirst(shelf) ? confirming === shelf : undefined}
             aria-disabled={busy}
             data-disabled={busy || undefined}
             onClick={(event) => {
               if (busy) return;
               focusClicked(event);
+              if (confirming === shelf) return cancel();
               choose(shelf);
             }}
           >
@@ -501,34 +499,22 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered }:
       {asking && (
         <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
       )}
-      {confirming && (
-        <Flex {...trackFocus} direction="column" gap="2">
-          <Text size="3" role="status">
-            {question}
-          </Text>
-          <Flex gap="2">
-            {/* Not `disabled`, which could not take the focus while the page is still loading. */}
-            <Button
-              ref={moveButton}
-              type="button"
-              size="3"
-              className="below-header"
-              aria-disabled={busy || !answered}
-              data-disabled={busy || !answered || undefined}
-              onClick={() => {
-                if (busy || !answered) return;
-                // This button goes with the question; a refused save must not leave focus on the page's top.
-                shelfButtons.current?.focus({ preventScroll: true });
-                moveBack(confirming);
-              }}
-            >
-              Move it
-            </Button>
-            <Button type="button" size="3" variant="soft" color="gray" onClick={cancel}>
-              Cancel
-            </Button>
-          </Flex>
-        </Flex>
+      {confirming && question && (
+        <div {...trackFocus}>
+          <Question
+            key={confirming}
+            question={question}
+            yes="Move it"
+            no="Cancel"
+            yesUnavailable={busy || !answered}
+            onYes={() => {
+              // The question is about to go; a refused save must not leave focus on the page's top.
+              shelfButtons.current?.focus({ preventScroll: true });
+              moveBack(confirming);
+            }}
+            onNo={cancel}
+          />
+        </div>
       )}
       {notice && (
         <Flex {...trackFocus} direction="column" gap="2">

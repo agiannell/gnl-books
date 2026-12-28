@@ -239,8 +239,9 @@ describe('SearchPage', () => {
     const user = await search('title');
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
-    expect(screen.getByRole('status').textContent).toBe('Move it from Read to Want to read? It won’t count as read any more.');
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Move it' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('group', { name: 'Move it from Read to Want to read? It won’t count as read any more.' }),
+    );
     expect(variablesOf(api, 'AddToShelf')).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Move it' }));
     expect(await screen.findByText('Moved to Want to read')).toBeTruthy();
@@ -285,6 +286,29 @@ describe('SearchPage', () => {
     expect(api.calls.map((c) => c.operationName)).not.toContain('AddToShelf');
   });
 
+  const openShelved = async () => {
+    const api = renderAt('/p/p-2/search', { SearchShelf: shelfOf(['s-1', 'READ']), SearchBooks: results(hit('s-1')) });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    return { api, user, opener: screen.getByRole('button', { name: 'Want to read' }) };
+  };
+
+  it('only opens and closes the move question on a double click', async () => {
+    const { api, user, opener } = await openShelved();
+    await user.dblClick(opener);
+    expect(screen.queryByRole('button', { name: 'Move it' })).toBeNull();
+    expect(opener.getAttribute('aria-expanded')).toBe('false');
+    expect(api.calls.map((c) => c.operationName)).not.toContain('ImportBook');
+  });
+
+  it('answers nothing on a second Enter at the move question', async () => {
+    const { api, user, opener } = await openShelved();
+    opener.focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: /^Move it from Read to Want to read\?/ }));
+    expect(api.calls.map((c) => c.operationName)).not.toContain('ImportBook');
+  });
+
   it('moves to the shelf picked last when the choice changes while asking', async () => {
     const api = renderAt('/p/p-2/search', {
       SearchShelf: shelfOf(['s-1', 'READ']),
@@ -296,7 +320,7 @@ describe('SearchPage', () => {
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Want to read' }));
     await user.click(screen.getByRole('button', { name: 'Reading now' }));
-    expect(screen.getByRole('status').textContent).toMatch(/^Move it from Read to Reading now\?/);
+    expect(document.activeElement).toBe(screen.getByRole('group', { name: /^Move it from Read to Reading now\?/ }));
     await user.click(screen.getByRole('button', { name: 'Move it' }));
     await screen.findByText('Moved to Reading now');
     expect(variablesOf(api, 'AddToShelf')).toEqual([

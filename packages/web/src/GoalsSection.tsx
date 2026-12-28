@@ -1,13 +1,15 @@
 import type { ApolloCache } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { Button, Flex, Strong, Text, TextField } from '@radix-ui/themes';
-import { type FormEvent, type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
 import { type GoalSummary, REMOVE_GOAL, SET_GOAL, SETTINGS_GOALS, type SettingsGoalsData } from './queries.ts';
 import Question from './Question.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
+import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
+import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 
 // The API's limits on a goal's year (packages/core/src/goals.ts).
 const MIN_YEAR = 2000;
@@ -67,25 +69,38 @@ function GoalForm({ profileId, name, year, goal, edit, busy, onSaving, children 
   );
 }
 
-function Goal({ reader, year, edit, busy, asking, problem, onAsk, onKeep, onRemove, onSaving, lineRef, removeRef }: {
+function Goal({ reader, year, edit, busy, problem, onClearProblem, onRemove }: {
   reader: Reader;
   year: number;
   edit: Edit;
   busy: boolean;
-  asking: boolean;
   problem: string | null;
-  onAsk: () => void;
-  onKeep: () => void;
+  onClearProblem: () => void;
   onRemove: () => void;
-  onSaving: () => void;
-  lineRef: Ref<HTMLDivElement>;
-  removeRef: Ref<HTMLButtonElement>;
 }) {
   const { id, name, goal } = reader;
+  const [askedAbout, setAskedAbout] = useState<string | null>(null);
+  if (askedAbout && askedAbout !== goalKey(reader, year)) setAskedAbout(null);
+  const asking = askedAbout !== null;
+  const line = useRef<HTMLDivElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  useFocusAfterQuestion(asking, () => line.current);
+
+  function ask() {
+    onClearProblem();
+    setAskedAbout(goalKey(reader, year));
+  }
+
+  function keep() {
+    focusBelowHeader(removeButton.current);
+    onClearProblem();
+    setAskedAbout(null);
+  }
+
   return (
     <li>
       <Flex direction="column" gap="2">
-        <Text ref={lineRef} as="div" size="4" className="below-header" tabIndex={-1}>
+        <Text ref={line} as="div" size="4" className="below-header" tabIndex={-1}>
           <Strong>{name}</Strong>: {goal ? `${goal.booksRead} of ${books(goal.target)} read` : 'no goal'}
         </Text>
         {/* Reset the box when the saved goal (or the year) changes. */}
@@ -97,13 +112,13 @@ function Goal({ reader, year, edit, busy, asking, problem, onAsk, onKeep, onRemo
           goal={goal}
           edit={edit}
           busy={busy}
-          onSaving={onSaving}
+          onSaving={onClearProblem}
         >
           {/* Stays while asking, or "Set goal" would slide under a second press. */}
           {goal && (
             // Not `disabled`, which would drop the focus while another change is on its way.
             <Button
-              ref={removeRef}
+              ref={removeButton}
               type="button"
               size="3"
               variant="soft"
@@ -111,7 +126,7 @@ function Goal({ reader, year, edit, busy, asking, problem, onAsk, onKeep, onRemo
               aria-expanded={asking}
               aria-disabled={busy}
               data-disabled={busy || undefined}
-              onClick={() => !busy && (asking ? onKeep() : onAsk())}
+              onClick={() => !busy && (asking ? keep() : ask())}
             >
               Remove goal for {name}
             </Button>
@@ -124,7 +139,7 @@ function Goal({ reader, year, edit, busy, asking, problem, onAsk, onKeep, onRemo
             no={`Keep ${name}’s goal`}
             busy={busy}
             onYes={onRemove}
-            onNo={onKeep}
+            onNo={keep}
           />
         )}
         {problem && <Alert>{problem}</Alert>}
@@ -143,40 +158,16 @@ export default function GoalsSection() {
   const { edit, busy, error: editError } = useEdit();
   const year = pickedYear ?? (data ? Number(data.family.today.slice(0, 4)) : null);
 
-  const [asking, setAsking] = useState<{ profileId: string; goalKey: string } | null>(null);
-  // Kept here, so that it outlasts a question closed by the reload after a refusal.
-  const [problem, setProblem] = useState<{ profileId: string; year: number; message: string } | null>(null);
-  if (asking && !data?.family.profiles.some((reader) => goalKey(reader, year) === asking.goalKey)) setAsking(null);
+  // Kept here, so that it outlasts the rows, which go while another year loads.
+  const [problems, setProblems] = useState<Record<string, { year: number; message: string } | undefined>>({});
+  const setProblemOf = (profileId: string, problem?: { year: number; message: string }) =>
+    setProblems((all) => ({ ...all, [profileId]: problem }));
 
   const heading = useRef<HTMLHeadingElement>(null);
-  const lines = useRef(new Map<string, HTMLDivElement | null>());
-  const removeButtons = useRef(new Map<string, HTMLButtonElement | null>());
-  const askedAbout = useRef<string | null>(null);
-  const kept = useRef(false);
-
-  // An effect, because what takes the focus is only there once the question has gone.
-  useEffect(() => {
-    const closed = askedAbout.current;
-    askedAbout.current = asking?.profileId ?? null;
-    if (asking || !closed) return;
-    const target = kept.current ? removeButtons.current.get(closed) : lines.current.get(closed);
-    kept.current = false;
-    if (document.activeElement === document.body) focusBelowHeader(target ?? heading.current);
-  }, [asking]);
-
-  function ask(reader: Reader) {
-    setProblem(null);
-    setAsking({ profileId: reader.id, goalKey: goalKey(reader, year) });
-  }
-
-  function keep() {
-    kept.current = true;
-    setProblem(null);
-    setAsking(null);
-  }
+  useFocusWhenFewer(data?.family.profiles.length, () => heading.current);
 
   async function remove(profileId: string, goalYear: number) {
-    setProblem(null);
+    setProblemOf(profileId);
     // The saved copy loses the goal at once, so it cannot be asked about again before the reload answers.
     const update = (cache: ApolloCache) =>
       cache.updateQuery<SettingsGoalsData>({ query: SETTINGS_GOALS, variables: { year: pickedYear } }, (saved) =>
@@ -191,7 +182,7 @@ export default function GoalsSection() {
       );
     await edit(
       { mutation: REMOVE_GOAL, variables: { profileId, year: goalYear }, update, refetchQueries: [SETTINGS_GOALS] },
-      (message) => setProblem({ profileId, year: goalYear, message }),
+      (message) => setProblemOf(profileId, { year: goalYear, message }),
     );
   }
 
@@ -212,23 +203,21 @@ export default function GoalsSection() {
       {!error && !data && <Loading />}
       {data && year !== null && (
         <ul className="card-list divided-list">
-          {data.family.profiles.map((reader) => (
-            <Goal
-              key={reader.id}
-              reader={reader}
-              year={year}
-              edit={edit}
-              busy={busy}
-              asking={asking?.profileId === reader.id}
-              problem={problem?.profileId === reader.id && problem.year === year ? problem.message : null}
-              onAsk={() => ask(reader)}
-              onKeep={keep}
-              onRemove={() => void remove(reader.id, year)}
-              onSaving={() => setProblem(null)}
-              lineRef={(line) => void lines.current.set(reader.id, line)}
-              removeRef={(button) => void removeButtons.current.set(reader.id, button)}
-            />
-          ))}
+          {data.family.profiles.map((reader) => {
+            const problem = problems[reader.id];
+            return (
+              <Goal
+                key={reader.id}
+                reader={reader}
+                year={year}
+                edit={edit}
+                busy={busy}
+                problem={problem?.year === year ? problem.message : null}
+                onClearProblem={() => setProblemOf(reader.id)}
+                onRemove={() => void remove(reader.id, year)}
+              />
+            );
+          })}
         </ul>
       )}
       {editError && <Alert>{editError}</Alert>}

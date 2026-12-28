@@ -936,20 +936,40 @@ describe('BookPage', () => {
     it('asks before moving a read book back, naming the finish date that will go', async () => {
       const { api } = await openRead();
       expect(screen.getByText(/finish date, Feb 14, 2026, will be removed/)).toBeTruthy();
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Move it' }));
+      expect(document.activeElement).toBe(question());
       expect(names(api)).not.toContain('AddToShelf');
     });
+
+    const question = () => screen.getByRole('group', { name: /^Move it from Read to Want to read\?/ });
 
     it('scrolls to the question no further than needed', async () => {
       const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
       const focus = vi.spyOn(HTMLElement.prototype, 'focus');
       await openRead();
-      const moveIt = screen.getByRole('button', { name: 'Move it' });
-      expect(focus.mock.calls[focus.mock.contexts.indexOf(moveIt)]).toEqual([{ preventScroll: true }]);
-      expect(scroll.mock.contexts).toContain(moveIt);
+      expect(focus.mock.calls[focus.mock.contexts.indexOf(question())]).toEqual([{ preventScroll: true }]);
+      await waitFor(() => expect(scroll.mock.contexts).toContain(question()));
       expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
       scroll.mockRestore();
       focus.mockRestore();
+    });
+
+    it('only opens and closes the question on a double click', async () => {
+      const { api, user } = await openRead();
+      const opener = screen.getByRole('button', { name: 'Want to read' });
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await user.dblClick(opener);
+      expect(opener.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('button', { name: 'Move it' })).toBeNull();
+      expect(names(api)).not.toContain('AddToShelf');
+    });
+
+    it('answers nothing on a second Enter', async () => {
+      const { api, user } = await openRead();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      screen.getByRole('button', { name: 'Want to read' }).focus();
+      await user.keyboard('{Enter}{Enter}');
+      expect(document.activeElement).toBe(question());
+      expect(names(api)).not.toContain('AddToShelf');
     });
 
     it('moves it once confirmed, keeping focus in the panel', async () => {

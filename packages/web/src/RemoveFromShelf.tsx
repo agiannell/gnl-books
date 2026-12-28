@@ -1,8 +1,10 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { focusBelowHeader } from './focus.ts';
 import { useParentSession } from './ParentSessionProvider.tsx';
 import { REMOVE_FROM_SHELF } from './queries.ts';
+import Question from './Question.tsx';
 import type { InTurn } from './turns.ts';
 import { Alert, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
@@ -32,6 +34,12 @@ export default function RemoveFromShelf({
   const { unlocked } = useParentSession();
   const { edit, busy, error } = useEdit(inTurn);
   const [confirming, setConfirming] = useState(false);
+  const removeButton = useRef<HTMLButtonElement>(null);
+
+  function keep() {
+    focusBelowHeader(removeButton.current);
+    setConfirming(false);
+  }
 
   // If the unlock runs out, the question goes with it: coming back to the page after unlocking again must not
   // find a half-answered "are you sure" waiting. (State adjusted while rendering, as React advises, rather than in an effect.)
@@ -62,26 +70,35 @@ export default function RemoveFromShelf({
             <Link to="/settings">Go to Settings</Link>
           </Button>
         </Flex>
-      ) : confirming ? (
-        <Flex direction="column" gap="3" align="start">
-          <Text color="red">
-            Remove “{title}” from {readerName}’s shelf? Its rating, review and reading history go too. This cannot be undone.
-          </Text>
-          <Flex gap="3" wrap="wrap">
-            <Button type="button" color="red" size="3" disabled={busy} onClick={() => void remove()}>
-              Yes, remove it
-            </Button>
-            <Button type="button" variant="soft" color="gray" size="3" disabled={busy} onClick={() => setConfirming(false)}>
-              Keep it
-            </Button>
-          </Flex>
-        </Flex>
       ) : (
         <Flex direction="column" gap="3" align="start">
           <Text color="gray">Take this book off {readerName}’s shelf, with its rating, review and reading history.</Text>
-          <Button type="button" color="red" variant="soft" size="3" onClick={() => setConfirming(true)}>
+          {/* Not `disabled`, which would drop the focus while the book is removed. */}
+          <Button
+            ref={removeButton}
+            type="button"
+            color="red"
+            variant="soft"
+            size="3"
+            className="below-header"
+            aria-expanded={confirming}
+            aria-disabled={busy}
+            data-disabled={busy || undefined}
+            onClick={() => !busy && (confirming ? keep() : setConfirming(true))}
+          >
             Remove from shelf
           </Button>
+          {confirming && (
+            <Question
+              question={`Remove “${title}” from ${readerName}’s shelf? Its rating, review and reading history go too. This cannot be undone.`}
+              yes="Yes, remove it"
+              no="Keep it"
+              busy={busy}
+              danger
+              onYes={() => void remove()}
+              onNo={keep}
+            />
+          )}
         </Flex>
       )}
       {error && <Alert>{error}</Alert>}

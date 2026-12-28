@@ -207,10 +207,30 @@ describe('“Read it again”', () => {
     await user.click(button('Stop reading it again'));
 
     expect(screen.getByText('Stop reading it again? It goes back to Read, with its earlier reads.')).toBeTruthy();
-    expect(focused()).toBe(button('Stop'));
+    expect(focused()).toBe(screen.getByRole('group', { name: /^Stop reading it again\?/ }));
     expect(sent(api, 'StopReadingAgain')).toEqual([]);
     await user.click(button('Stop'));
     await waitFor(() => expect(focused()).toBe(button('Read it again')));
+  });
+
+  it('only opens and closes the question on a double click', async () => {
+    const { api, user } = await open('CURRENTLY_READING', once, {}, { currentPage: 30 });
+
+    await user.dblClick(button('Stop reading it again'));
+
+    expect(noButton('Stop')).toBeNull();
+    expect(button('Stop reading it again').getAttribute('aria-expanded')).toBe('false');
+    expect(sent(api, 'StopReadingAgain')).toEqual([]);
+  });
+
+  it('answers nothing on a second Enter', async () => {
+    const { api, user } = await open('CURRENTLY_READING', once, {}, { currentPage: 30 });
+
+    button('Stop reading it again').focus();
+    await user.keyboard('{Enter}{Enter}');
+
+    expect(focused()).toBe(screen.getByRole('group', { name: /^Stop reading it again\?/ }));
+    expect(sent(api, 'StopReadingAgain')).toEqual([]);
   });
 
   it('is left as it was on “Keep reading”', async () => {
@@ -383,11 +403,90 @@ describe('removing a read', () => {
 
     await user.click(button(remove));
     expect(screen.getByText('Remove the read finished Mar 5, 2026?')).toBeTruthy();
-    expect(focused()).toBe(button('Remove it'));
+    expect(focused()).toBe(screen.getByRole('group', { name: 'Remove the read finished Mar 5, 2026?' }));
     await user.click(button('Keep it'));
 
     expect(focused()).toBe(button(remove));
     expect(sent(api, 'RemoveRead')).toEqual([]);
+  });
+
+  it('only opens and closes the question on a double click', async () => {
+    const { api, user } = await open('READ', twice);
+
+    await user.dblClick(button(remove));
+
+    expect(noButton('Remove it')).toBeNull();
+    expect(button(remove).getAttribute('aria-expanded')).toBe('false');
+    expect(sent(api, 'RemoveRead')).toEqual([]);
+  });
+
+  it('answers nothing on a second Enter', async () => {
+    const { api, user } = await open('READ', twice);
+
+    button(remove).focus();
+    await user.keyboard('{Enter}{Enter}');
+
+    expect(focused()).toBe(screen.getByRole('group', { name: 'Remove the read finished Mar 5, 2026?' }));
+    expect(sent(api, 'RemoveRead')).toEqual([]);
+  });
+
+  const other = 'Remove the read finished Feb 14, 2025';
+  const questions = () => screen.queryAllByRole('group', { name: /^Remove the read/ });
+
+  it('keeps one read’s question open when another’s is opened', async () => {
+    const { user } = await open('READ', twice);
+
+    await user.click(button(remove));
+    await user.click(button(other));
+
+    expect(questions()).toHaveLength(2);
+  });
+
+  it('leaves the other question open when one is answered', async () => {
+    const { user } = await open('READ', twice);
+
+    await user.click(button(remove));
+    await user.click(button(other));
+    await user.click(screen.getAllByRole('button', { name: 'Keep it' })[1]!);
+
+    expect(questions()).toEqual([screen.getByRole('group', { name: 'Remove the read finished Mar 5, 2026?' })]);
+  });
+
+  it('keeps a refusal on another line when asking about a read, so no button moves', async () => {
+    const { user } = await open('READ', twice, { RemoveRead: refusal('Read not found', 'NOT_FOUND') });
+    await user.click(button(remove));
+    await user.click(button('Remove it'));
+    await screen.findByRole('alert');
+
+    await user.click(button(other));
+    await user.click(button(other));
+
+    expect(screen.getByRole('alert').textContent).toBe('Read not found');
+  });
+
+  it('does not bring back a date form after the list of reads has gone', async () => {
+    const { user } = await open('READ', twice, {
+      RemoveRead: reply('removeRead', 'READ', once),
+      ReadAgain: reply('readAgain', 'CURRENTLY_READING', once),
+    });
+    await user.click(button('Change dates of the read finished Feb 14, 2025'));
+    await user.click(button(remove));
+    await user.click(button('Remove it'));
+    await waitFor(() => expect(within(region('Earlier reads')!).queryByRole('list')).toBeNull());
+
+    await user.click(button('Read it again'));
+
+    await waitFor(() => expect(button(other)).toBeTruthy());
+    expect(noButton('Done')).toBeNull();
+  });
+
+  it('keeps a date form open when asking about another read, so no button moves', async () => {
+    const { user } = await open('READ', twice);
+    await user.click(button('Change dates of the read finished Mar 5, 2026'));
+
+    await user.click(button('Remove the read finished Feb 14, 2025'));
+
+    expect(button('Done')).toBeTruthy();
   });
 
   it('leaves a book with one read looking as such a book does, with focus nearby', async () => {

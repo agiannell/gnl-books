@@ -132,6 +132,36 @@ describe('removing a book from a shelf', () => {
       expect(operations(r)).toEqual(['BookPage']);
     });
 
+    const openUnlocked = async () => {
+      const r = renderAt(PATH, { BookPage: profile([entry()]) }, { unlocked: true });
+      const c = await card();
+      const opener = await c.findByRole('button', { name: 'Remove from shelf' });
+      return { r, c, opener, user: userEvent.setup() };
+    };
+
+    it('only opens and closes the question on a double click', async () => {
+      const { r, c, opener, user } = await openUnlocked();
+      await user.dblClick(opener);
+      expect(c.queryByRole('button', { name: 'Yes, remove it' })).toBeNull();
+      expect(opener.getAttribute('aria-expanded')).toBe('false');
+      expect(operations(r)).toEqual(['BookPage']);
+    });
+
+    it('answers nothing on a second Enter', async () => {
+      const { r, c, opener, user } = await openUnlocked();
+      opener.focus();
+      await user.keyboard('{Enter}{Enter}');
+      expect(document.activeElement).toBe(c.getByRole('group', { name: /cannot be undone/ }));
+      expect(operations(r)).toEqual(['BookPage']);
+    });
+
+    it('gives the focus back to the button on “Keep it”', async () => {
+      const { c, opener, user } = await openUnlocked();
+      await user.click(opener);
+      await user.click(c.getByRole('button', { name: 'Keep it' }));
+      expect(document.activeElement).toBe(opener);
+    });
+
     it('removes that entry with the parent token, and goes back to the reader’s shelves without the book', async () => {
       const r = renderAt(
         PATH,
@@ -242,8 +272,11 @@ describe('removing a book from a shelf', () => {
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
-      await waitFor(() => expect((c.getByRole('button', { name: 'Yes, remove it' }) as HTMLButtonElement).disabled).toBe(true));
-      expect((c.getByRole('button', { name: 'Keep it' }) as HTMLButtonElement).disabled).toBe(true);
+      const off = (name: string) => c.getByRole('button', { name }).getAttribute('aria-disabled') === 'true';
+      await waitFor(() => expect(off('Yes, remove it')).toBe(true));
+      expect(off('Keep it')).toBe(true);
+      expect(off('Remove from shelf')).toBe(true);
+      await user.click(c.getByRole('button', { name: 'Remove from shelf' }));
       await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
       expect(r.api.calls.filter((x) => x.operationName === 'RemoveFromShelf')).toHaveLength(1);
       release(removed);

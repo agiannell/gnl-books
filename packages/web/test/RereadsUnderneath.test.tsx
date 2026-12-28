@@ -87,6 +87,7 @@ const noButton = (name: string | RegExp) => screen.queryByRole('button', { name 
 const open = () => screen.findByRole('heading', { name: 'Dog Man' });
 const sent = (api: ReturnType<typeof fakeApi>, operation: string) => api.calls.filter((call) => call.operationName === operation);
 const moveGroup = () => screen.getByRole('group', { name: 'Move to' });
+const question = (name: RegExp) => screen.getByRole('group', { name });
 
 describe('a question about a book whose reads then change', () => {
   it('is closed when the reader adds an earlier read, so the latest is not removed', async () => {
@@ -106,7 +107,7 @@ describe('a question about a book whose reads then change', () => {
     const { api, client, user } = renderAt({ BookPage: bookPage(once) });
     await open();
     await user.click(button('Want to read'));
-    expect(document.activeElement).toBe(button('Move it'));
+    expect(document.activeElement).toBe(question(/^Move it from/));
 
     await changedElsewhere(client, twice);
 
@@ -148,7 +149,7 @@ describe('a question about a book whose reads then change', () => {
     const { api, client, user } = renderAt({ BookPage: bookPage(before) });
     await open();
     await user.click(button(name));
-    expect(document.activeElement).toBe(button('Remove it'));
+    expect(document.activeElement).toBe(question(/^Remove .*\?$/));
 
     await changedElsewhere(client, after);
 
@@ -221,7 +222,7 @@ describe('a saved copy of the page', () => {
     const { api, user } = renderAt({ BookPage: page.handler, AddToShelf: reply('addToShelf', []) }, once);
     await open();
     await user.click(button('Want to read'));
-    expect(document.activeElement).toBe(button('Move it'));
+    expect(document.activeElement).toBe(question(/^Move it from/));
 
     expect(unavailable('Move it')).toBe(true);
     await user.click(button('Move it'));
@@ -243,6 +244,16 @@ describe('a saved copy of the page', () => {
 
     await page.release(bookPage(twice));
     await waitFor(() => expect(unavailable('Remove it')).toBe(false));
+  });
+
+  it('lets “Keep it” work before the answer is in', async () => {
+    const { user } = renderAt({ BookPage: held().handler }, twice);
+    await open();
+
+    await user.click(button('Remove the read finished Mar 5, 2026'));
+    await user.click(button('Keep it'));
+
+    expect(noButton('Remove it')).toBeNull();
   });
 
   it('keeps “Remove it” unavailable when the answer is a failure, until a later one arrives', async () => {

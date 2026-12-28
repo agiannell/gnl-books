@@ -6,6 +6,7 @@ import FinishQuestion from './FinishQuestion.tsx';
 import { focusBelowHeader } from './focus.ts';
 import { formatDate, timesRead } from './format.ts';
 import { ADD_READ, type BookPageEntry, type Read, REMOVE_READ, SET_READ_DATES } from './queries.ts';
+import Question from './Question.tsx';
 import { Alert, Confirmation, Panel } from './ui.tsx';
 import { dropCachedGoals, type Edit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
@@ -38,40 +39,6 @@ function undatedText(undated: number, alone: boolean): string {
   return undated === 1 ? 'Date not known' : 'Dates not known';
 }
 
-function RemoveQuestion({ question, unavailable, onRemove, onKeep }: {
-  question: string;
-  unavailable: boolean;
-  onRemove: () => void;
-  onKeep: () => void;
-}) {
-  const removeButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => focusBelowHeader(removeButton.current), []);
-  return (
-    <Flex direction="column" gap="2">
-      <Text size="3" role="status">
-        {question}
-      </Text>
-      <Flex gap="2">
-        {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-        <Button
-          ref={removeButton}
-          type="button"
-          size="3"
-          className="below-header"
-          aria-disabled={unavailable}
-          data-disabled={unavailable || undefined}
-          onClick={() => !unavailable && onRemove()}
-        >
-          Remove it
-        </Button>
-        <Button type="button" size="3" variant="soft" color="gray" onClick={onKeep}>
-          Keep it
-        </Button>
-      </Flex>
-    </Flex>
-  );
-}
-
 export default function ReadsPanel({ entry, profileId, edit, busy, answered, listRef, onReadsChanging, onPanelGone }: {
   entry: BookPageEntry;
   profileId: string;
@@ -84,8 +51,8 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   onPanelGone: () => void;
 }) {
   const [editing, setEditing] = useState<{ id: string; order: string[] } | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [sendingRemoval, setSendingRemoval] = useState(false);
+  const [removing, setRemoving] = useState<string[]>([]);
+  const [sendingRemoval, setSendingRemoval] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('pick-a-date');
   const [problem, setProblem] = useState<{ line: string; message: string } | null>(null);
@@ -112,10 +79,17 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   if (readsNow !== readsBefore) {
     setReadsBefore(readsNow);
     // A refused removal reloads the reads, and its question stays to ask about them as they are.
-    if (removing && !sendingRemoval) {
-      setRemoving(null);
+    const staying = removing.filter((line) => line === sendingRemoval);
+    if (staying.length < removing.length) {
+      setRemoving(staying);
       setFocusNext('add');
     }
+  }
+
+  // Or a form or a question would be back when the list is.
+  if (!listed && (editing || removing.length > 0)) {
+    setEditing(null);
+    setRemoving([]);
   }
 
   // An effect, because the button to focus is only there once React has rendered.
@@ -136,7 +110,6 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   function startOver() {
     setProblem(null);
     setAnnouncement('');
-    setRemoving(null);
     setEditing(null);
     setAsking(false);
   }
@@ -152,20 +125,27 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     if (await edit({ mutation: ADD_READ, variables, update }, reportAt('add'))) setAnnouncement(timesRead(count));
   }
 
+  const stopAsking = (line: string) => setRemoving((lines) => lines.filter((asked) => asked !== line));
+
+  // A refusal further up stays: taking it away would move the button that was pressed.
+  function clearProblemFrom(line: string) {
+    if (problemAt === line || problemAt === 'add') setProblem(null);
+  }
+
   async function remove(line: string, read: Read) {
-    setProblem(null);
+    clearProblemFrom(line);
     const left = reads.length - 1;
     // With no read left off Read, the panel goes, and there is nothing here to hold.
     const panelStays = onRead || left > 0;
     if (panelStays) hold();
     const seenDates = { dateStarted: read.dateStarted, dateRead: read.dateRead };
     const change = { mutation: REMOVE_READ, variables: { readId: read.id, seenDates }, update };
-    setSendingRemoval(true);
+    setSendingRemoval(line);
     const removed = await edit(change, reportAt(line));
-    setSendingRemoval(false);
+    setSendingRemoval(null);
     if (!removed) return setFocusNext(`remove-${line}`);
 
-    setRemoving(null);
+    stopAsking(line);
     setAnnouncement(left > 0 ? `Read removed. ${timesRead(left)}` : 'Read removed');
     if (panelStays) setFocusNext('add');
     else onPanelGone();
@@ -182,8 +162,9 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     );
   }
 
-  function correct(read: Read) {
+  function correct(line: string, read: Read) {
     startOver();
+    stopAsking(line);
     setEditing({ id: read.id, order: reads.map(({ id }) => id) });
   }
 
@@ -193,43 +174,58 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   }
 
   function keep(line: string) {
-    setRemoving(null);
-    setProblem(null);
+    stopAsking(line);
+    clearProblemFrom(line);
     setFocusNext(`remove-${line}`);
   }
 
   function actions(line: string, read: Read, changeLabel: string, removeLabel: string, named?: string) {
-    if (removing === line) {
-      const name = line === UNDATED && undated.length > 1 ? 'one of the reads with no date' : readName(read);
-      return <RemoveQuestion question={`Remove ${name}?`} unavailable={busy || !answered} onRemove={() => void remove(line, read)} onKeep={() => keep(line)} />;
-    }
+    const asked = removing.includes(line);
+    const name = line === UNDATED && undated.length > 1 ? 'one of the reads with no date' : readName(read);
     return (
-      <Flex gap="2" wrap="wrap">
-        <Button
-          ref={buttonRef(`change-${line}`)}
-          type="button"
-          variant="soft"
-          className="below-header"
-          aria-label={named && `${changeLabel} of ${named}`}
-          onClick={() => correct(read)}
-        >
-          {changeLabel}
-        </Button>
-        <Button
-          ref={buttonRef(`remove-${line}`)}
-          type="button"
-          variant="soft"
-          color="gray"
-          className="below-header"
-          aria-label={named && `${removeLabel} ${named}`}
-          onClick={() => {
-            startOver();
-            setRemoving(line);
-          }}
-        >
-          {removeLabel}
-        </Button>
-      </Flex>
+      <>
+        <Flex gap="2" wrap="wrap">
+          <Button
+            ref={buttonRef(`change-${line}`)}
+            type="button"
+            variant="soft"
+            className="below-header"
+            aria-label={named && `${changeLabel} of ${named}`}
+            onClick={() => correct(line, read)}
+          >
+            {changeLabel}
+          </Button>
+          <Button
+            ref={buttonRef(`remove-${line}`)}
+            type="button"
+            variant="soft"
+            color="gray"
+            className="below-header"
+            aria-label={named && `${removeLabel} ${named}`}
+            aria-expanded={asked}
+            onClick={() => {
+              if (asked) return keep(line);
+              // Not `startOver`: closing a form above would move this button.
+              clearProblemFrom(line);
+              setAnnouncement('');
+              setAsking(false);
+              setRemoving((lines) => [...lines, line]);
+            }}
+          >
+            {removeLabel}
+          </Button>
+        </Flex>
+        {asked && (
+          <Question
+            question={`Remove ${name}?`}
+            yes="Remove it"
+            no="Keep it"
+            yesUnavailable={busy || !answered}
+            onYes={() => void remove(line, read)}
+            onNo={() => keep(line)}
+          />
+        )}
+      </>
     );
   }
 

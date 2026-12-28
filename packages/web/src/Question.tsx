@@ -5,14 +5,17 @@ import { focusWithoutScrolling } from './focus.ts';
 // The usual longest gap between the two halves of a double press.
 const DOUBLE_PRESS_MS = 500;
 
-export default function Question({ question, yes, no, busy, onYes, onNo }: {
+export default function Question({ question, yes, no, busy = false, yesUnavailable = false, danger = false, onYes, onNo }: {
   question: string;
   yes: string;
   no: string;
-  busy: boolean;
+  busy?: boolean;
+  yesUnavailable?: boolean;
+  danger?: boolean;
   onYes: () => void;
   onNo: () => void;
 }) {
+  const yesOff = busy || yesUnavailable;
   const questionId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -27,12 +30,19 @@ export default function Question({ question, yes, no, busy, onYes, onNo }: {
     // The question takes the focus rather than "yes", so that a second Enter answers nothing.
     <div ref={group} className="below-header question" role="group" aria-labelledby={questionId} tabIndex={-1}>
       <Flex direction="column" gap="3" align="start">
-        <Text as="p" size="3" id={questionId}>
+        <Text as="p" size="3" id={questionId} color={danger ? 'red' : undefined}>
           {question}
         </Text>
         <Flex gap="3" wrap="wrap">
           {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-          <Button type="button" size="3" aria-disabled={busy} data-disabled={busy || undefined} onClick={() => !busy && onYes()}>
+          <Button
+            type="button"
+            size="3"
+            color={danger ? 'red' : undefined}
+            aria-disabled={yesOff}
+            data-disabled={yesOff || undefined}
+            onClick={() => !yesOff && onYes()}
+          >
             {yes}
           </Button>
           <Button

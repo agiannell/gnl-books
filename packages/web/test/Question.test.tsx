@@ -40,4 +40,14 @@ describe('a question asked in place', () => {
     const { onYes, onNo } = await pressBoth(true);
     expect([onYes.mock.calls.length, onNo.mock.calls.length]).toEqual([0, 0]);
   });
+
+  it('takes “no” but not “yes” while “yes” is unavailable', async () => {
+    const onYes = vi.fn();
+    const onNo = vi.fn();
+    render(<Question question="Remove it?" yes="Yes" no="No" yesUnavailable onYes={onYes} onNo={onNo} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Yes' }));
+    await user.click(screen.getByRole('button', { name: 'No' }));
+    expect([onYes.mock.calls.length, onNo.mock.calls.length]).toEqual([0, 1]);
+  });
 });

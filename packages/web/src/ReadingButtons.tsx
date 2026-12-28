@@ -1,6 +1,7 @@
-import { Button, Flex, Text } from '@radix-ui/themes';
-import { type MouseEvent, type Ref, useEffect, useRef, useState } from 'react';
+import { Button, Flex } from '@radix-ui/themes';
+import { type MouseEvent, type Ref, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
+import Question from './Question.tsx';
 import { Alert } from './ui.tsx';
 
 type Press = (reportFailure: (message: string) => void) => void;
@@ -55,21 +56,14 @@ export function StopReadingAgain({ stop, busy, pageLogged, onAsk }: {
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
-  const confirmButton = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (confirming) focusBelowHeader(confirmButton.current);
-  }, [confirming]);
-
-  function send(event: MouseEvent<HTMLButtonElement>) {
-    if (busy) return;
-    event.currentTarget.focus({ preventScroll: true });
+  function send() {
     setProblem(null);
     stop(setProblem);
   }
 
   function keepReading() {
-    stopButton.current?.focus({ preventScroll: true });
+    focusBelowHeader(stopButton.current);
     setConfirming(false);
   }
 
@@ -81,10 +75,17 @@ export function StopReadingAgain({ stop, busy, pageLogged, onAsk }: {
         size="3"
         variant="soft"
         color="gray"
+        className="below-header"
+        aria-expanded={pageLogged ? confirming : undefined}
         aria-disabled={busy}
         data-disabled={busy || undefined}
         onClick={(event) => {
-          if (!pageLogged) return send(event);
+          if (confirming) return keepReading();
+          if (!pageLogged) {
+            if (busy) return;
+            event.currentTarget.focus({ preventScroll: true });
+            return send();
+          }
           onAsk();
           setConfirming(true);
         }}
@@ -92,27 +93,14 @@ export function StopReadingAgain({ stop, busy, pageLogged, onAsk }: {
         Stop reading it again
       </Button>
       {confirming && (
-        <Flex direction="column" gap="2">
-          <Text size="3" role="status">
-            Stop reading it again? It goes back to Read, with its earlier reads.
-          </Text>
-          <Flex gap="2">
-            <Button
-              ref={confirmButton}
-              type="button"
-              size="3"
-              className="below-header"
-              aria-disabled={busy}
-              data-disabled={busy || undefined}
-              onClick={send}
-            >
-              Stop
-            </Button>
-            <Button type="button" size="3" variant="soft" color="gray" onClick={keepReading}>
-              Keep reading
-            </Button>
-          </Flex>
-        </Flex>
+        <Question
+          question="Stop reading it again? It goes back to Read, with its earlier reads."
+          yes="Stop"
+          no="Keep reading"
+          yesUnavailable={busy}
+          onYes={send}
+          onNo={keepReading}
+        />
       )}
       {problem && <Alert>{problem}</Alert>}
     </Flex>
