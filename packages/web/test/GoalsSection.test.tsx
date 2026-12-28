@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -56,7 +56,7 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
       </ParentSessionProvider>
     </ApolloProvider>,
   );
-  return api;
+  return Object.assign(api, { client });
 };
 
 const section = async () => within(await screen.findByRole('region', { name: 'Reading goals' }));
@@ -273,6 +273,7 @@ describe('the goals section of the settings', () => {
       const s = await section();
       await s.findByText(row(/Pat: 0 of 12/));
       await user.click(s.getByRole('button', { name: 'Remove goal for Pat' }));
+      await user.click(s.getByRole('button', { name: 'Yes, remove Pat’s goal' }));
       expect(await s.findByText(row(/Pat: no goal/))).toBeTruthy();
       expect(goalCalls(api)[1]).toEqual({ name: 'RemoveGoal', variables: { profileId: 'p-1', year: thisYear } });
       expect((s.getByLabelText(`Books to read in ${thisYear} for Pat`) as HTMLInputElement).value).toBe('');
@@ -285,8 +286,225 @@ describe('the goals section of the settings', () => {
       const s = await section();
       await s.findByText(row(/Pat: 0 of 12/));
       await user.click(s.getByRole('button', { name: 'Remove goal for Pat' }));
+      await user.click(s.getByRole('button', { name: 'Yes, remove Pat’s goal' }));
       expect((await s.findByRole('alert')).textContent).toContain('Goal not found');
       expect(s.getByText(row(/Pat: 0 of 12/))).toBeTruthy();
+    });
+  });
+
+  describe('the question before a goal is removed', () => {
+    const PAT_QUESTION = `Remove Pat’s goal of 12 books for ${thisYear}?`;
+    const both = () => goals(goal(thisYear, 12), goal(thisYear, 1));
+    const never = () => new Promise<never>(() => {});
+
+    const open = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const api = renderSettings({ SettingsGoals: both(), ...handlers });
+      const user = userEvent.setup();
+      const s = await section();
+      await user.click(await s.findByRole('button', { name: 'Remove goal for Pat' }));
+      const press = (name: string) => user.click(s.getByRole('button', { name }));
+      const reload = () => act(() => api.client.refetchQueries({ include: ['SettingsGoals'] }));
+      const removals = () => goalCalls(api).filter((c) => c.name === 'RemoveGoal');
+      return { api, user, s, press, reload, removals };
+    };
+    const line = (s: Awaited<ReturnType<typeof section>>, name: string) =>
+      within(s.getByText(row(new RegExp(`^${name}:`)))).getByText(name).parentElement;
+    const question = (s: Awaited<ReturnType<typeof section>>) => s.queryByRole('group');
+
+    it('names the reader, the year and the goal, and takes the focus without removing anything', async () => {
+      const { s, removals } = await open();
+      expect(s.getByRole('group', { name: PAT_QUESTION })).toBe(document.activeElement);
+      expect(s.getByRole('button', { name: 'Remove goal for Pat' }).getAttribute('aria-expanded')).toBe('true');
+      expect(removals()).toEqual([]);
+    });
+
+    it('closes on a second press of the button that opened it, and keeps the focus there', async () => {
+      const { s, press, removals } = await open();
+      await press('Remove goal for Pat');
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(s.getByRole('button', { name: 'Remove goal for Pat' }));
+      expect(removals()).toEqual([]);
+    });
+
+    it('sends nothing on a double press, with another number in the box', async () => {
+      const api = renderSettings({ SettingsGoals: both() });
+      const user = userEvent.setup();
+      const s = await section();
+      const button = await s.findByRole('button', { name: 'Remove goal for Pat' });
+      const box = s.getByLabelText(`Books to read in ${thisYear} for Pat`);
+      await user.clear(box);
+      await user.type(box, '99');
+      await user.dblClick(button);
+      expect(s.getByRole('button', { name: 'Remove goal for Pat' })).toBe(button);
+      expect(goalCalls(api).map((c) => c.name)).toEqual(['SettingsGoals']);
+    });
+
+    it('says "book" for a goal of one', async () => {
+      const { s, press } = await open();
+      await press('Remove goal for Sam');
+      expect(s.getByRole('group', { name: `Remove Sam’s goal of 1 book for ${thisYear}?` })).toBeTruthy();
+    });
+
+    it('closes on "no" and returns the focus to the button that was pressed', async () => {
+      const { s, press, removals } = await open();
+      await press('Keep Pat’s goal');
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(s.getByRole('button', { name: 'Remove goal for Pat' }));
+      expect(removals()).toEqual([]);
+    });
+
+    it('moves the focus to the reader’s line after "yes", without waiting for the reload', async () => {
+      const api = renderSettings({ SettingsGoals: [both(), never] as never, RemoveGoal: { data: { removeGoal: true } } });
+      const user = userEvent.setup();
+      const s = await section();
+      await user.click(await s.findByRole('button', { name: 'Remove goal for Pat' }));
+      await user.click(s.getByRole('button', { name: 'Yes, remove Pat’s goal' }));
+      await s.findByText(row(/Pat: no goal/));
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(line(s, 'Pat'));
+      expect(api.calls.filter((c) => c.operationName === 'RemoveGoal')).toHaveLength(1);
+    });
+
+    it('sends one request when "yes" is pressed twice', async () => {
+      const { user, s, removals } = await open({ RemoveGoal: never });
+      await user.dblClick(s.getByRole('button', { name: 'Yes, remove Pat’s goal' }));
+      expect(removals()).toHaveLength(1);
+    });
+
+    it('stays open while the removal is on its way, even if "no" is pressed', async () => {
+      const { s, press } = await open({ RemoveGoal: never });
+      await press('Yes, remove Pat’s goal');
+      await press('Keep Pat’s goal');
+      expect(question(s)).toBeTruthy();
+    });
+
+    it('stays open when its button is pressed while the removal is on its way', async () => {
+      const { s, press } = await open({ RemoveGoal: never });
+      await press('Yes, remove Pat’s goal');
+      await press('Remove goal for Pat');
+      expect(question(s)).toBeTruthy();
+      const button = s.getByRole('button', { name: 'Remove goal for Pat' });
+      expect([button.getAttribute('aria-disabled'), button.hasAttribute('disabled')]).toEqual(['true', false]);
+    });
+
+    it('shows a failure that arrives after the year was changed, on coming back', async () => {
+      let refuse!: () => void;
+      const refused = new Promise((resolve) => (refuse = () => resolve(failure('Goal not found', 'NOT_FOUND'))));
+      const { s, press } = await open({
+        SettingsGoals: [both(), goals(goal(thisYear + 1, 5)), both()],
+        RemoveGoal: () => refused as never,
+      });
+      await press('Yes, remove Pat’s goal');
+      await press('Later year');
+      await s.findByText(row(/Pat: 0 of 5 /));
+      await act(async () => refuse());
+      await waitFor(() => expect(s.getByRole('button', { name: 'Remove goal for Pat' }).getAttribute('aria-disabled')).toBe('false'));
+      expect(s.queryByRole('alert')).toBeNull();
+      await press('Earlier year');
+      expect((await s.findByRole('alert')).textContent).toBe('Goal not found');
+    });
+
+    it('shows a failure in that reader’s row, and leaves the focus on "yes"', async () => {
+      const { s, press } = await open({ RemoveGoal: failure('Goal not found', 'NOT_FOUND') });
+      await press('Yes, remove Pat’s goal');
+      const alert = await s.findByRole('alert');
+      expect(alert.textContent).toBe('Goal not found');
+      expect(alert.closest('li')).toBe(line(s, 'Pat')!.closest('li'));
+      expect(document.activeElement).toBe(s.getByRole('button', { name: 'Yes, remove Pat’s goal' }));
+    });
+
+    it('takes the failure away on "no"', async () => {
+      const { s, press } = await open({ RemoveGoal: failure('Goal not found', 'NOT_FOUND') });
+      await press('Yes, remove Pat’s goal');
+      await s.findByRole('alert');
+      await press('Keep Pat’s goal');
+      expect(s.queryByRole('alert')).toBeNull();
+    });
+
+    it('takes the failure away when a goal is then set', async () => {
+      const { s, press } = await open({
+        RemoveGoal: failure('Goal not found', 'NOT_FOUND'),
+        SetGoal: { data: { setGoal: goal(thisYear, 12) } },
+      });
+      await press('Yes, remove Pat’s goal');
+      await s.findByRole('alert');
+      await press('Set goal for Pat');
+      expect(s.queryByRole('alert')).toBeNull();
+    });
+
+    it('keeps a conflict’s message by the row when the reload it causes closes the question', async () => {
+      const { s, press } = await open({
+        SettingsGoals: [both(), goals(goal(thisYear, 30), goal(thisYear, 1))],
+        RemoveGoal: failure('Someone else changed this', 'CONFLICT'),
+      });
+      await press('Yes, remove Pat’s goal');
+      expect((await s.findByRole('alert')).textContent).toBe('Someone else changed this');
+      expect(question(s)).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(line(s, 'Pat')));
+    });
+
+    it('closes the first question when another is opened, and focuses the new one', async () => {
+      const { s, press } = await open();
+      await press('Remove goal for Sam');
+      expect(s.getAllByRole('group')).toEqual([document.activeElement]);
+      expect(document.activeElement!.textContent).toContain('Sam’s goal');
+      expect(s.getByRole('button', { name: 'Remove goal for Pat' })).toBeTruthy();
+    });
+
+    it('closes when the year changes, and stays closed on coming back', async () => {
+      const { s, press } = await open({ SettingsGoals: [both(), goals(goal(thisYear + 1, 12)), both()] });
+      await press('Later year');
+      await s.findByLabelText(`Books to read in ${thisYear + 1} for Pat`);
+      expect(question(s)).toBeNull();
+      await press('Earlier year');
+      await s.findByRole('button', { name: 'Remove goal for Sam' });
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(s.getByRole('button', { name: 'Earlier year' }));
+    });
+
+    it.each([
+      { change: 'is changed', next: goal(thisYear, 30), text: /Pat: 0 of 30/ },
+      { change: 'is removed', next: null, text: /Pat: no goal/ },
+    ])('closes when the goal $change elsewhere, and focuses the reader’s line', async ({ next, text }) => {
+      const { s, reload } = await open({ SettingsGoals: [both(), goals(next, goal(thisYear, 1))] });
+      await reload();
+      await s.findByText(row(text));
+      expect(question(s)).toBeNull();
+      expect(document.activeElement).toBe(line(s, 'Pat'));
+    });
+
+    it('stays closed when the goal changes back', async () => {
+      const { s, reload } = await open({ SettingsGoals: [both(), goals(goal(thisYear, 30)), both()] });
+      await reload();
+      await s.findByText(row(/Pat: 0 of 30/));
+      await reload();
+      await s.findByText(row(/Pat: 0 of 12/));
+      expect(question(s)).toBeNull();
+    });
+
+    it('stays open, with its focus, when only the books read change', async () => {
+      const { s, reload } = await open({ SettingsGoals: [both(), goals(goal(thisYear, 12, 4), goal(thisYear, 1))] });
+      await reload();
+      await s.findByText(row(/Pat: 4 of 12/));
+      expect(s.getByRole('group', { name: PAT_QUESTION })).toBe(document.activeElement);
+    });
+
+    it('leaves the focus of someone who has moved on', async () => {
+      const { user, s, reload } = await open({ SettingsGoals: [both(), goals(goal(thisYear, 30), goal(thisYear, 1))] });
+      const box = s.getByLabelText(`Books to read in ${thisYear} for Sam`);
+      await user.click(box);
+      await reload();
+      await s.findByText(row(/Pat: 0 of 30/));
+      expect(document.activeElement!.tagName).toBe('INPUT');
+    });
+
+    it('focuses the section’s heading when the reader goes away', async () => {
+      const without = both();
+      without.data.family.profiles.shift();
+      const { s, reload } = await open({ SettingsGoals: [both(), without] });
+      await reload();
+      await waitFor(() => expect(s.queryByText(row(/Pat:/))).toBeNull());
+      expect(document.activeElement).toBe(s.getByRole('heading', { name: 'Reading goals' }));
     });
   });
 
