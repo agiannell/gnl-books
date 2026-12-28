@@ -491,7 +491,8 @@ export class GnlBooksStack extends cdk.Stack {
       projectRoot: path.join(__dirname, '..', '..'),
       depsLockFilePath: path.join(__dirname, '..', '..', 'yarn.lock'),
     });
-    this.cluster.grantConnect(preSignUpFunction);    migrationRunner.addEnvironment('DSQL_SIGN_UP_ROLE_ARN', preSignUpFunction.role!.roleArn);
+    this.cluster.grantConnect(preSignUpFunction);
+    migrationRunner.addEnvironment('DSQL_SIGN_UP_ROLE_ARN', preSignUpFunction.role!.roleArn);
     migrationTrigger.executeAfter(preSignUpFunction);
 
     // Alerts

@@ -89,12 +89,9 @@ export async function provisionAppRole(
   await runStatement(db, `revoke all on table ${LEDGER_TABLE} from ${role}`);
 }
 
-/** The sign-up function's role: row access to its own table and nothing else. */
+/** The sign-up function's role: granted row access to its own table, and nothing else. */
 export async function provisionSignUpRole(db: Kysely<any>, config: AppRoleConfig, log: Log = () => {}): Promise<void> {
   await createMappedRole(db, config, log, "the sign-up function's IAM role");
 
-  const { role } = config;
-  await runStatement(db, `alter default privileges in schema public revoke ${ROW_ACCESS} on tables from ${role}`);
-  await runStatement(db, `revoke all on all tables in schema public from ${role}`);
-  await runStatement(db, `grant ${ROW_ACCESS} on table ${SIGN_UP_TABLE} to ${role}`);
+  await runStatement(db, `grant ${ROW_ACCESS} on table ${SIGN_UP_TABLE} to ${config.role}`);
 }

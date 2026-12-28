@@ -187,15 +187,13 @@ const SIGN_UP_ARN = 'arn:aws:iam::111111111111:role/sign-up';
 const signUpConfig = { role: 'sign_up_role', roleArn: SIGN_UP_ARN };
 
 describe('provisionSignUpRole', () => {
-  it('creates the role, maps the IAM role, and leaves it the sign-up count and nothing else', async () => {
+  it('creates the role, maps the IAM role, and grants it the sign-up count and nothing else', async () => {
     const { db, statements } = fakeDb();
     await provisionSignUpRole(db, signUpConfig);
     expect(statements()).toEqual([
       'create role sign_up_role with login',
       'select arn from sys.iam_pg_role_mappings where pg_role_name = $1',
       `aws iam grant sign_up_role to '${SIGN_UP_ARN}'`,
-      'alter default privileges in schema public revoke select, insert, update, delete on tables from sign_up_role',
-      'revoke all on all tables in schema public from sign_up_role',
       'grant select, insert, update, delete on table sign_up_hours to sign_up_role',
     ]);
   });
@@ -203,8 +201,8 @@ describe('provisionSignUpRole', () => {
   it('runs every statement in its own transaction', async () => {
     const { db, log } = fakeDb();
     await provisionSignUpRole(db, signUpConfig);
-    expect(log.filter((line) => line === 'BEGIN')).toHaveLength(6);
-    expect(log.filter((line) => line === 'COMMIT')).toHaveLength(6);
+    expect(log.filter((line) => line === 'BEGIN')).toHaveLength(4);
+    expect(log.filter((line) => line === 'COMMIT')).toHaveLength(4);
   });
 
   it('unmaps an IAM role that is no longer the function', async () => {
