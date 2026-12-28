@@ -37,6 +37,62 @@ describe('a question asked in place', () => {
     expect(screen.getByRole('button', { name: 'Not yet: sam@example.test' })).toBeTruthy();
   });
 
+  describe('once its delayed scroll is due', () => {
+    // Long past, and later for each test, so that one test's move is over for the next.
+    let start = 0;
+
+    const askAndWait = (scrolledBy: number) => {
+      start += 10_000;
+      vi.useFakeTimers({ now: start });
+      let scrollY = 100;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+      vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => void (scrollY += scrolledBy));
+      const onYes = vi.fn();
+      const onNo = vi.fn();
+      render(<Question question="Remove it?" yes="Yes" no="No" onYes={onYes} onNo={onNo} />);
+      vi.advanceTimersByTime(500);
+      // `userEvent` stalls on Vitest's fake timers.
+      vi.useRealTimers();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start + 500);
+      const afterScroll = (ms: number) => clock.mockReturnValue(start + 500 + ms);
+      return { onYes, onNo, afterScroll, user: userEvent.setup(), yes: screen.getByRole('button', { name: 'Yes' }) };
+    };
+
+    it('ignores “yes” just after the scroll moved the page, without looking unavailable', async () => {
+      const { onYes, afterScroll, user, yes } = askAndWait(40);
+      afterScroll(499);
+      await user.click(yes);
+      expect(onYes).not.toHaveBeenCalled();
+      expect(yes.getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('ignores Enter on “yes” just after the scroll moved the page', async () => {
+      const { onYes, user, yes } = askAndWait(40);
+      yes.focus();
+      await user.keyboard('{Enter}');
+      expect(onYes).not.toHaveBeenCalled();
+    });
+
+    it('takes “no” just after the scroll moved the page', async () => {
+      const { onNo, user } = askAndWait(40);
+      await user.click(screen.getByRole('button', { name: 'No' }));
+      expect(onNo).toHaveBeenCalledOnce();
+    });
+
+    it('takes “yes” once a double press is over', async () => {
+      const { onYes, afterScroll, user, yes } = askAndWait(40);
+      afterScroll(500);
+      await user.click(yes);
+      expect(onYes).toHaveBeenCalledOnce();
+    });
+
+    it('takes “yes” at once when the page did not move', async () => {
+      const { onYes, user, yes } = askAndWait(0);
+      await user.click(yes);
+      expect(onYes).toHaveBeenCalledOnce();
+    });
+  });
+
   it('passes on each answer', async () => {
     const { onYes, onNo } = await pressBoth(false);
     expect([onYes.mock.calls.length, onNo.mock.calls.length]).toEqual([1, 1]);

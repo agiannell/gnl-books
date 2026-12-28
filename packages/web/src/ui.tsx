@@ -95,8 +95,7 @@ export function Confirmation({ children, reserved, silent, wraps }: {
     <div
       role={silent ? undefined : 'status'}
       aria-hidden={silent}
-      className={reserved ? 'confirmation reserved-line' : 'confirmation'}
-      style={wraps ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}
+      className={['confirmation', reserved && 'reserved-line', wraps && 'wraps'].filter(Boolean).join(' ')}
     >
       {children ? (
         <>

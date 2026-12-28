@@ -1,9 +1,7 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
 import { useEffect, useId, useRef } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
-
-// The usual longest gap between the two halves of a double press.
-const DOUBLE_PRESS_MS = 500;
+import { DOUBLE_PRESS_MS, pageJustMoved, scrollWithinSight } from './scrollWithinSight.ts';
 
 export default function Question({ question, yes, no, about, busy = false, yesUnavailable = false, danger = false, onYes, onNo }: {
   question: string;
@@ -23,7 +21,7 @@ export default function Question({ question, yes, no, about, busy = false, yesUn
   useEffect(() => {
     focusWithoutScrolling(group.current);
     // Scrolling at once could put "yes" under the second half of a double press.
-    const scroll = setTimeout(() => group.current?.scrollIntoView({ block: 'nearest' }), DOUBLE_PRESS_MS);
+    const scroll = setTimeout(() => scrollWithinSight(group.current), DOUBLE_PRESS_MS);
     return () => clearTimeout(scroll);
   }, []);
 
@@ -43,7 +41,8 @@ export default function Question({ question, yes, no, about, busy = false, yesUn
             aria-label={about && `${yes}: ${about}`}
             aria-disabled={yesOff}
             data-disabled={yesOff || undefined}
-            onClick={() => !yesOff && onYes()}
+            // A scroll can bring "yes" under a finger that is about to tap again.
+            onClick={() => !yesOff && !pageJustMoved() && onYes()}
           >
             {yes}
           </Button>

@@ -332,6 +332,82 @@ describe('questions about join requests', () => {
     await s.findByText(approve!.confirmation);
   });
 
+  it('sends nothing and keeps the focus while a gone request’s list reloads', async () => {
+    const reload = held(requests(sam));
+    const { api, s, button, press } = await open({
+      SettingsJoinRequests: [requests(alex, sam), reload.handler],
+      ApproveJoinRequest: failure('Request not found', 'NOT_FOUND'),
+    });
+    await press(`Approve ${SAM}`);
+    await press(`Approve ${ALEX}`);
+    await press(approve!.yes);
+    await waitFor(() => expect(sent(api, 'SettingsJoinRequests')).toHaveLength(2));
+
+    await press(approve!.yes);
+    await press(`Yes, let them in: ${SAM}`);
+    expect(sent(api, 'ApproveJoinRequest')).toEqual([{ requestId: 'r-1' }]);
+    expect(s.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(button(`Yes, let them in: ${SAM}`));
+    reload.release();
+    await waitFor(() => expect(document.activeElement).toBe(heading(s)));
+  });
+
+  it('keeps a gone request and its question when the list fails to reload', async () => {
+    const { s, press } = await open({
+      SettingsJoinRequests: [requests(alex, sam), failure('Not authorized')],
+      ApproveJoinRequest: failure('Request not found', 'NOT_FOUND'),
+    });
+    await press(`Approve ${ALEX}`);
+    await press(approve!.yes);
+    expect((await s.findByRole('alert')).textContent).toContain('Not authorized');
+    expect(s.getAllByRole('alert')).toHaveLength(1);
+    expect(s.getByRole('group', { name: approve!.question })).toBeTruthy();
+  });
+
+  it('scrolls a failure into sight without moving the focus', async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    const { s, button, press } = await open({ ApproveJoinRequest: failure('Not authorized') });
+    await press(`Approve ${ALEX}`);
+    await press(approve!.yes);
+    const alert = await s.findByRole('alert');
+    expect(scroll.mock.contexts.some((element) => (element as HTMLElement).contains(alert))).toBe(true);
+    expect(document.activeElement).toBe(button(approve!.yes));
+    vi.restoreAllMocks();
+  });
+
+  it('ignores “yes” just after scrolling to a failure moved the page', async () => {
+    let scrollY = 0;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+    const { api, s, press } = await open({ ApproveJoinRequest: failure('Not authorized') });
+    await press(`Approve ${SAM}`);
+    await press(`Approve ${ALEX}`);
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => void (scrollY += 40));
+    await press(approve!.yes);
+    await s.findByRole('alert');
+
+    await press(`Yes, let them in: ${SAM}`);
+    expect(sent(api, 'ApproveJoinRequest')).toHaveLength(1);
+    clock.mockReturnValue(500);
+    await press(`Yes, let them in: ${SAM}`);
+    await waitFor(() => expect(sent(api, 'ApproveJoinRequest')).toHaveLength(2));
+    vi.restoreAllMocks();
+  });
+
+  it('clears another row’s failure after an answer', async () => {
+    const { s, press } = await open({
+      SettingsJoinRequests: [requests(alex, sam), requests(sam)],
+      ApproveJoinRequest: [failure('Not authorized'), approve!.reply],
+    });
+    await press(`Approve ${SAM}`);
+    await press(`Yes, let them in: ${SAM}`);
+    await s.findByRole('alert');
+    await press(`Approve ${ALEX}`);
+    await press(approve!.yes);
+    await s.findByText(approve!.confirmation);
+    expect(s.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps the focus on the page when a reload takes the request being asked about', async () => {
     const { api, s, press } = await open({ SettingsJoinRequests: [requests(alex, sam), requests(sam)] });
     await press(`Approve ${ALEX}`);

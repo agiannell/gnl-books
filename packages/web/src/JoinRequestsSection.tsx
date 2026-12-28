@@ -12,6 +12,7 @@ import {
   type SettingsJoinRequestsData,
 } from './queries.ts';
 import Question from './Question.tsx';
+import { scrollWithinSight } from './scrollWithinSight.ts';
 import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
@@ -112,7 +113,11 @@ function RequestRow({ request, asking, busy, problem, onAsk, onAnswer }: {
             onNo={() => keep(asking)}
           />
         )}
-        {problem && <Alert>{problem}</Alert>}
+        {problem && (
+          <div ref={scrollWithinSight} className="below-header">
+            <Alert>{problem}</Alert>
+          </div>
+        )}
       </Flex>
     </li>
   );
@@ -152,6 +157,7 @@ export default function JoinRequestsSection() {
     setGone(null);
 
     let alreadyGone = false;
+    let reloadFailed = false;
     const worked = await run(
       () =>
         client
@@ -161,20 +167,21 @@ export default function JoinRequestsSection() {
             update: dropFromCache('JoinRequest', id),
             refetchQueries: [SETTINGS_JOIN_REQUESTS, SETTINGS_ADULTS],
           })
-          .catch((failure: unknown) => {
-            alreadyGone = isNotFound(failure);
-            throw failure;
+          .catch(async (failure: unknown) => {
+            if (!isNotFound(failure)) throw failure;
+            alreadyGone = true;
+            // A reload that fails shows through the query, and the row stays.
+            await refetch().catch(() => (reloadFailed = true));
           }),
       (message) => setProblemOf(id, message),
     );
-    if (!worked && !alreadyGone) return;
-    // A reload that fails shows through the query, and the row stays.
-    if (alreadyGone && !(await refetch().then(() => true, () => false))) return;
+    if (!worked || reloadFailed) return;
 
     // All of them, or a row that moves up could put its "yes" under a second press.
     setAsking({});
-    if (worked) setConfirmation(done(email));
-    else setGone(goneText(email));
+    setProblems({});
+    if (alreadyGone) setGone(goneText(email));
+    else setConfirmation(done(email));
     focusBelowHeader(heading.current);
   }
 
