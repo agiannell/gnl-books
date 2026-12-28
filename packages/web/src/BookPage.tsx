@@ -14,6 +14,7 @@ import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import PageProgress from './PageProgress.tsx';
 import ProgressHistory from './ProgressHistory.tsx';
+import Question from './Question.tsx';
 import { StartButton, StopReadingAgain } from './ReadingButtons.tsx';
 import ReadsPanel from './ReadsPanel.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
@@ -40,6 +41,7 @@ import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import { dropCachedGoals, type Edit, useEdit, useSave } from './useEdit.ts';
+import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
 const MOVES: Record<ShelfName, ShelfName[]> = {
@@ -51,6 +53,14 @@ const MOVES: Record<ShelfName, ShelfName[]> = {
 // Matches the API's limit on a review.
 const MAX_REVIEW_CHARACTERS = 5000;
 const COUNTER_FROM_CHARACTERS_LEFT = 500;
+// Shorter reviews are remarks, which can be changed without a question.
+const LONG_REVIEW_CHARACTERS = 40;
+
+function questionBeforeReplacing(review: string, replacement: string) {
+  if (!replacement) return { question: 'Remove your review?', yes: 'Remove it' };
+  const muchShorter = review.length >= LONG_REVIEW_CHARACTERS && replacement.length < review.length / 2;
+  return muchShorter ? { question: 'Replace your review with a much shorter one?', yes: 'Replace it' } : null;
+}
 
 function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
   const { sending, saved, problem, save } = useSave<number | null>(inTurn);
@@ -108,7 +118,8 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
   const [beingSaved, setBeingSaved] = useState<string | null>(null);
   const { sending, saved: confirmation, problem, save, forget } = useSave<string>(inTurn);
   const text = typed ?? saved;
-  const unavailable = text.trim() === (sending ? sending.value : saved);
+  const replaced = sending ? sending.value : saved;
+  const unavailable = text.trim() === replaced;
   const charactersLeft = MAX_REVIEW_CHARACTERS - text.length;
   const counterId = useId();
   const showsCounter = charactersLeft < COUNTER_FROM_CHARACTERS_LEFT;
@@ -122,20 +133,43 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
     if (ownSaveLanded) setBeingSaved(null);
   }
 
-  async function submit(event: FormEvent) {
+  const [asking, setAsking] = useState<{ typed: string; replaced: string; question: string; yes: string } | null>(null);
+  // Sending the answer changes `replaced` too, and that must not close the question.
+  if (asking && replaced !== asking.replaced && replaced !== asking.typed.trim()) setAsking(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  useFocusAfterQuestion(asking !== null, () => saveButton.current);
+
+  async function send(written: string) {
+    setBeingSaved(written);
+    const review = written.trim();
+    const change = { mutation: REVIEW_BOOK, variables: { shelfEntryId: entry.id, review } };
+    const worked = await save(review, review ? 'Review saved' : 'Review removed', change);
+    if (!worked) setBeingSaved((latest) => (latest === written ? null : latest));
+    return worked;
+  }
+
+  function keep() {
+    forget();
+    setAsking(null);
+  }
+
+  function submit(event: FormEvent) {
     event.preventDefault();
     if (unavailable) return;
-    setBeingSaved(text);
-    const review = text.trim();
-    const change = { mutation: REVIEW_BOOK, variables: { shelfEntryId: entry.id, review } };
-    if (!(await save(review, review ? 'Review saved' : 'Review removed', change))) {
-      setBeingSaved((latest) => (latest === text ? null : latest));
-    }
+    if (asking) return keep();
+    const question = questionBeforeReplacing(replaced.trim(), text.trim());
+    if (!question) return void send(text);
+    forget();
+    setAsking({ typed: text, replaced, ...question });
+  }
+
+  async function replace(asked: NonNullable<typeof asking>) {
+    if (await send(asked.typed)) setAsking((latest) => (latest === asked ? null : latest));
   }
 
   return (
     <Panel id="review-heading" title="Review">
-      <form onSubmit={(event) => void submit(event)}>
+      <form onSubmit={submit}>
         <Flex direction="column" gap="3" align="start">
           <div style={{ width: '100%' }}>
             <Field label="What did you think?">
@@ -147,6 +181,7 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
                 aria-describedby={showsCounter ? counterId : undefined}
                 onChange={(event) => {
                   setTyped(event.target.value);
+                  setAsking(null);
                   forget();
                 }}
               />
@@ -158,9 +193,27 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
             )}
           </div>
           {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-          <Button type="submit" aria-disabled={unavailable} data-disabled={unavailable || undefined} onClick={focusClicked}>
+          <Button
+            ref={saveButton}
+            type="submit"
+            className="below-header"
+            aria-expanded={asking !== null}
+            aria-disabled={unavailable}
+            data-disabled={unavailable || undefined}
+            onClick={focusClicked}
+          >
             Save review
           </Button>
+          {asking && (
+            <Question
+              question={asking.question}
+              yes={asking.yes}
+              no="Keep it"
+              busy={sending !== null && sending.value === asking.typed.trim()}
+              onYes={() => void replace(asking)}
+              onNo={keep}
+            />
+          )}
         </Flex>
       </form>
       <Confirmation reserved>{confirmation}</Confirmation>

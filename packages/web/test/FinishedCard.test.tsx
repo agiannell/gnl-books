@@ -418,6 +418,7 @@ describe('the card for a finished book', () => {
     const clearFinishDate = async (user: ReturnType<typeof userEvent.setup>) => {
       const group = within(panel('Edit dates').getByRole('group', { name: 'Finish date' }));
       await user.click(group.getByRole('button', { name: 'I don’t remember' }));
+      await user.click(panel('Edit dates').getByRole('button', { name: 'Clear it' }));
     };
 
     const panelHoldsFocus = () => screen.getByRole('region', { name: 'Edit dates' }).contains(document.activeElement);

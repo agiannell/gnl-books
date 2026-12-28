@@ -118,6 +118,7 @@ describe('after a save that works', () => {
       async (user: User) => {
         await user.clear(reviewBox());
         await user.click(button('Save review'));
+        await user.click(button('Remove it'));
       },
     ],
     ['Page saved', 'Progress', { LogProgress: reply('logProgress', { currentPage: 12 }) }, {}, (user: User) => savePage(user, '12')],
@@ -231,7 +232,7 @@ describe('after a save that fails', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
-  const kept = ['4 stars', 'Clear rating', 'Save page', 'Want to read', 'I finished it', 'Save date', 'I don’t remember'];
+  const kept = ['4 stars', 'Clear rating', 'Save page', 'Want to read', 'I finished it', 'Save date'];
   it.each(kept)('keeps focus on “%s”', async (name) => {
     const { user } = await open({
       BookPage: bookPage({ rating: 2, dateStarted: '2026-02-01' }),

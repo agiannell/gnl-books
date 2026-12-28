@@ -1,14 +1,16 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Flex, Text, TextField } from '@radix-ui/themes';
-import { type MouseEvent, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { focusBelowHeader, refocus } from './focus.ts';
 import { formatClockTime } from './format.ts';
 import { SET_TIMEZONE, SETTINGS_GOALS, SETTINGS_TIMEZONE, type SettingsTimezoneData } from './queries.ts';
+import Question from './Question.tsx';
 import { apiZoneName, findPlaces, isKnownZone, type Place, placeFor, zonesFor } from './timeZones.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { useCurrentMinute } from './useCurrentMinute.ts';
 import { useEdit } from './useEdit.ts';
+import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldControl } from './useHeldControl.ts';
 
 const MOST_MATCHES_SHOWN = 8;
@@ -51,7 +53,8 @@ interface PickerProps {
 }
 
 function Picker({ saved, query, onQuery }: PickerProps) {
-  const { edit, busy, error } = useEdit();
+  const { edit, busy } = useEdit();
+  const [problem, setProblem] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const now = useCurrentMinute();
   const savedSentence = useRef<HTMLParagraphElement>(null);
@@ -74,13 +77,30 @@ function Picker({ saved, query, onQuery }: PickerProps) {
     focusBelowHeader(zone === savedPlace.zone ? savedSentence.current : saveButton.current);
   }
 
-  async function save(event: MouseEvent<HTMLButtonElement>) {
-    const pressed = event.currentTarget;
-    const worked = await edit({
+  const [asking, setAsking] = useState<{ from: string; to: string } | null>(null);
+  if (asking && (asking.from !== savedPlace.zone || asking.to !== chosen)) setAsking(null);
+  useFocusAfterQuestion(asking !== null, () => (saveButton.current?.disabled ? savedSentence.current : saveButton.current));
+
+  function keep() {
+    setProblem(null);
+    setAsking(null);
+  }
+
+  function toggleQuestion() {
+    if (busy) return;
+    if (asking) return keep();
+    setProblem(null);
+    setAsking({ from: savedPlace.zone, to: chosen });
+  }
+
+  async function save(pressed: Element | null) {
+    setProblem(null);
+    const change = {
       mutation: SET_TIMEZONE,
       variables: { timezone: chosen },
       refetchQueries: [SETTINGS_TIMEZONE, SETTINGS_GOALS],
-    });
+    };
+    const worked = await edit(change, setProblem);
     if (!worked) return;
     flushSync(() => setPicked((latest) => (latest === chosen ? null : latest)));
     // Gone if the page was left during the save.
@@ -117,7 +137,10 @@ function Picker({ saved, query, onQuery }: PickerProps) {
             size="3"
             autoComplete="off"
             value={query}
-            onChange={(event) => onQuery(event.target.value, event.target)}
+            onChange={(event) => {
+              setAsking(null);
+              onQuery(event.target.value, event.target);
+            }}
           />
         </Field>
         {/* On the page even when empty, or a screen reader can miss what appears in it. */}
@@ -141,14 +164,25 @@ function Picker({ saved, query, onQuery }: PickerProps) {
           size="3"
           className="zone-save below-header"
           disabled={!unsaved}
+          aria-expanded={asking !== null}
           aria-disabled={busy}
           data-disabled={!unsaved || busy || undefined}
-          onClick={(event) => void save(event)}
+          onClick={toggleQuestion}
         >
           {unsaved ? `Save time zone: ${placeFor(chosen, now).city}` : 'Save time zone'}
         </Button>
       </Flex>
-      {error && <Alert>{error}</Alert>}
+      {asking && (
+        <Question
+          question={`Change the time zone from ${cityAndName(savedPlace)} to ${cityAndName(placeFor(chosen, now))}? Dates already saved don’t change.`}
+          yes="Change it"
+          no="Keep it"
+          busy={busy}
+          onYes={() => void save(document.activeElement)}
+          onNo={keep}
+        />
+      )}
+      {problem && <Alert>{problem}</Alert>}
     </Flex>
   );
 }

@@ -1,7 +1,10 @@
 import { Button, Flex, TextField } from '@radix-ui/themes';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { focusBelowHeader, focusClicked, refocus } from './focus.ts';
+import { formatDate } from './format.ts';
+import Question from './Question.tsx';
 import { Alert, Confirmation, Field } from './ui.tsx';
+import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
 const DATE_WORDS = {
@@ -24,10 +27,20 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
   const [announcement, setAnnouncement] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const inputs = useRef<Partial<Record<DateField, HTMLInputElement | null>>>({});
-  const { row: saveRow, hold } = useHeldPosition<HTMLDivElement>(!busy);
   const saved = (field: DateField) => savedDates[field] ?? '';
   const changed = fields.filter((field) => typed[field] && typed[field] !== saved(field));
   const unavailable = busy || changed.length === 0;
+
+  const [asking, setAsking] = useState<{ field: DateField; date: string } | null>(null);
+  if (asking && saved(asking.field) !== asking.date) setAsking(null);
+  const forgetButtons = useRef<Partial<Record<DateField, HTMLButtonElement | null>>>({});
+  const askedField = useRef<DateField>(fields[0]!);
+  useFocusAfterQuestion(asking !== null, () => {
+    const field = askedField.current;
+    // The button is hidden once there is no date to forget.
+    return (saved(field) ? forgetButtons.current[field] : inputs.current[field]) ?? null;
+  });
+  const { row: saveRow, hold } = useHeldPosition<HTMLDivElement>(!busy);
 
   useEffect(() => {
     if (focusOnOpen) focusBelowHeader(inputs.current[focusOnOpen] ?? null);
@@ -54,6 +67,18 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
     setAnnouncement(`${what} ${changes[sent[0]!] ? 'saved' : 'cleared'}`);
   }
 
+  function ask(field: DateField) {
+    setAnnouncement('');
+    setProblem(null);
+    askedField.current = field;
+    setAsking({ field, date: saved(field) });
+  }
+
+  function keep() {
+    setProblem(null);
+    setAsking(null);
+  }
+
   return (
     <>
       <form
@@ -77,6 +102,7 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
                     value={typed[field] ?? saved(field)}
                     onChange={(event) => {
                       setTyped({ ...typed, [field]: event.target.value });
+                      setAsking(null);
                       setAnnouncement('');
                       setProblem(null);
                     }}
@@ -84,17 +110,21 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
                 </Field>
                 {/* Hidden, not removed, so that nothing below moves when a date comes or goes. */}
                 <Button
+                  ref={(button) => void (forgetButtons.current[field] = button)}
                   type="button"
                   size="3"
                   variant="soft"
                   color="gray"
+                  className="below-header"
+                  aria-expanded={asking?.field === field}
                   aria-disabled={busy}
                   data-disabled={busy || undefined}
                   style={{ alignSelf: 'flex-start', visibility: saved(field) ? undefined : 'hidden' }}
                   onClick={(event) => {
                     if (busy) return;
                     focusClicked(event);
-                    void save({ [field]: null }, event.currentTarget);
+                    if (asking?.field === field) keep();
+                    else ask(field);
                   }}
                 >
                   I don’t remember
@@ -109,6 +139,18 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
             </Button>
             {children}
           </Flex>
+          {/* Below the buttons, so that opening it moves none of them. */}
+          {asking && (
+            <Question
+              key={asking.field}
+              question={`Clear the ${DATE_WORDS[asking.field].label.toLowerCase()}, ${formatDate(asking.date)}?`}
+              yes="Clear it"
+              no="Keep it"
+              busy={busy}
+              onYes={() => void save({ [asking.field]: null }, document.activeElement)}
+              onNo={keep}
+            />
+          )}
         </Flex>
       </form>
       <Confirmation reserved>{announcement}</Confirmation>
