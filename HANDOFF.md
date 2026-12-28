@@ -53,13 +53,28 @@ Unfinished: a tried database restore (#104), searchable logs (#101); some reliab
 ## State that lives outside the repo
 
 - **Secrets Manager `gnl-books/app`** (hand-made, never touched by CDK): JSON with key `hardcoverApiKey`, the Hardcover token. Never put the token through chat or the repo. The API cannot work without this secret. **`gnl-books/cdk`** is stack-owned (`parentTokenKey`, the PIN-unlock signing key). A third is stack-owned with a generated name (`OriginHeaderSecret` in the stack): CloudFront adds it to API requests, and the API accepts only requests that come through the site ("Changing the origin header secret").
-- **GitHub:** repo secret `AWS_DEPLOY_ROLE_ARN` (contains the account id), environment `production`, one workflow `ci.yml` (checks on push/PR, then deploys on push to `main`).
+- **GitHub:** repo secrets `AWS_DEPLOY_ROLE_ARN` and `AWS_DIFF_ROLE_ARN` (both contain the account id), environment `production`, and two workflows: `ci.yml` (checks on push/PR, then deploys on push to `main`) and `infra-diff.yml` ("The diff on a PR").
 - **Cognito user pool** `gnl-books` (RETAIN, deletion protection): two real adult users; the throwaway sign-up from join-request testing was deleted on 2026-12-11. The second adult was created by hand and has not signed in yet (`FORCE_CHANGE_PASSWORD`); temporary passwords expire, so it may need a resend (`admin-create-user --message-action RESEND`). A user created by hand (`admin-create-user`) with no `accounts` row would bootstrap its **own** family on first sign-in; link such a user with one `accounts` row (their `sub`, the family id) instead.
 - **Cognito ids are duplicated by hand** into `packages/web/src/config.ts`. If the pool or client is ever recreated, update that file.
 - **An address record on `gnlfamily.com` itself**, which this stack does not make: Cognito requires it to create `books-auth.gnlfamily.com`.
 - **`infra/cdk.context.json`** is gitignored (its keys contain the account id). Synth recreates it with a Route 53 lookup.
 - **The `aws-foundation` repo** (sibling, its own stack) owns the `*.gnlfamily.com` CloudFront certificate this stack reads from SSM (`/foundation/certificate/gnlfamily-wildcard`) and the account's budget alert. It must be deployed, and the parameter must exist, before a gnl-books change that uses it is merged.
 - AWS Backup copies the DSQL cluster daily and keeps each copy 35 days (see "Backups and restore"). The cluster, the backup vault and the pool are RETAIN; the cluster and the pool also have deletion protection.
+
+## The diff on a PR
+
+A PR that touches the stack, a migration or what the Lambdas bundle gets an **Infra diff** run (`infra-diff.yml`), whose summary shows what merging would change in the live stack. It is not a required check. It reads the live template with the role `gnl-books-infra-diff`, which can do nothing else but look up hosted zones. It compares templates only, so "replace" is what CDK knows about each resource type; CloudFormation is not asked. It also shows anything on `main` that is not deployed yet.
+
+After the deploy that makes the role, the owner does this once (about 3 minutes):
+
+1. Get the role's ARN (read-only). It holds the account id: keep it out of the repo, issues and PRs.
+
+   ```bash
+   aws iam get-role --role-name gnl-books-infra-diff --query Role.Arn --output text
+   ```
+
+2. On GitHub: **Settings → Secrets and variables → Actions → New repository secret**, named `AWS_DIFF_ROLE_ARN`, with the ARN as its value. A **repository** secret, not one of the `production` environment.
+3. Check it on the next PR that changes `infra/`, or push a commit to an open one. Its **Infra diff** run should pass both jobs, and the run's summary should start "What this PR changes in the live stack". A run that says `Infra diff skipped` did not see the secret.
 
 ## Changing the origin header secret
 
@@ -115,7 +130,7 @@ Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued w
 
 ## Logs
 
-The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl-books/requests` (one line for each API request), `/gnl-books/migrations` and `/gnl-books/site-deployment`.
+The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl-books/requests` (one line for each API request), `/gnl-books/migrations`, `/gnl-books/pre-sign-up` and `/gnl-books/site-deployment`. Nothing calls the pre sign-up function yet, so its group stays empty.
 
 If a deploy fails saying one of them already exists, a rolled-back deploy left it behind: delete it (`aws logs delete-log-group --log-group-name <NAME> --region us-west-2`) and run the workflow again.
 
@@ -165,6 +180,26 @@ If no email comes, the alarm's History tab in CloudWatch says whether sending it
 | `gnl-books migration failed` | any error in the migration runner | The deploy failed. `/gnl-books/migrations`. |
 
 A failed or expired backup job sends an email too, for any backup job in the account and region. It is not an alarm, so it has no `OK` email and `set-alarm-state` cannot test it.
+
+## Email (SES)
+
+The stack makes an SES identity for `books.gnlfamily.com`, with its DKIM, DMARC and MAIL FROM (`mail.books.gnlfamily.com`) records, so that sign-up and reset codes can later come from our own address. Nothing sends from it yet: the user pool still uses Cognito's own sender.
+
+After the deploy that makes it, the owner:
+
+1. Checks that SES shows the domain as verified (read-only; this can take a while after the deploy). Expect `true`, `SUCCESS` and `SUCCESS`:
+
+   ```bash
+   aws sesv2 get-email-identity --region us-west-2 --email-identity books.gnlfamily.com \
+     --query '{verified: VerifiedForSendingStatus, dkim: DkimAttributes.Status, mailFrom: MailFromAttributes.MailFromDomainStatus}'
+   ```
+
+2. Asks for production access: in the SES console, region `us-west-2`, choose **Request production access**. Do not pick the "Pro" or "Enterprise" plan, which have a monthly fee.
+   - Type: transactional.
+   - Website: `https://books.gnlfamily.com`
+   - Text to paste:
+
+     > A family reading tracker. We only send sign-up confirmation and password reset codes, through Amazon Cognito, to people who just asked for one. No marketing and no lists. A few emails a day. Bounces and complaints are handled by the account-level suppression list.
 
 ## Dependency updates
 
@@ -252,7 +287,7 @@ Then copy rows back (step 3) or move the app (step 4).
 
 ### 3. Bring back one family's rows
 
-This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old reads and progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
+This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old reads and progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it), `sign_up_hours` (holds a day at most) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
 
 It also brings back reads removed since the backup. Goals count them, but the entry's own count and finish date don't change. The query after the block lists the books this happened to.
 
@@ -313,8 +348,8 @@ this.cluster = dsql.Cluster.fromClusterAttributes(this, 'RestoredCluster', {
 
 In the same PR, update the six tests in `infra/test/gnl-books.test.ts` that expect a cluster the stack made (the `database` block, "runs the trigger only after the cluster exists", "selects the cluster by its ARN"). Merging deploys:
 
-- The API, both IAM grants and the backup plan switch to the new cluster. The old cluster leaves the stack but is not deleted (RETAIN).
-- The migration runner reruns, and `provisionAppRole` creates `gnl_books_app` and maps the API's IAM role to it if either is missing. Whether a restore brings them over is _unchecked_.
+- The API, all three IAM grants and the backup plan switch to the new cluster. The old cluster leaves the stack but is not deleted (RETAIN).
+- The migration runner reruns, and `provisionAppRole` and `provisionSignUpRole` create `gnl_books_app` and `gnl_books_sign_up` and map the functions' IAM roles to them if anything is missing. Whether a restore brings them over is _unchecked_.
 - Then `live_endpoint` should print the new endpoint. Check the logs ("Deploy and verify", step 3). If the runner was refused access, IAM may not have caught up (_unchecked_): run the workflow again.
 
 ### 5. Delete afterwards

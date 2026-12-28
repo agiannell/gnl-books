@@ -533,6 +533,13 @@ input[type='checkbox'] {
   font-size: var(--font-size-2);
   white-space: nowrap;
 }
+.confirmation.wraps {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.confirmation.wraps > svg {
+  flex-shrink: 0;
+}
 
 /* Out of the flow, so that it adds no gap. `display: none` would hide it from screen readers. */
 .confirmation:empty:not(.reserved-line) {

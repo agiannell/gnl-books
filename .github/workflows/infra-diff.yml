@@ -1,0 +1,132 @@
+name: Infra diff
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - 'db/migrations/**'
+      - 'packages/core/**'
+      - 'packages/graphql/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - 'tsconfig.base.json'
+      - '.nvmrc'
+      - '.github/workflows/infra-diff.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-diff-${{ github.ref }}
+  cancel-in-progress: true
+
+# Two jobs, because every step of a job with `id-token: write` can ask for a token.
+jobs:
+  live-template:
+    # A fork gets neither the token nor the secret.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      HAS_ROLE: ${{ secrets.AWS_DIFF_ROLE_ARN != '' }}
+    outputs:
+      uploaded: ${{ steps.upload.outcome == 'success' }}
+    steps:
+      - name: Say that the diff is skipped
+        if: env.HAS_ROLE != 'true'
+        run: |
+          echo 'Infra diff skipped: this run has no `AWS_DIFF_ROLE_ARN` secret. `HANDOFF.md` says how to add it; Dependabot PRs never get it.' | tee -a "$GITHUB_STEP_SUMMARY"
+      # From main, not the PR, so the scripts that mask the IDs are the reviewed ones.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_ROLE == 'true'
+        with:
+          ref: main
+          sparse-checkout: infra/diff
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.HAS_ROLE == 'true'
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Take the read-only role
+        id: role
+        if: env.HAS_ROLE == 'true'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DIFF_ROLE_ARN }}
+          aws-region: us-west-2
+          role-duration-seconds: 900
+          output-credentials: true
+          output-env-credentials: false
+      - name: Read the live template
+        if: env.HAS_ROLE == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.role.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.role.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.role.outputs.aws-session-token }}
+          AWS_REGION: us-west-2
+        run: |
+          mkdir "$RUNNER_TEMP/aws" "$RUNNER_TEMP/masked"
+          cd "$RUNNER_TEMP/aws"
+          aws sts get-caller-identity --query Account --output text > account.txt
+          # An AWS error below would quote it; the action does not mask it when the credentials are outputs.
+          echo "::add-mask::$(cat account.txt)"
+          aws cloudformation get-template --stack-name GnlBooksStack --output json > template.json
+          aws route53 list-hosted-zones-by-name --dns-name gnlfamily.com --output json > zones.json
+      - name: Replace the real IDs
+        if: env.HAS_ROLE == 'true'
+        run: |
+          node infra/diff/prepare-live-template.mts "$RUNNER_TEMP/aws" "$RUNNER_TEMP/masked/live-template.json"
+          rm -r "$RUNNER_TEMP/aws"
+      # Anyone signed in to GitHub can download it, so only the masked copy goes up.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: env.HAS_ROLE == 'true'
+        with:
+          name: masked-live-template
+          path: ${{ runner.temp }}/masked/live-template.json
+          retention-days: 1
+          if-no-files-found: error
+
+  diff:
+    needs: live-template
+    if: needs.live-template.outputs.uploaded == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      CDK_DISABLE_CLI_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn build:web
+      - name: Seed a fake hosted-zone lookup
+        run: |
+          echo '{"hosted-zone:account=111111111111:domainName=gnlfamily.com:region=us-west-2":{"Id":"/hostedzone/ZFAKE","Name":"gnlfamily.com."}}' > cdk.context.json
+        working-directory: infra
+      - name: cdk synth
+        run: yarn cdk synth --quiet
+        working-directory: infra
+        env:
+          CDK_DEFAULT_ACCOUNT: '111111111111'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: masked-live-template
+          path: ${{ runner.temp }}/masked
+      - name: cdk diff
+        run: |
+          node diff/align-version-ids.mts "$RUNNER_TEMP/masked/live-template.json" cdk.out/GnlBooksStack.template.json
+          yarn --silent cdk diff --app cdk.out --method template --template "$RUNNER_TEMP/masked/live-template.json" \
+            --no-color --no-notices > "$RUNNER_TEMP/diff.txt" 2>&1 || { cat "$RUNNER_TEMP/diff.txt"; exit 1; }
+          node diff/write-summary.mts "$RUNNER_TEMP/diff.txt" >> "$GITHUB_STEP_SUMMARY"
+        working-directory: infra

@@ -18,6 +18,7 @@ import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as ses from 'aws-cdk-lib/aws-ses';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
@@ -31,6 +32,7 @@ const ZONE_NAME = 'gnlfamily.com';
 const SITE_DOMAIN = 'books.gnlfamily.com';
 const AUTH_DOMAIN_PREFIX = 'gnl-books';
 const SIGN_IN_DOMAIN = 'books-auth.gnlfamily.com';
+const MAIL_FROM_DOMAIN = `mail.${SITE_DOMAIN}`;
 // Published by aws-foundation, which must be deployed before this stack.
 const CERTIFICATE_PARAMETER = '/foundation/certificate/gnlfamily-wildcard';
 // The stack-owned secret; the API reads PARENT_TOKEN_KEY out of its JSON.
@@ -42,6 +44,7 @@ const APP_SECRET_NAME = 'gnl-books/app';
 // The limited database role the API connects as. The migration runner creates
 // it and maps the API's IAM role to it; the API is told its name in DSQL_USER.
 const APP_DB_ROLE = 'gnl_books_app';
+const SIGN_UP_DB_ROLE = 'gnl_books_sign_up';
 // HANDOFF.md's restore runbook names the vault.
 const BACKUP_VAULT_NAME = 'gnl-books';
 // 09:00 UTC is between midnight and 5am across the continental US.
@@ -73,6 +76,9 @@ const API_SLOW_PERIODS = 2;
 // CloudWatch's own low-sample setting would need 100 calls a period for p90, more than a family makes.
 const API_SLOW_MINIMUM_CALLS = 10;
 const MIGRATION_ERROR_LIMIT = 1;
+const DIFF_ROLE_NAME = 'gnl-books-infra-diff';
+// GitHub adds the owner and repository IDs to this repository's subject.
+const DIFF_ROLE_SUBJECT = 'repo:agiannell@75139702/gnl-books@1444770046:pull_request';
 
 function createLogGroup(scope: Construct, id: string, logGroupName: string): logs.LogGroup {
   return new logs.LogGroup(scope, id, {
@@ -131,8 +137,12 @@ export class GnlBooksStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(5),
       memorySize: 256,
       logGroup: migrationLogGroup,
-      // DSQL_APP_ROLE_ARN is added below, once the API's role exists.
-      environment: { DSQL_ENDPOINT: this.cluster.clusterEndpoint, DSQL_APP_USER: APP_DB_ROLE },
+      // The two *_ROLE_ARN values are added below, once those IAM roles exist.
+      environment: {
+        DSQL_ENDPOINT: this.cluster.clusterEndpoint,
+        DSQL_APP_USER: APP_DB_ROLE,
+        DSQL_SIGN_UP_USER: SIGN_UP_DB_ROLE,
+      },
       bundling: {
         // pg loads this optional native addon lazily; it is not installed.
         externalModules: ['pg-native'],
@@ -290,6 +300,38 @@ export class GnlBooksStack extends cdk.Stack {
     });
     // The new index.html goes live only after the files it names are there.
     siteDeployment.node.addDependency(assetsDeployment);
+
+    // Email
+    const emailIdentity = new ses.EmailIdentity(this, 'EmailIdentity', {
+      // Not `publicHostedZone`, which would verify the zone's own domain.
+      identity: ses.Identity.domain(SITE_DOMAIN),
+      mailFromDomain: MAIL_FROM_DOMAIN,
+    });
+    emailIdentity.dkimRecords.forEach(({ name, value }, index) => {
+      // Not `CnameRecord`, which would append the zone to names only known at deploy time.
+      new route53.CfnRecordSet(this, `EmailDkimRecord${index + 1}`, {
+        hostedZoneId: hostedZone.hostedZoneId,
+        name,
+        type: 'CNAME',
+        resourceRecords: [value],
+        ttl: '1800',
+      });
+    });
+    new route53.MxRecord(this, 'MailFromMxRecord', {
+      zone: hostedZone,
+      recordName: MAIL_FROM_DOMAIN,
+      values: [{ priority: 10, hostName: `feedback-smtp.${this.region}.amazonses.com` }],
+    });
+    new route53.TxtRecord(this, 'MailFromSpfRecord', {
+      zone: hostedZone,
+      recordName: MAIL_FROM_DOMAIN,
+      values: ['v=spf1 include:amazonses.com ~all'],
+    });
+    new route53.TxtRecord(this, 'DmarcRecord', {
+      zone: hostedZone,
+      recordName: `_dmarc.${SITE_DOMAIN}`,
+      values: ['v=DMARC1; p=none'],
+    });
 
     // Auth. Adults sign in here; kids are profiles, not Cognito users.
     this.userPool = new cognito.UserPool(this, 'UserPool', {
@@ -466,6 +508,26 @@ export class GnlBooksStack extends cdk.Stack {
       },
     );
 
+    // Sign-up count
+    const preSignUpLogGroup = createLogGroup(this, 'PreSignUpLogGroup', '/gnl-books/pre-sign-up');
+    const preSignUpFunction = new nodejs.NodejsFunction(this, 'PreSignUpFunction', {
+      entry: path.join(__dirname, '..', 'lambda', 'preSignUp.ts'),
+      runtime: lambda.Runtime.NODEJS_24_X,
+      // The memory is for a quicker cold start.
+      timeout: cdk.Duration.seconds(4),
+      memorySize: 512,
+      logGroup: preSignUpLogGroup,
+      environment: { DSQL_ENDPOINT: this.cluster.clusterEndpoint, DSQL_USER: SIGN_UP_DB_ROLE },
+      bundling: {
+        externalModules: ['pg-native'],
+      },
+      projectRoot: path.join(__dirname, '..', '..'),
+      depsLockFilePath: path.join(__dirname, '..', '..', 'yarn.lock'),
+    });
+    this.cluster.grantConnect(preSignUpFunction);
+    migrationRunner.addEnvironment('DSQL_SIGN_UP_ROLE_ARN', preSignUpFunction.role!.roleArn);
+    migrationTrigger.executeAfter(preSignUpFunction);
+
     // Alerts
     const alertTopic = new sns.Topic(this, 'AlertTopic', { displayName: 'GNL Books alerts' });
     // Any topic policy replaces the default one, so CloudWatch must be named too.
@@ -577,6 +639,30 @@ export class GnlBooksStack extends cdk.Stack {
         }),
       ],
     });
+
+    // CI
+    // No output for its ARN: the deploy log is public.
+    const diffRole = new iam.Role(this, 'InfraDiffRole', {
+      roleName: DIFF_ROLE_NAME,
+      description: 'Lets a pull request in the gnl-books repo read the template of this stack',
+      assumedBy: new iam.WebIdentityPrincipal(
+        `arn:${this.partition}:iam::${this.account}:oidc-provider/token.actions.githubusercontent.com`,
+        {
+          StringEquals: {
+            'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+            'token.actions.githubusercontent.com:sub': DIFF_ROLE_SUBJECT,
+          },
+        },
+      ),
+    });
+    diffRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['cloudformation:GetTemplate'],
+        resources: [this.formatArn({ service: 'cloudformation', resource: 'stack', resourceName: `${this.stackName}/*` })],
+      }),
+    );
+    // Route 53 has no resource to narrow this one to.
+    diffRole.addToPolicy(new iam.PolicyStatement({ actions: ['route53:ListHostedZonesByName'], resources: ['*'] }));
 
     new cdk.CfnOutput(this, 'AlertTopicArn', { value: alertTopic.topicArn });
     new cdk.CfnOutput(this, 'SiteUrl', { value: `https://${SITE_DOMAIN}` });

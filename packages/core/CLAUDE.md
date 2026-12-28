@@ -36,7 +36,7 @@ CI runs the same two commands against a Postgres 16 service (`.github/workflows/
 
 ## Architecture
 
-`src/index.ts` is the public surface; the web package never imports core, only the API does. Modules are by domain: `families`, `profiles`, `shelf`, `reads`, `goals`, `joinRequests`, `bootstrap`, `unlock` + `pin`, `csv`, `books/*` (Hardcover search, relevance ranking, the local book cache), `appRole`, `migrate`.
+`src/index.ts` is the public surface; the web package never imports core, only the API does. Modules are by domain: `families`, `profiles`, `shelf`, `reads`, `goals`, `joinRequests`, `bootstrap`, `unlock` + `pin`, `csv`, `books/*` (Hardcover search, relevance ranking, the local book cache), `signUps`, `appRole`, `migrate`.
 
 Rules every function follows, all because of Aurora DSQL:
 
@@ -50,7 +50,7 @@ Rules every function follows, all because of Aurora DSQL:
 
 ### Migrations and the database role
 
-Migrations live at the repo root in `db/migrations/NNNN_snake_case.sql`, applied by `migrate()`: **exactly one statement per file**, run in its own transaction and recorded in a second one, so write each idempotently (`if not exists`; a change to rows leaves out the ones already done). Use `create index async`. No triggers, PL/pgSQL, temp tables or `truncate`; `add column` cannot be `NOT NULL` or have a default, so new columns are nullable. The API connects as the limited role `gnl_books_app`, which `provisionAppRole` creates and maps after the migrations run. New tables are covered by default privileges; `schema_migrations` is deliberately withheld. See `infra/CLAUDE.md` for the wiring.
+Migrations live at the repo root in `db/migrations/NNNN_snake_case.sql`, applied by `migrate()`: **exactly one statement per file**, run in its own transaction and recorded in a second one, so write each idempotently (`if not exists`; a change to rows leaves out the ones already done). Use `create index async`. No triggers, PL/pgSQL, temp tables or `truncate`; `add column` cannot be `NOT NULL` or have a default, so new columns are nullable. The API connects as the limited role `gnl_books_app`, which `provisionAppRole` creates and maps after the migrations run. New tables are covered by default privileges; `schema_migrations` is deliberately withheld. `provisionSignUpRole` does the same for `gnl_books_sign_up`, which gets `sign_up_hours` only. See `infra/CLAUDE.md` for the wiring.
 
 ### Reads (non-obvious behavior)
 

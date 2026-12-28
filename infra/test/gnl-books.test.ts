@@ -53,6 +53,7 @@ describe('logs', () => {
     expect(groups.map((group) => group.Properties.LogGroupName).sort()).toEqual([
       '/gnl-books/api',
       '/gnl-books/migrations',
+      '/gnl-books/pre-sign-up',
       '/gnl-books/requests',
       '/gnl-books/site-deployment',
     ]);
@@ -68,13 +69,14 @@ describe('logs', () => {
   it.each([
     ['GraphqlFunction', '/gnl-books/api'],
     ['MigrationRunner', '/gnl-books/migrations'],
+    ['PreSignUpFunction', '/gnl-books/pre-sign-up'],
     ['CustomCDKBucketDeployment', '/gnl-books/site-deployment'],
   ])('sends the logs of %s to %s', (functionId, logGroupName) => {
     expect(functionStartingWith(functionId).LoggingConfig).toEqual({ LogGroup: { Ref: logGroupId(logGroupName) } });
   });
 
   // The functions write to their groups through this policy, so no grant is added.
-  it.each(['GraphqlFunction', 'MigrationRunner', 'CustomCDKBucketDeployment'])('lets %s write logs', (functionId) => {
+  it.each(['GraphqlFunction', 'MigrationRunner', 'PreSignUpFunction', 'CustomCDKBucketDeployment'])('lets %s write logs', (functionId) => {
     const roleId = functionStartingWith(functionId).Role['Fn::GetAtt'][0];
     const role = template.findResources('AWS::IAM::Role')[roleId];
     expect(JSON.stringify(role!.Properties.ManagedPolicyArns)).toContain('AWSLambdaBasicExecutionRole');
@@ -334,8 +336,11 @@ describe('migrations', () => {
     expect(rolesGranted('dsql:DbConnectAdmin')).toEqual([expect.stringContaining('MigrationRunner')]);
   });
 
-  it('lets the API connect only as the limited role, never as admin', () => {
-    expect(rolesGranted('dsql:DbConnect')).toEqual([expect.stringContaining('GraphqlFunction')]);
+  it('lets the API and the sign-up function connect only as limited roles, never as admin', () => {
+    expect(rolesGranted('dsql:DbConnect').sort()).toEqual([
+      expect.stringContaining('GraphqlFunction'),
+      expect.stringContaining('PreSignUpFunction'),
+    ]);
   });
 
   it('tells the API which database role to use, and the runner which role to create', () => {
@@ -357,6 +362,21 @@ describe('migrations', () => {
     });
     template.hasResource('Custom::Trigger', {
       DependsOn: Match.arrayWith([Match.stringLikeRegexp('GraphqlFunction')]),
+    });
+  });
+
+  it("maps the sign-up function's IAM role to its database role, and only after that role exists", () => {
+    const functions = template.findResources('AWS::Lambda::Function');
+    const [signUpId] = Object.keys(functions).filter((id) => id.startsWith('PreSignUpFunction'));
+    const [, runner] = Object.entries(functions).find(([id]) => id.startsWith('MigrationRunner'))!;
+    const signUpRole = functions[signUpId!]!.Properties.Role['Fn::GetAtt'][0];
+
+    expect(runner.Properties.Environment.Variables).toMatchObject({
+      DSQL_SIGN_UP_USER: 'gnl_books_sign_up',
+      DSQL_SIGN_UP_ROLE_ARN: { 'Fn::GetAtt': [signUpRole, 'Arn'] },
+    });
+    template.hasResource('Custom::Trigger', {
+      DependsOn: Match.arrayWith([Match.stringLikeRegexp('PreSignUpFunction')]),
     });
   });
 
@@ -697,6 +717,57 @@ describe('auth', () => {
   });
 });
 
+describe('email', () => {
+  const identityId = () => Object.keys(template.findResources('AWS::SES::EmailIdentity'))[0]!;
+  const recordSets = () => Object.values(template.findResources('AWS::Route53::RecordSet')).map((r) => r.Properties);
+  const zoneId = () => recordSets().find((record) => record.Name === 'books.gnlfamily.com.')!.HostedZoneId;
+  const recordNamed = (name: string) => recordSets().filter((record) => record.Name === name);
+
+  it('makes one SES identity, for the site’s domain and not the zone’s', () => {
+    template.resourceCountIs('AWS::SES::EmailIdentity', 1);
+    template.hasResourceProperties('AWS::SES::EmailIdentity', { EmailIdentity: 'books.gnlfamily.com' });
+  });
+
+  it('puts the identity’s three DKIM records in the hosted zone', () => {
+    for (const token of [1, 2, 3]) {
+      template.hasResourceProperties('AWS::Route53::RecordSet', {
+        HostedZoneId: zoneId(),
+        Type: 'CNAME',
+        Name: { 'Fn::GetAtt': [identityId(), `DkimDNSTokenName${token}`] },
+        ResourceRecords: [{ 'Fn::GetAtt': [identityId(), `DkimDNSTokenValue${token}`] }],
+      });
+    }
+  });
+
+  it('sends from a MAIL FROM domain below the identity', () => {
+    template.hasResourceProperties('AWS::SES::EmailIdentity', {
+      MailFromAttributes: { MailFromDomain: 'mail.books.gnlfamily.com' },
+    });
+  });
+
+  it('gives the MAIL FROM domain its MX and SPF records', () => {
+    expect(recordNamed('mail.books.gnlfamily.com.')).toEqual([
+      expect.objectContaining({ Type: 'MX', ResourceRecords: ['10 feedback-smtp.us-west-2.amazonses.com'] }),
+      expect.objectContaining({ Type: 'TXT', ResourceRecords: ['"v=spf1 include:amazonses.com ~all"'] }),
+    ]);
+  });
+
+  it('publishes a DMARC policy that only monitors, with no report address', () => {
+    expect(recordNamed('_dmarc.books.gnlfamily.com.')).toEqual([
+      expect.objectContaining({ Type: 'TXT', ResourceRecords: ['"v=DMARC1; p=none"'] }),
+    ]);
+  });
+
+  it('makes no record for the zone itself', () => {
+    expect(recordSets().map((record) => record.Name)).not.toContain('gnlfamily.com.');
+    expect(recordSets().map((record) => record.Name)).not.toContain('gnlfamily.com');
+  });
+
+  it('leaves the user pool on Cognito’s own sender', () => {
+    template.hasResourceProperties('AWS::Cognito::UserPool', { EmailConfiguration: Match.absent() });
+  });
+});
+
 describe('sign-in branding', () => {
   const branding = () => {
     const [resource] = Object.values(template.findResources('AWS::Cognito::ManagedLoginBranding'));
@@ -1001,5 +1072,40 @@ describe('api', () => {
     it('updates the API only after its role has the new permissions', () => {
       expect(apiFunction().DependsOn).toContainEqual(expect.stringContaining('GraphqlFunctionServiceRoleDefaultPolicy'));
     });
+  });
+});
+
+describe('sign-up count', () => {
+  const signUpFunction = () => {
+    const [, resource] = Object.entries(template.findResources('AWS::Lambda::Function')).find(([id]) =>
+      id.startsWith('PreSignUpFunction'),
+    )!;
+    return resource.Properties;
+  };
+
+  it('is not connected: the user pool has no trigger, and nothing lets Cognito invoke a function', () => {
+    const [pool] = Object.values(template.findResources('AWS::Cognito::UserPool'));
+    expect(pool!.Properties.LambdaConfig).toBeUndefined();
+    const permissions = Object.values(template.findResources('AWS::Lambda::Permission'));
+    expect(permissions.map((permission) => permission.Properties.Principal)).not.toContain('cognito-idp.amazonaws.com');
+  });
+
+  it('gives up before Cognito’s 5 seconds', () => {
+    expect(signUpFunction()).toMatchObject({ Runtime: 'nodejs24.x', Timeout: 4, MemorySize: 512 });
+  });
+
+  it('tells the function the cluster and its own database role, and nothing else', () => {
+    expect(signUpFunction().Environment.Variables).toEqual({
+      DSQL_ENDPOINT: expect.anything(),
+      DSQL_USER: 'gnl_books_sign_up',
+    });
+  });
+
+  it('gives its IAM role the right to connect to the cluster, and no other permission', () => {
+    const roleId = signUpFunction().Role['Fn::GetAtt'][0];
+    const statements = Object.values(template.findResources('AWS::IAM::Policy'))
+      .filter((policy) => JSON.stringify(policy.Properties.Roles).includes(roleId))
+      .flatMap((policy) => policy.Properties.PolicyDocument.Statement as Statement[]);
+    expect(statements.map((statement) => statement.Action)).toEqual(['dsql:DbConnect']);
   });
 });

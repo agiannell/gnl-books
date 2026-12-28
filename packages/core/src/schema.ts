@@ -146,6 +146,11 @@ export interface ShelfEntries {
   updated_at: Generated<Timestamp>;
 }
 
+export interface SignUpHours {
+  hour: Timestamp;
+  taken: number;
+}
+
 export interface DB {
   accounts: Accounts;
   alexa_devices: AlexaDevices;
@@ -160,4 +165,5 @@ export interface DB {
   reads: Reads;
   schema_migrations: SchemaMigrations;
   shelf_entries: ShelfEntries;
+  sign_up_hours: SignUpHours;
 }

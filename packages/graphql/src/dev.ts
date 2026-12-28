@@ -1,7 +1,8 @@
 import { startStandaloneServer } from '@apollo/server/standalone';
-import { createApp } from './app';
+import { createApp, giveRequestsIds } from './app';
 
 const app = createApp();
+giveRequestsIds(app.server);
 
 // Needs the same env as the Lambda (DSQL_ENDPOINT, USER_POOL_ID,
 // USER_POOL_WEB_CLIENT_ID) plus AWS credentials for the DSQL token. Set

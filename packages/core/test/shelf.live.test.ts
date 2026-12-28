@@ -15,6 +15,7 @@ import {
   getBook,
   listCurrentReads,
   listShelf,
+  listShelves,
   logProgress,
   MAX_PAGE,
   NotOnReadShelfError,
@@ -184,6 +185,24 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
     expect((await listShelf(db, familyId, kidId)).map((e) => e.book.title).sort()).toEqual(['A', 'B']);
     expect((await listShelf(db, familyId, kidId, 'read')).map((e) => e.book.title)).toEqual(['B']);
     expect(await listShelf(db, familyId, kidId, 'currently-reading')).toEqual([]);
+  });
+
+  it('lists several readers’ shelves as it lists each alone, leaving out another family’s', async () => {
+    const mine = await newFamily();
+    const theirs = await newFamily();
+    const other = await createProfile(db, mine.familyId, { name: 'Alex' });
+    const [a, b] = [await newBook('A'), await newBook('B')];
+    await addToShelf(db, mine.familyId, mine.kidId, a, 'read');
+    await addToShelf(db, mine.familyId, other.id, a, 'to-read');
+    await addToShelf(db, mine.familyId, mine.kidId, b, 'to-read');
+    await addToShelf(db, theirs.familyId, theirs.kidId, a, 'read');
+
+    const together = await listShelves(db, mine.familyId, [mine.kidId, other.id, theirs.kidId, 'nope']);
+
+    expect(together).toHaveLength(3);
+    for (const profileId of [mine.kidId, other.id]) {
+      expect(together.filter((entry) => entry.profileId === profileId)).toEqual(await listShelf(db, mine.familyId, profileId));
+    }
   });
 
   it('treats another family’s profile as missing, for writing and reading', async () => {

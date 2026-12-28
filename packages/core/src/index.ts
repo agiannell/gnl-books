@@ -10,6 +10,7 @@ export {
   type BookSource,
   type BookSourceErrorCode,
 } from './books/types';
+export { errorFields, nameOperation, runAsRequest, writeLog, type LogEvent } from './log';
 export { AlreadyBootstrappedError, bootstrapFamily, TooManyFamiliesError } from './bootstrap';
 export {
   approveJoinRequest,
@@ -61,6 +62,7 @@ export {
   listCurrentReads,
   listProgressDays,
   listShelf,
+  listShelves,
   localToday,
   logProgress,
   MAX_PAGE,
@@ -101,6 +103,7 @@ export {
 } from './reads';
 export {
   getGoal,
+  getGoals,
   MAX_GOAL_TARGET,
   MAX_GOAL_YEAR,
   MIN_GOAL_YEAR,
@@ -108,5 +111,6 @@ export {
   setGoal,
   type ReadingGoal,
 } from './goals';
-export { provisionAppRole } from './appRole';
+export { provisionAppRole, provisionSignUpRole } from './appRole';
+export { SIGN_UPS_PER_HOUR, takeSignUpPlace } from './signUps';
 export { loadMigrations, migrate } from './migrate';

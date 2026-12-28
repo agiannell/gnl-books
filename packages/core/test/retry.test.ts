@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { runAsRequest } from '../src/log';
 import { isRetryable, withRetry } from '../src/retry';
+import { captureOutput } from './capturedOutput';
 
 const pgError = (code: string, message: string) => Object.assign(new Error(message), { code });
 const conflict = () => pgError('OC000', 'change conflicts with another transaction, please retry');
@@ -66,6 +68,44 @@ describe('withRetry', () => {
       withRetry(fn, { sleep, random: () => 1, maxAttempts: 5, baseDelayMs: 100, maxDelayMs: 300 }),
     ).rejects.toThrow();
     expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([100, 200, 300, 300]);
+  });
+
+  it('logs each retry with the number of the attempt that conflicted', async () => {
+    const output = captureOutput();
+    const fn = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(conflict())
+      .mockRejectedValueOnce(schemaChanged())
+      .mockResolvedValue('ok');
+    await runAsRequest('request-1', () => withRetry(fn, fast));
+    expect(output.lines()).toMatchObject([
+      { level: 'warn', event: 'db_retry', requestId: 'request-1', attempt: 1, error: { code: 'OC000' } },
+      { level: 'warn', event: 'db_retry', requestId: 'request-1', attempt: 2, error: { code: 'OC001' } },
+    ]);
+    output.restore();
+  });
+
+  it('logs that it gave up', async () => {
+    const output = captureOutput();
+    const fn = vi.fn(async () => {
+      throw conflict();
+    });
+    await expect(withRetry(fn, { ...fast, maxAttempts: 2 })).rejects.toThrow();
+    expect(output.lines()).toMatchObject([
+      { event: 'db_retry', attempt: 1 },
+      { level: 'warn', event: 'db_retry_exhausted', attempt: 2, error: { code: 'OC000' } },
+    ]);
+    output.restore();
+  });
+
+  it('logs nothing for an error it does not retry', async () => {
+    const output = captureOutput();
+    const fn = vi.fn(async () => {
+      throw pgError('23505', 'duplicate key value');
+    });
+    await expect(withRetry(fn, fast)).rejects.toThrow();
+    expect(output.text()).toBe('');
+    output.restore();
   });
 
   it('applies jitter within the ceiling', async () => {

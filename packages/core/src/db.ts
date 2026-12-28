@@ -26,6 +26,8 @@ export interface DbConfig {
   user?: string;
   /** Lambdas run one request at a time, so a small pool is plenty. */
   max?: number;
+  connectTimeoutMillis?: number;
+  queryTimeoutMillis?: number;
 }
 
 /**
@@ -34,11 +36,19 @@ export interface DbConfig {
  * alive. Typed with the generated schema; pass another type only for code that
  * works on whatever schema exists, like the migration runner.
  */
-export function createDb<D = DB>({ host, user = 'admin', max = 3 }: DbConfig): Kysely<D> {
+export function createDb<D = DB>({
+  host,
+  user = 'admin',
+  max = 3,
+  connectTimeoutMillis,
+  queryTimeoutMillis,
+}: DbConfig): Kysely<D> {
   const pool = new AuroraDSQLPool({
     host,
     user,
     max,
+    connectionTimeoutMillis: connectTimeoutMillis,
+    query_timeout: queryTimeoutMillis,
     idleTimeoutMillis: 60_000,
     types: typeParsers,
     // Retry lives in `withTransaction`, around Kysely's own BEGIN/COMMIT.
