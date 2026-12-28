@@ -44,6 +44,7 @@ const APP_SECRET_NAME = 'gnl-books/app';
 // The limited database role the API connects as. The migration runner creates
 // it and maps the API's IAM role to it; the API is told its name in DSQL_USER.
 const APP_DB_ROLE = 'gnl_books_app';
+const SIGN_UP_DB_ROLE = 'gnl_books_sign_up';
 // HANDOFF.md's restore runbook names the vault.
 const BACKUP_VAULT_NAME = 'gnl-books';
 // 09:00 UTC is between midnight and 5am across the continental US.
@@ -133,8 +134,12 @@ export class GnlBooksStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(5),
       memorySize: 256,
       logGroup: migrationLogGroup,
-      // DSQL_APP_ROLE_ARN is added below, once the API's role exists.
-      environment: { DSQL_ENDPOINT: this.cluster.clusterEndpoint, DSQL_APP_USER: APP_DB_ROLE },
+      // The two *_ROLE_ARN values are added below, once those IAM roles exist.
+      environment: {
+        DSQL_ENDPOINT: this.cluster.clusterEndpoint,
+        DSQL_APP_USER: APP_DB_ROLE,
+        DSQL_SIGN_UP_USER: SIGN_UP_DB_ROLE,
+      },
       bundling: {
         // pg loads this optional native addon lazily; it is not installed.
         externalModules: ['pg-native'],
@@ -499,6 +504,26 @@ export class GnlBooksStack extends cdk.Stack {
         originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
       },
     );
+
+    // Sign-up count
+    const preSignUpLogGroup = createLogGroup(this, 'PreSignUpLogGroup', '/gnl-books/pre-sign-up');
+    const preSignUpFunction = new nodejs.NodejsFunction(this, 'PreSignUpFunction', {
+      entry: path.join(__dirname, '..', 'lambda', 'preSignUp.ts'),
+      runtime: lambda.Runtime.NODEJS_24_X,
+      // The memory is for a quicker cold start.
+      timeout: cdk.Duration.seconds(4),
+      memorySize: 512,
+      logGroup: preSignUpLogGroup,
+      environment: { DSQL_ENDPOINT: this.cluster.clusterEndpoint, DSQL_USER: SIGN_UP_DB_ROLE },
+      bundling: {
+        externalModules: ['pg-native'],
+      },
+      projectRoot: path.join(__dirname, '..', '..'),
+      depsLockFilePath: path.join(__dirname, '..', '..', 'yarn.lock'),
+    });
+    this.cluster.grantConnect(preSignUpFunction);
+    migrationRunner.addEnvironment('DSQL_SIGN_UP_ROLE_ARN', preSignUpFunction.role!.roleArn);
+    migrationTrigger.executeAfter(preSignUpFunction);
 
     // Alerts
     const alertTopic = new sns.Topic(this, 'AlertTopic', { displayName: 'GNL Books alerts' });

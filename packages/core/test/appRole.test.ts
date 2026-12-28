@@ -9,7 +9,7 @@ import {
   type QueryResult,
 } from 'kysely';
 import { describe, expect, it } from 'vitest';
-import { provisionAppRole } from '../src/appRole';
+import { provisionAppRole, provisionSignUpRole } from '../src/appRole';
 
 // A Kysely instance over a fake driver that records every statement, serves the
 // IAM mappings the catalog query asks for, and can fail one statement once.
@@ -180,5 +180,49 @@ describe('provisionAppRole', () => {
       await provisionAppRole(db, config);
       expect(statements()).toContain("aws iam revoke app_role from 'arn:aws:iam::111111111111:role/o''brien'");
     });
+  });
+});
+
+const SIGN_UP_ARN = 'arn:aws:iam::111111111111:role/sign-up';
+const signUpConfig = { role: 'sign_up_role', roleArn: SIGN_UP_ARN };
+
+describe('provisionSignUpRole', () => {
+  it('creates the role, maps the IAM role, and grants it the sign-up count and nothing else', async () => {
+    const { db, statements } = fakeDb();
+    await provisionSignUpRole(db, signUpConfig);
+    expect(statements()).toEqual([
+      'create role sign_up_role with login',
+      'select arn from sys.iam_pg_role_mappings where pg_role_name = $1',
+      `aws iam grant sign_up_role to '${SIGN_UP_ARN}'`,
+      'grant select, insert, update, delete on table sign_up_hours to sign_up_role',
+    ]);
+  });
+
+  it('runs every statement in its own transaction', async () => {
+    const { db, log } = fakeDb();
+    await provisionSignUpRole(db, signUpConfig);
+    expect(log.filter((line) => line === 'BEGIN')).toHaveLength(4);
+    expect(log.filter((line) => line === 'COMMIT')).toHaveLength(4);
+  });
+
+  it('unmaps an IAM role that is no longer the function', async () => {
+    const { db, statements } = fakeDb({ mappings: [OLD_ARN] });
+    await provisionSignUpRole(db, signUpConfig);
+    expect(statements().filter((s) => s.startsWith('aws iam'))).toEqual([
+      `aws iam revoke sign_up_role from '${OLD_ARN}'`,
+      `aws iam grant sign_up_role to '${SIGN_UP_ARN}'`,
+    ]);
+  });
+
+  it('logs what it changed', async () => {
+    const changed: string[] = [];
+    await provisionSignUpRole(fakeDb().db, signUpConfig, (m) => changed.push(m));
+    expect(changed).toEqual(['created database role sign_up_role', "mapped the sign-up function's IAM role to sign_up_role"]);
+  });
+
+  it('rejects a bad ARN before running any SQL', async () => {
+    const { db, log } = fakeDb();
+    await expect(provisionSignUpRole(db, { role: 'sign_up_role', roleArn: 'api' })).rejects.toThrow('must look like');
+    expect(log).toEqual([]);
   });
 });

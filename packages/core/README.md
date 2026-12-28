@@ -37,6 +37,8 @@ The database is Aurora DSQL, a Postgres-compatible service with some deliberate 
 
 The API connects as a limited database role (`gnl_books_app`) that can read and write rows but not change the schema. Only the migration runner connects as `admin`; after the migrations it runs `provisionAppRole` to create the role and map the API's IAM role to it.
 
+The pre sign-up function connects as a second limited role (`gnl_books_sign_up`) that can use the sign-up count and nothing else. The runner sets it up with `provisionSignUpRole`.
+
 ### Joining a family
 
 A signed-in user with no family can create one (`bootstrapFamily`, capped at 100 families) or ask a parent to let them in (`requestToJoin`). Asking is deliberately indistinguishable whether or not the named email belongs to a family. A user has one request; a family holds five open at a time; a request lasts seven days. A denied request is kept, so the requester can be told.

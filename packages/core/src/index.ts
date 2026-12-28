@@ -106,5 +106,6 @@ export {
   setGoal,
   type ReadingGoal,
 } from './goals';
-export { provisionAppRole } from './appRole';
+export { provisionAppRole, provisionSignUpRole } from './appRole';
+export { SIGN_UPS_PER_HOUR, takeSignUpPlace } from './signUps';
 export { loadMigrations, migrate } from './migrate';

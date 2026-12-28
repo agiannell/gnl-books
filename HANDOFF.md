@@ -115,7 +115,7 @@ Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued w
 
 ## Logs
 
-The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl-books/requests` (one line for each API request), `/gnl-books/migrations` and `/gnl-books/site-deployment`.
+The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl-books/requests` (one line for each API request), `/gnl-books/migrations`, `/gnl-books/pre-sign-up` and `/gnl-books/site-deployment`. Nothing calls the pre sign-up function yet, so its group stays empty.
 
 If a deploy fails saying one of them already exists, a rolled-back deploy left it behind: delete it (`aws logs delete-log-group --log-group-name <NAME> --region us-west-2`) and run the workflow again.
 
@@ -272,7 +272,7 @@ Then copy rows back (step 3) or move the app (step 4).
 
 ### 3. Bring back one family's rows
 
-This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old reads and progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
+This adds rows missing from the live database and leaves existing ones alone, even if their values are wrong. It also brings back books and readers deleted on purpose since the backup. **Look for `ERROR` in the output**: `psql` carries on and exits successfully. A book removed and added again keeps only its new entry, and its old reads and progress rows fail with an `ERROR`. Skips `join_requests` and `join_attempts` (both matter for a week at most), `join_askers` (the app refills it), `sign_up_hours` (holds a day at most) and `alexa_devices` (unused). Tried on a local Postgres, _unchecked_ on DSQL. The file holds family data: keep it out of the repo.
 
 It also brings back reads removed since the backup. Goals count them, but the entry's own count and finish date don't change. The query after the block lists the books this happened to.
 
@@ -333,8 +333,8 @@ this.cluster = dsql.Cluster.fromClusterAttributes(this, 'RestoredCluster', {
 
 In the same PR, update the six tests in `infra/test/gnl-books.test.ts` that expect a cluster the stack made (the `database` block, "runs the trigger only after the cluster exists", "selects the cluster by its ARN"). Merging deploys:
 
-- The API, both IAM grants and the backup plan switch to the new cluster. The old cluster leaves the stack but is not deleted (RETAIN).
-- The migration runner reruns, and `provisionAppRole` creates `gnl_books_app` and maps the API's IAM role to it if either is missing. Whether a restore brings them over is _unchecked_.
+- The API, all three IAM grants and the backup plan switch to the new cluster. The old cluster leaves the stack but is not deleted (RETAIN).
+- The migration runner reruns, and `provisionAppRole` and `provisionSignUpRole` create `gnl_books_app` and `gnl_books_sign_up` and map the functions' IAM roles to them if anything is missing. Whether a restore brings them over is _unchecked_.
 - Then `live_endpoint` should print the new endpoint. Check the logs ("Deploy and verify", step 3). If the runner was refused access, IAM may not have caught up (_unchecked_): run the workflow again.
 
 ### 5. Delete afterwards
