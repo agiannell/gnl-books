@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Question from '../src/Question.tsx';
 
 describe('a question asked in place', () => {
@@ -14,6 +14,11 @@ describe('a question asked in place', () => {
     return { onYes, onNo };
   };
 
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   it('takes the focus at once, and scrolls only after a double press is over', () => {
     vi.useFakeTimers();
     const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
@@ -24,9 +29,6 @@ describe('a question asked in place', () => {
     expect(scroll).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
-
-    scroll.mockRestore();
-    vi.useRealTimers();
   });
 
   it('passes on each answer', async () => {
