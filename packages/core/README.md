@@ -52,7 +52,7 @@ AWS_REGION=us-west-2 DSQL_ENDPOINT=<cluster>.dsql.us-west-2.on.aws \
   yarn vitest run packages/core/test/goals.live.test.ts
 ```
 
-`*.live.test.ts` files skip themselves unless `DSQL_ENDPOINT` or `LOCAL_PG_URL` (a throwaway local Postgres) is set; `appRole.live.test.ts` takes only the cluster. CI runs them against a Postgres of its own. How to do the same, and how to regenerate `schema.ts` from a local database, is written up in [`CLAUDE.md`](CLAUDE.md).
+`*.live.test.ts` files skip themselves unless `DSQL_ENDPOINT` or `LOCAL_PG_URL` (a throwaway local Postgres) is set; a few tests take only the cluster. CI runs them against a Postgres of its own. How to do the same, and how to regenerate `schema.ts` from a local database, is written up in [`CLAUDE.md`](CLAUDE.md).
 
 ## More
 
