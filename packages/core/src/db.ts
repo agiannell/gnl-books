@@ -50,7 +50,6 @@ export function createDb<D = DB>({ host, user = 'admin', max = 3 }: DbConfig): K
   return new Kysely<D>({ dialect: new PostgresDialect({ pool }) });
 }
 
-/** Logs why a connection closed by itself, once, whether it was idle or in use. */
 function watchForFailure(client: PoolClient): void {
   let reported = false;
   const report = (error: Error & { code?: string }) => {
