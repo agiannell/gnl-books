@@ -1,3 +1,4 @@
+import { MAX_RATING } from '@gnl-books/limits';
 import { Card, Flex, Heading, Text } from '@radix-ui/themes';
 import { memo, useDeferredValue, useMemo } from 'react';
 import { Link } from 'react-router';
@@ -53,7 +54,7 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
                 <PageProgress page={item.currentPage} percent={item.currentPercent} pageCount={book.pages} as="div" size="2" />
               )}
               {item.shelf === 'READ' && item.rating !== null && (
-                <div role="img" aria-label={`${item.rating} out of 5 stars`} className="stars">
+                <div role="img" aria-label={`${item.rating} out of ${MAX_RATING} stars`} className="stars">
                   {stars(item.rating)}
                 </div>
               )}

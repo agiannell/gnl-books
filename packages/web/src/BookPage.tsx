@@ -1,4 +1,5 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
+import { MAX_PERCENT, MAX_RATING, MAX_REVIEW_CHARACTERS } from '@gnl-books/limits';
 import { Button, Flex, Grid, Strong, Text, TextArea, TextField } from '@radix-ui/themes';
 import { type FocusEvent, type FormEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -61,8 +62,6 @@ const MOVES: Record<ShelfName, ShelfName[]> = {
   READ: ['TO_READ', 'CURRENTLY_READING'],
 };
 
-// Matches the API's limit on a review.
-const MAX_REVIEW_CHARACTERS = 5000;
 const COUNTER_FROM_CHARACTERS_LEFT = 500;
 // Shorter reviews are remarks, which can be changed without a question.
 const LONG_REVIEW_CHARACTERS = 40;
@@ -112,7 +111,7 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
       {/* The buttons above are the picture; this is the same thing in words. */}
       {entry.rating !== null && (
         <Text as="p" size="3" color="gray">
-          {entry.rating} out of 5 stars
+          {entry.rating} out of {MAX_RATING} stars
         </Text>
       )}
       <Confirmation reserved>{saved}</Confirmation>
@@ -252,7 +251,7 @@ const PROGRESS_KINDS = {
     other: 'page',
     save: 'Save percent',
     saved: 'Percentage saved',
-    notWhole: 'The percentage must be a whole number from 0 to 100',
+    notWhole: `The percentage must be a whole number from 0 to ${MAX_PERCENT}`,
   },
 } as const;
 

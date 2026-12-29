@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { MAX_PAGE } from '@gnl-books/limits';
 import { sql } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { DEFAULT_TIMEZONE, getFamilyTimezone } from './families';
@@ -740,8 +741,7 @@ export async function undoMove(db: Db, familyId: string, entryId: string, before
   }
 }
 
-/** The furthest page that can be logged, so a typo cannot overflow the integer column. */
-export const MAX_PAGE = 100_000;
+export { MAX_PAGE };
 
 export type ProgressSource = 'web' | 'alexa' | 'widget';
 

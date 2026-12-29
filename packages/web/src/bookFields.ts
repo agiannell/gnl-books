@@ -1,3 +1,5 @@
+import { MAX_DESCRIPTION_CHARACTERS, MAX_PUBLISHER_CHARACTERS, MAX_SUBTITLE_CHARACTERS } from '@gnl-books/limits';
+
 export interface BookFieldValues {
   title: string;
   authors: string;
@@ -18,8 +20,11 @@ export const EMPTY_BOOK_FIELDS: BookFieldValues = {
   description: '',
 };
 
-// These match the API's limits.
-export const DETAIL_LIMITS = { subtitle: 300, publisher: 200, description: 5000 };
+export const DETAIL_LIMITS = {
+  subtitle: MAX_SUBTITLE_CHARACTERS,
+  publisher: MAX_PUBLISHER_CHARACTERS,
+  description: MAX_DESCRIPTION_CHARACTERS,
+};
 
 export type DetailField = keyof typeof DETAIL_LIMITS;
 

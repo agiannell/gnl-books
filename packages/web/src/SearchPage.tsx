@@ -1,5 +1,6 @@
 import type { ApolloCache } from '@apollo/client';
 import { useApolloClient, useQuery } from '@apollo/client/react';
+import { MAX_SEARCH_CHARACTERS } from '@gnl-books/limits';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,12 +37,9 @@ import { useEdit } from './useEdit.ts';
 import { undoneMessage, useUndo } from './useUndo.ts';
 import YearAndPages from './YearAndPages.tsx';
 
-// Matches the API's limit on a search.
-const MAX_QUERY_LENGTH = 200;
-
 function searchedWords(param: string | null): string {
   const words = param?.trim() ?? '';
-  return words.length <= MAX_QUERY_LENGTH ? words : '';
+  return words.length <= MAX_SEARCH_CHARACTERS ? words : '';
 }
 
 // Going back shows the cached shelf first, and a mutation does not add a new entry to it.
@@ -419,7 +417,7 @@ export default function SearchPage() {
               <TextField.Root
                 size="3"
                 value={text}
-                maxLength={MAX_QUERY_LENGTH}
+                maxLength={MAX_SEARCH_CHARACTERS}
                 onChange={(event) => setText(event.target.value)}
               >
                 <TextField.Slot>

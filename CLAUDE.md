@@ -45,6 +45,7 @@ Run tests from the repo root only. Projects are defined inline in the root `vite
 A family reading tracker: a web SPA over a GraphQL API and one dataset. (An Alexa skill and an Echo Show widget were planned as further clients and are shelved, so the API is shared by the web app alone for now, but it stays a real API rather than direct DB reads from the UI.)
 
 - `packages/core` is the keystone: domain logic, Kysely queries, DSQL connection, Hardcover client, CSV export. **The GraphQL Lambda and the migration runner import it directly.**
+- `packages/limits`: the validation limits that `core`, the API and the web app share, as constants with no imports. A limit is written there and nowhere else.
 - `packages/graphql`: Pothos schema plus Apollo Server 5 in one Lambda. All logic lives in `src/schema.ts`; `src/lambda.ts` and `src/dev.ts` are thin wrappers and must stay that way so local and deployed behavior don't drift.
 - The SPA and the API share one CloudFront distribution (API at `/graphql`), so there is no CORS.
 - Data scoping: every query is scoped by `familyId` at the data layer. Never trust an ID from the client.

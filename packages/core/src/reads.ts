@@ -1,3 +1,4 @@
+import { MAX_READS } from '@gnl-books/limits';
 import { sql } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { finishColumns, readingDatesOf, startColumns, type DateColumns } from './partialDate';
@@ -9,8 +10,7 @@ export interface Read {
   dateRead: string | null;
 }
 
-/** More than anyone reads one book; it keeps a runaway client from filling the table. */
-export const MAX_READS = 100;
+export { MAX_READS };
 
 export class TooManyReadsError extends Error {
   constructor() {

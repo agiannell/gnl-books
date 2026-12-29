@@ -1,10 +1,8 @@
+import { MAX_EMOJI_CHARACTERS } from '@gnl-books/limits';
 import type { CSSProperties } from 'react';
 
 // The API only accepts `#rrggbb` for a color, so it is safe to put in a style.
 export const readerColor = (color: string | null) => (color ? ({ '--reader-color': color } as CSSProperties) : undefined);
-
-// Matches the API's limit.
-const MAX_EMOJI_CHARACTERS = 8;
 
 export function emojiProblem(emoji: string): string | null {
   // Counted in code points, as the API does: one emoji can be several UTF-16 units, so maxLength would be wrong.

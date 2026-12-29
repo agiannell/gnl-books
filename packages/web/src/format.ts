@@ -1,3 +1,5 @@
+import { MAX_RATING } from '@gnl-books/limits';
+
 // US English like the words around them, not the browser's language.
 const LANGUAGE = 'en-US';
 const DAY = { year: 'numeric', month: 'short', day: 'numeric' } as const;
@@ -30,5 +32,5 @@ export const timesRead = (count: number) => (count === 1 ? 'Read once' : `Read $
 export const seriesLabel = (book: { seriesName: string | null; seriesPosition: number | null }) =>
   book.seriesName && (book.seriesPosition === null ? book.seriesName : `${book.seriesName} #${book.seriesPosition}`);
 
-/** A rating from 1 to 5 as filled and empty stars: 4 gives ★★★★☆. */
-export const stars = (rating: number) => '★'.repeat(rating) + '☆'.repeat(5 - rating);
+/** A rating as filled and empty stars: 4 gives ★★★★☆. */
+export const stars = (rating: number) => '★'.repeat(rating) + '☆'.repeat(MAX_RATING - rating);

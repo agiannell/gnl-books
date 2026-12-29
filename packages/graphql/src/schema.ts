@@ -57,16 +57,11 @@ import {
   UndoRemovalRejectedError,
   updateRead,
   isUuid,
-  MAX_READS,
   type MoveState,
   type Read,
   listCurrentReads,
   listProgressDays,
   logProgress,
-  MAX_GOAL_TARGET,
-  MAX_PAGE,
-  MIN_GOAL_YEAR,
-  MAX_GOAL_YEAR,
   NotOnReadShelfError,
   NotStartedError,
   ProgressRejectedError,
@@ -79,7 +74,6 @@ import {
   setReadingDates,
   StartAfterFinishError,
   setGoal,
-  PIN_PATTERN,
   TooManyProfilesError,
   type BookSearchResult,
   type BookSourceErrorCode,
@@ -94,6 +88,33 @@ import {
   type ShelfEntry,
   type StoredBook,
 } from '@gnl-books/core';
+import {
+  MAX_AUTHOR_CHARACTERS,
+  MAX_AUTHORS,
+  MAX_DESCRIPTION_CHARACTERS,
+  MAX_EMAIL_CHARACTERS,
+  MAX_EMOJI_CHARACTERS,
+  MAX_GOAL_TARGET,
+  MAX_GOAL_YEAR,
+  MAX_NAME_CHARACTERS,
+  MAX_PAGE,
+  MAX_PERCENT,
+  MAX_PIN_DIGITS,
+  MAX_PUBLISHER_CHARACTERS,
+  MAX_RATING,
+  MAX_READS,
+  MAX_RELEASE_YEAR,
+  MAX_REVIEW_CHARACTERS,
+  MAX_SEARCH_CHARACTERS,
+  MAX_SUBTITLE_CHARACTERS,
+  MAX_TITLE_CHARACTERS,
+  MIN_DATE_YEAR,
+  MIN_GOAL_YEAR,
+  MIN_PIN_DIGITS,
+  MIN_RATING,
+  MIN_RELEASE_YEAR,
+  PIN_PATTERN,
+} from '@gnl-books/limits';
 import SchemaBuilder from '@pothos/core';
 import ComplexityPlugin from '@pothos/plugin-complexity';
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth';
@@ -407,8 +428,6 @@ async function viaCatalog<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-const MAX_QUERY_LENGTH = 200;
-
 builder.queryType({
   fields: (t) => ({
     // Searches the catalog. Nothing is written: a hit becomes a library book only
@@ -420,8 +439,8 @@ builder.queryType({
       args: { query: t.arg.string() },
       resolve: async (_root, args, ctx) => {
         const query = args.query.trim();
-        if (!query || query.length > MAX_QUERY_LENGTH) {
-          throw badInput(`Search must be 1 to ${MAX_QUERY_LENGTH} characters`);
+        if (!query || query.length > MAX_SEARCH_CHARACTERS) {
+          throw badInput(`Search must be 1 to ${MAX_SEARCH_CHARACTERS} characters`);
         }
         const hits = await viaCatalog(() => ctx.books.search(query));
         return hits.map((hit) => ({ ...hit, id: null }));
@@ -497,8 +516,14 @@ function badInput(message: string): GraphQLError {
 
 function requireName(value: string, label: string): string {
   const name = value.trim();
-  if (name.length < 1 || name.length > 60) throw badInput(`${label} must be 1 to 60 characters`);
+  if (name.length < 1 || name.length > MAX_NAME_CHARACTERS) {
+    throw badInput(`${label} must be 1 to ${MAX_NAME_CHARACTERS} characters`);
+  }
   return name;
+}
+
+function requirePin(pin: string): void {
+  if (!PIN_PATTERN.test(pin)) throw badInput(`PIN must be ${MIN_PIN_DIGITS} to ${MAX_PIN_DIGITS} digits`);
 }
 
 function optionalEmoji(value: string | null | undefined): string | undefined {
@@ -524,7 +549,6 @@ function profileNotFound(): GraphQLError {
 
 // Not a full address check (a confirmation email is the real one): it catches a typo before a request is made.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MAX_EMAIL_CHARACTERS = 254;
 
 function requireEmail(value: string): string {
   const email = value.trim();
@@ -533,10 +557,8 @@ function requireEmail(value: string): string {
 }
 
 function requireRating(rating: number): void {
-  if (rating < 1 || rating > 5) throw badInput('Rating must be 1 to 5');
+  if (rating < MIN_RATING || rating > MAX_RATING) throw badInput(`Rating must be ${MIN_RATING} to ${MAX_RATING}`);
 }
-
-const MAX_REVIEW_CHARACTERS = 5000;
 
 function requireGoalYear(year: number): void {
   if (year < MIN_GOAL_YEAR || year > MAX_GOAL_YEAR) throw badInput(`Year must be ${MIN_GOAL_YEAR} to ${MAX_GOAL_YEAR}`);
@@ -547,7 +569,8 @@ function isCalendarDate(value: string): boolean {
   if (!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(value)) return false;
   const [year, month = 1, day = 1] = value.split('-').map(Number) as [number, number?, number?];
   const date = new Date(Date.UTC(year, month - 1, day));
-  return year >= 1000 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  if (year < MIN_DATE_YEAR) return false;
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function requireCalendarDate(value: string): void {
@@ -588,8 +611,8 @@ const readDates = (seen: { dateStarted?: string | null | undefined; dateRead?: s
 });
 
 function requirePercent(percent: number): number {
-  if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
-    throw badInput('The percentage must be a whole number from 0 to 100');
+  if (!Number.isInteger(percent) || percent < 0 || percent > MAX_PERCENT) {
+    throw badInput(`The percentage must be a whole number from 0 to ${MAX_PERCENT}`);
   }
   return percent;
 }
@@ -640,7 +663,6 @@ async function changedEntry(change: () => Promise<ShelfEntry | undefined>, missi
 }
 
 const COLOR = /^#[0-9a-f]{6}$/i;
-const MAX_EMOJI_CHARACTERS = 8;
 
 const CreateProfileInput = builder.inputType('CreateProfileInput', {
   fields: (t) => ({
@@ -666,13 +688,8 @@ const ManualBookInput = builder.inputType('ManualBookInput', {
   }),
 });
 
-const MAX_AUTHORS = 10;
-const MAX_RELEASE_YEAR = 2100;
-const MAX_TEXT = 300;
-const MAX_DESCRIPTION = 5000;
-
 /** Trimmed text of 1 to `max` characters. */
-function requireText(value: string, label: string, max = MAX_TEXT): string {
+function requireText(value: string, label: string, max: number): string {
   const text = value.trim();
   if (text.length < 1 || text.length > max) throw badInput(`${label} must be 1 to ${max} characters`);
   return text;
@@ -684,7 +701,7 @@ function withoutUndefined<T extends object>(value: T): { [K in keyof T]: Exclude
 }
 
 /** Trimmed text within a length, or undefined when blank. */
-function optionalText(value: string | null | undefined, label: string, max = MAX_TEXT): string | undefined {
+function optionalText(value: string | null | undefined, label: string, max: number): string | undefined {
   const text = value?.trim();
   if (!text) return undefined;
   if (text.length > max) throw badInput(`${label} must be at most ${max} characters`);
@@ -706,19 +723,19 @@ function optionalInt(value: number | null | undefined, label: string, min: numbe
 }
 
 function requireManualBook(input: typeof ManualBookInput.$inferInput) {
-  const title = requireText(input.title, 'Title');
-  const authors = input.authors.map((a) => requireText(a, 'Author', 200));
+  const title = requireText(input.title, 'Title', MAX_TITLE_CHARACTERS);
+  const authors = input.authors.map((a) => requireText(a, 'Author', MAX_AUTHOR_CHARACTERS));
   if (authors.length < 1 || authors.length > MAX_AUTHORS) throw badInput(`Give 1 to ${MAX_AUTHORS} authors`);
   return withoutUndefined({
     title,
     authors,
-    subtitle: optionalText(input.subtitle, 'Subtitle'),
+    subtitle: optionalText(input.subtitle, 'Subtitle', MAX_SUBTITLE_CHARACTERS),
     pages: optionalInt(input.pages, 'Pages', 1, MAX_PAGE),
-    releaseYear: optionalInt(input.releaseYear, 'Release year', 1000, MAX_RELEASE_YEAR),
+    releaseYear: optionalInt(input.releaseYear, 'Release year', MIN_RELEASE_YEAR, MAX_RELEASE_YEAR),
     isbn13: optionalIsbn(input.isbn13, 'ISBN-13', ISBN13_PATTERN),
     isbn10: optionalIsbn(input.isbn10, 'ISBN-10', ISBN10_PATTERN),
-    publisher: optionalText(input.publisher, 'Publisher', 200),
-    description: optionalText(input.description, 'Description', MAX_DESCRIPTION),
+    publisher: optionalText(input.publisher, 'Publisher', MAX_PUBLISHER_CHARACTERS),
+    description: optionalText(input.description, 'Description', MAX_DESCRIPTION_CHARACTERS),
   });
 }
 
@@ -743,7 +760,7 @@ builder.mutationType({
       args: { pin: t.arg.string() },
       resolve: async (_root, args, ctx) => {
         // A malformed PIN cannot be right, so it is not counted as a guess.
-        if (!PIN_PATTERN.test(args.pin)) throw badInput('PIN must be 4 to 8 digits');
+        requirePin(args.pin);
         const familyId = ctx.familyId!;
 
         const result = await attemptParentUnlock(ctx.db, familyId, args.pin);
@@ -1268,7 +1285,7 @@ builder.mutationType({
       resolve: async (_root, args, ctx) => {
         const familyName = requireName(args.familyName, 'Family name');
         const parentName = requireName(args.parentName, 'Your name');
-        if (!PIN_PATTERN.test(args.pin)) throw badInput('PIN must be 4 to 8 digits');
+        requirePin(args.pin);
         try {
           return await bootstrapFamily(ctx.db, {
             cognitoSub: ctx.cognitoSub,

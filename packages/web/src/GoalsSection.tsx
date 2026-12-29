@@ -1,5 +1,6 @@
 import type { ApolloCache } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
+import { MAX_GOAL_YEAR, MIN_GOAL_YEAR } from '@gnl-books/limits';
 import { Button, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
@@ -10,10 +11,6 @@ import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
-
-// The API's limits on a goal's year (packages/core/src/goals.ts).
-const MIN_YEAR = 2000;
-const MAX_YEAR = 2100;
 
 type Reader = SettingsGoalsData['family']['profiles'][number];
 
@@ -189,13 +186,13 @@ export default function GoalsSection() {
   return (
     <Panel id="goals-heading" title="Reading goals" headingRef={heading}>
       <Flex align="center" gap="3" wrap="wrap">
-        <Button type="button" variant="soft" disabled={year === null || year <= MIN_YEAR} onClick={() => setPickedYear(year! - 1)}>
+        <Button type="button" variant="soft" disabled={year === null || year <= MIN_GOAL_YEAR} onClick={() => setPickedYear(year! - 1)}>
           Earlier year
         </Button>
         <Text size="5">
           <Strong>{year}</Strong>
         </Text>
-        <Button type="button" variant="soft" disabled={year === null || year >= MAX_YEAR} onClick={() => setPickedYear(year! + 1)}>
+        <Button type="button" variant="soft" disabled={year === null || year >= MAX_GOAL_YEAR} onClick={() => setPickedYear(year! + 1)}>
           Later year
         </Button>
       </Flex>

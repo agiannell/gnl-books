@@ -1,3 +1,4 @@
+import { MAX_PIN_DIGITS } from '@gnl-books/limits';
 import { TextField } from '@radix-ui/themes';
 import { useEffect } from 'react';
 
@@ -17,7 +18,7 @@ export default function PinBox({ value, onChange }: { value: string; onChange: (
       inputMode="numeric"
       // Not "off": Chrome still offers to save a password box, but not a one-time code.
       autoComplete="one-time-code"
-      maxLength={8}
+      maxLength={MAX_PIN_DIGITS}
       value={value}
       onChange={(event) => onChange(event.target.value)}
     />
