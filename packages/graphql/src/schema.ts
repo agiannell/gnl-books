@@ -339,6 +339,7 @@ const MoveStateInput = builder.inputType('MoveStateInput', {
     dateStarted: t.string({ required: false }),
     dateRead: t.string({ required: false }),
     currentPage: t.int({ required: false }),
+    currentPercent: t.int({ required: false }),
     reads: t.field({ type: [SeenReadInput] }),
   }),
 });
@@ -361,6 +362,7 @@ ShelfEntryRef.implement({
     // Loaded with the entry, so asking for them on a whole shelf is not costed tenfold.
     reads: t.field({ type: [ReadRef], complexity: { field: 1, multiplier: 1 }, resolve: (entry) => entry.reads }),
     currentPage: t.int({ nullable: true, resolve: (entry) => entry.currentPage }),
+    currentPercent: t.int({ nullable: true, resolve: (entry) => entry.currentPercent }),
     owned: t.exposeBoolean('owned'),
     tags: t.stringList({ resolve: (entry) => entry.tags }),
   }),
@@ -370,7 +372,8 @@ const ProgressDayRef = builder.objectRef<ProgressDay>('ProgressDay');
 ProgressDayRef.implement({
   fields: (t) => ({
     day: t.exposeString('day'),
-    page: t.exposeInt('page'),
+    page: t.exposeInt('page', { nullable: true }),
+    percent: t.exposeInt('percent', { nullable: true }),
   }),
 });
 
@@ -574,7 +577,15 @@ function optionalDate(value: string | null | undefined): string | null {
   return value;
 }
 
+function requirePercent(percent: number): number {
+  if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+    throw badInput('The percentage must be a whole number from 0 to 100');
+  }
+  return percent;
+}
+
 function requireMoveState(input: typeof MoveStateInput.$inferInput): MoveState {
+  const currentPercent = input.currentPercent == null ? null : requirePercent(input.currentPercent);
   const currentPage = input.currentPage ?? null;
   if (currentPage !== null && (currentPage < 0 || currentPage > MAX_PAGE)) throw badInput(`Page must be 0 to ${MAX_PAGE}`);
   if (input.reads.length > MAX_READS) throw badInput(`A book can have at most ${MAX_READS} reads`);
@@ -583,6 +594,7 @@ function requireMoveState(input: typeof MoveStateInput.$inferInput): MoveState {
     dateStarted: optionalDate(input.dateStarted),
     dateRead: optionalDate(input.dateRead),
     currentPage,
+    currentPercent,
     reads: input.reads.map((read) => ({
       id: requireId(read.id),
       dateStarted: optionalDate(read.dateStarted),
@@ -954,9 +966,9 @@ builder.mutationType({
       },
     }),
 
-    // "I'm on page 120" (`page`) or "I read 30 pages" (`pagesRead`): exactly one.
-    // Appends to the progress log and moves the book's current page; a to-read
-    // book becomes currently-reading, and a finished one is refused.
+    // "I'm on page 120" (`page`), "I read 30 pages" (`pagesRead`) or "I'm at 40%" (`percent`):
+    // exactly one. Appends to the progress log and moves the book's current page or percentage;
+    // a to-read book becomes currently-reading, and a finished one is refused.
     logProgress: t.field({
       type: ShelfEntryRef,
       authScopes: { inFamily: true },
@@ -964,14 +976,23 @@ builder.mutationType({
         shelfEntryId: t.arg.id(),
         page: t.arg.int({ required: false }),
         pagesRead: t.arg.int({ required: false }),
+        // A Float, so that 12.5 is refused in the same words as 101.
+        percent: t.arg.float({ required: false }),
         source: t.arg({ type: ProgressSourceEnum }),
       },
       resolve: async (_root, args, ctx) => {
-        const { page, pagesRead, source } = args;
-        if ((page == null) === (pagesRead == null)) throw badInput('Give either page or pagesRead, not both or neither');
+        const { page, pagesRead, percent, source } = args;
+        if ([page, pagesRead, percent].filter((given) => given != null).length !== 1) {
+          throw badInput('Give exactly one of page, pagesRead and percent');
+        }
         if (page != null && (page < 0 || page > MAX_PAGE)) throw badInput(`Page must be 0 to ${MAX_PAGE}`);
         if (pagesRead != null && (pagesRead < 1 || pagesRead > MAX_PAGE)) throw badInput(`Pages read must be 1 to ${MAX_PAGE}`);
-        const input = page != null ? { page, source } : { pagesRead: pagesRead!, source };
+        const input =
+          percent != null
+            ? { percent: requirePercent(percent), source }
+            : page != null
+              ? { page, source }
+              : { pagesRead: pagesRead!, source };
         try {
           return foundEntry(await logProgress(ctx.db, ctx.familyId!, String(args.shelfEntryId), input));
         } catch (error) {

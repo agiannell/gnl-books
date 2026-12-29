@@ -56,6 +56,7 @@ describe('the seeded family', () => {
       .selectFrom('progress_events as p')
       .innerJoin('shelf_entries as e', 'e.id', 'p.shelf_entry_id')
       .select(['p.page', 'p.pages_read', 'p.source', 'e.current_page'])
+      .where('e.profile_id', '=', READERS.juniper.id)
       .orderBy('p.at')
       .execute();
 
@@ -71,6 +72,16 @@ describe('the seeded family', () => {
 
     expect(readingProgress.map((d: any) => d.page)).toEqual([87, 70, 52, 33, 14]);
     expect(new Set(readingProgress.map((d: any) => d.day)).size).toBe(5);
+  });
+
+  it('has a book with a percentage, and its history', async () => {
+    const { profile } = await ask(`{ profile(id: "${READERS.robin.id}") { shelf { id currentPage currentPercent } } }`);
+    const reading = profile.shelf.find((e: any) => e.currentPercent !== null);
+
+    const { readingProgress } = await ask(`{ readingProgress(shelfEntryId: "${reading.id}") { page percent } }`);
+
+    expect(reading).toMatchObject({ currentPage: null, currentPercent: 40 });
+    expect(readingProgress).toEqual([{ page: null, percent: 40 }]);
   });
 
   it('has a reader with no books', async () => {

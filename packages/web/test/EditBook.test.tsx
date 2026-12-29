@@ -53,6 +53,7 @@ const entry = (book: Book, id = 'e-1') => ({
   dateRead: null,
   readCount: 0,
   currentPage: 30,
+  currentPercent: null,
   reads: [],
   book,
 });

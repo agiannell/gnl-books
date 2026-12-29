@@ -13,6 +13,7 @@ export const shelfItem = (over: Partial<Omit<ShelfItem, 'book'>> & { book?: Part
     dateRead: null,
     readCount: 0,
     currentPage: null,
+    currentPercent: null,
     book: { id: `b-${made}`, title: `Book ${made}`, authors: ['Ann Lee'], pages: null, coverUrl: null, seriesName: null, seriesPosition: null, ...book },
     ...rest,
   };

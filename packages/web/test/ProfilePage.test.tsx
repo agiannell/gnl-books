@@ -36,6 +36,7 @@ const entry = (id: string, shelf: string, over: Record<string, unknown> = {}) =>
   dateRead: null,
   readCount: 0,
   currentPage: null,
+  currentPercent: null,
   book: {
     __typename: 'Book',
     id: `book-${id}`,
