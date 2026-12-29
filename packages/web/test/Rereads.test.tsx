@@ -504,6 +504,24 @@ describe('removing a read', () => {
     expect(screen.getByRole('alert').textContent).toBe('Read not found');
   });
 
+  it.each([
+    ['two reads', twice, [twice[0]!]],
+    ['three reads', [...twice, read('r-0', '2024-01-01')], [twice[0]!, read('r-0', '2024-01-01')]],
+  ])('clears a refusal once another read of %s is removed', async (_name, before, after) => {
+    const { user } = await open('READ', before, {
+      RemoveRead: [refusal('Read not found', 'NOT_FOUND'), reply('removeRead', 'READ', after)],
+    });
+    await user.click(button(remove));
+    await user.click(button('Remove it'));
+    await screen.findByRole('alert');
+
+    await user.click(button(other));
+    await user.click(screen.getAllByRole('button', { name: 'Remove it' })[1]!);
+
+    await waitFor(() => expect(noButton(other)).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('does not bring back a date form after the list of reads has gone', async () => {
     const { user } = await open('READ', twice, {
       RemoveRead: reply('removeRead', 'READ', once),

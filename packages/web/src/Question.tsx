@@ -21,7 +21,10 @@ export default function Question({ question, yes, no, about, busy = false, yesUn
   useEffect(() => {
     focusWithoutScrolling(group.current);
     // Scrolling at once could put "yes" under the second half of a double press.
-    const scroll = setTimeout(() => scrollWithinSight(group.current), DOUBLE_PRESS_MS);
+    // One the reader has left could move the page between two presses somewhere else.
+    const scroll = setTimeout(() => {
+      if (group.current?.contains(document.activeElement)) scrollWithinSight(group.current);
+    }, DOUBLE_PRESS_MS);
     return () => clearTimeout(scroll);
   }, []);
 
