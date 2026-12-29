@@ -58,7 +58,7 @@ An entry's `date_read`, `date_started` and `read_count` follow its rows in `read
 
 ### Removed entries (non-obvious behavior)
 
-`removeEntry` only sets `removed_at`, so every new query on `shelf_entries`, or on `reads` or `progress_events` through it, must decide what a removed entry means there. `undoRemoval` can clear the mark for a day. Deleting for good (the next removal by the family after that day, or adding the book again) first sets `removed_at` to the epoch in its own transaction, so that no undo can land between the batches that delete the children. The unique index on reader and book covers removed entries too. Deleting a reader deletes theirs at once.
+`removeEntry` only sets `removed_at`, so every new query on `shelf_entries`, or on `reads` or `progress_events` through it, must decide what a removed entry means there. `undoRemoval` can clear the mark for a day. Deleting for good (the next removal by the family after that day, or adding the book again) first sets `removed_at` to `1970-01-01T00:00:00Z` in its own transaction, so that no undo can land between the batches that delete the children. The unique index on reader and book covers removed entries too. Deleting a reader deletes theirs at once.
 
 ### Join requests (non-obvious behavior)
 

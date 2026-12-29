@@ -498,7 +498,6 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       return { ...family, entry: entry! };
     };
 
-    // Removed over a day ago, and so deleted by the family's next removal.
     const removeForGood = async (s: Awaited<ReturnType<typeof shelved>>) => {
       expect(await removeEntry(db, s.familyId, s.entry.id)).toBe(true);
       await db

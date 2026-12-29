@@ -535,7 +535,6 @@ export const REMOVE_FROM_SHELF = gql`
   }
 `;
 
-// Needs no unlock, as it only puts back what `removeFromShelf` took off.
 export const UNDO_REMOVAL = gql`
   mutation UndoRemoval($profileId: ID!, $bookId: ID!, $shelfEntryId: ID!) {
     undoRemoval(profileId: $profileId, bookId: $bookId, shelfEntryId: $shelfEntryId) {

@@ -80,7 +80,6 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
   let shared: Promise<string> | undefined;
   let readers = 0;
   const sharedReader = async () => {
-    // Room is left for a test that gives a reader a sibling.
     if (readers % (MAX_PROFILES - 2) === 0) shared = createFamily();
     readers += 1;
     return newReader(await shared);
@@ -92,7 +91,6 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
     return id;
   };
 
-  // Read once, being read again, with a rating, a review and a progress log.
   async function shelved(reader?: Awaited<ReturnType<typeof newReader>>) {
     const f = reader ?? (await sharedReader());
     const bookId = await newBook();
@@ -122,14 +120,12 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
       .where('id', '=', entryId)
       .execute();
 
-  /** A removal by the same family, which is what deletes the expired ones. */
   const removeAnother = async ({ familyId, kidId }: { familyId: string; kidId: string }) => {
     const other = (await addToShelf(db, familyId, kidId, await newBook(), 'to-read'))!;
     expect(await removeEntry(db, familyId, other.id)).toBe(true);
     return other;
   };
 
-  // Runs `interrupt` once, right after the first query that `matches`.
   const interrupting = (matches: (node: RootOperationNode) => boolean, interrupt: () => Promise<unknown>) => {
     const matched = new WeakSet<QueryId>();
     let done = false;

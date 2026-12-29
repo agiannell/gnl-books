@@ -289,7 +289,6 @@ async function findReaderToAddFor(db: Db, familyId: string, profileId: string, b
   return profile;
 }
 
-// A profile has one entry per book, removed or not.
 const findEntryOfBook = (db: Db, familyId: string, profileId: string, bookId: string) =>
   db
     .selectFrom('shelf_entries as e')
@@ -302,12 +301,11 @@ const findEntryOfBook = (db: Db, familyId: string, profileId: string, bookId: st
 
 /**
  * Puts a book on a profile's shelf, or moves it if it is already on one (a
- * profile has one entry per book). A removed entry of the book is deleted for
- * good first. Moving to "currently-reading" stamps the start date the first time.
- * Moving to "read" adds a read, dated today unless told otherwise; moving off it
- * removes the only one, and is refused when there are several. `seenRead` is the
- * read the caller was shown as the one to go, or null for none; a move that would
- * remove any other is refused.
+ * profile has one entry per book). Moving to "currently-reading" stamps the
+ * start date the first time. Moving to "read" adds a read, dated today unless
+ * told otherwise; moving off it removes the only one, and is refused when there
+ * are several. `seenRead` is the read the caller was shown as the one to go, or
+ * null for none; a move that would remove any other is refused.
  *
  * Returns undefined when the profile is not in this family or the book does not
  * exist, so another family's profile is indistinguishable from a missing one.
@@ -819,13 +817,7 @@ const undoCutoff = sql<Date>`now() - interval '1 day'`;
 
 export const EXPIRED_REMOVALS_BATCH = 100;
 
-/**
- * Takes a book off a profile's shelf. The entry is only marked, so that `undoRemoval`
- * can put it back, and each removal deletes for good some of those the family
- * removed over a day ago.
- *
- * Returns false when the entry is not on a shelf of this family.
- */
+/** Returns false when the entry is not on a shelf of this family. */
 export async function removeEntry(db: Db, familyId: string, entryId: string): Promise<boolean> {
   if (!isUuid(entryId)) return false;
   const { numUpdatedRows } = await withTransaction(db, (trx) =>
@@ -887,11 +879,7 @@ export async function undoRemoval(
   });
 }
 
-/**
- * Deletes removed entries for good. Their children go over several transactions, so
- * first one transaction puts them past undoing. It writes the rows an undo writes, so
- * the two conflict, and no entry comes back without its reads.
- */
+// Sealed first, or an undo between the child deletes would bring a book back without them.
 async function deleteRemovedEntries(
   db: Db,
   familyId: string,
@@ -901,7 +889,7 @@ async function deleteRemovedEntries(
   const sealed = await withTransaction(db, (trx) =>
     trx
       .updateTable('shelf_entries')
-      .set({ removed_at: sql<Date>`'epoch'` })
+      .set({ removed_at: '1970-01-01T00:00:00Z' })
       .where('id', 'in', entryIds)
       .where('removed_at', 'is not', null)
       // Checked again, as one can have been put back and removed anew.

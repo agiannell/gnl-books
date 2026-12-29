@@ -464,7 +464,6 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
     });
   });
 
-  // Removed over a day ago, and so deleted by the family's next removal.
   const removedLongAgo = async (f: Reader & { entry: { id: string } }) => {
     await removeEntry(db, f.familyId, f.entry.id);
     await db

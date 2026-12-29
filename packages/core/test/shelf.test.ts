@@ -106,7 +106,6 @@ function fakeDb(...script: Attempt[]) {
       if (sql.includes('from "books"')) return rows({ id: bookId });
       if (sql.includes(' as later')) return rows({ later: current.dateIsLater ?? false });
       if (sql.startsWith('insert into "progress_events"')) return rows();
-      // The one query for a book's entry, removed or not.
       if (sql.includes('"e"."removed_at" from')) {
         return current.existing ? rows({ id: entryId, shelf: current.existing, removed_at: null, ...recorded }) : rows();
       }
