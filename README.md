@@ -72,7 +72,7 @@ Only sign-in, the database (Postgres in the Node process, through [PGlite](https
 
 ### Running the web dev server
 
-For most changes, use the demo above. The dev server is for what needs a real sign-in:
+For most changes, use the demo above. The dev server is for what needs a real sign-in, and first needs [a copy of the sign-in settings](packages/web#configuration):
 
 ```bash
 yarn workspace @gnl-books/web dev      # http://localhost:5173

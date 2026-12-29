@@ -3,9 +3,12 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
-import { logoutUrl } from '../src/config.ts';
+import { logoutUrl, setSignInSettings } from '../src/config.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
+import { testSettings } from './signInSettings.ts';
+
+setSignInSettings(testSettings);
 
 const { useAuth } = vi.hoisted(() => ({ useAuth: vi.fn() }));
 vi.mock('react-oidc-context', () => ({ useAuth }));
