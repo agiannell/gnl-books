@@ -30,6 +30,32 @@ export function useHeldPosition<Row extends HTMLElement>(settled: boolean) {
     document.documentElement.style.overflowAnchor = 'none';
   }
 
+  // What loads later must not push the row away either, until the reader scrolls or presses something.
+  function keepUntilTheReaderActs() {
+    const top = row.current!.getBoundingClientRect().top;
+    let scrollY = window.scrollY;
+    const scrolled = () => Math.abs(window.scrollY - scrollY) >= 1;
+    const releaseIfScrolled = () => {
+      if (scrolled()) release();
+    };
+    const resized = new ResizeObserver(() => {
+      if (!row.current || scrolled()) return release();
+      window.scrollBy(0, row.current.getBoundingClientRect().top - top);
+      scrollY = window.scrollY;
+    });
+
+    resized.observe(document.body);
+    window.addEventListener('scroll', releaseIfScrolled, { passive: true });
+    window.addEventListener('pointerdown', release);
+    window.addEventListener('keydown', release);
+    held.current!.stopWatching = () => {
+      resized.disconnect();
+      window.removeEventListener('scroll', releaseIfScrolled);
+      window.removeEventListener('pointerdown', release);
+      window.removeEventListener('keydown', release);
+    };
+  }
+
   useLayoutEffect(() => {
     if (!settled || held.current === null) return;
     const moved = documentTop(row.current!) - held.current.top;
@@ -37,7 +63,8 @@ export function useHeldPosition<Row extends HTMLElement>(settled: boolean) {
     const clamped = moved < 0 ? held.current.scrollY - window.scrollY : 0;
     window.scrollBy(0, moved + clamped);
     if (document.activeElement === document.body) row.current!.focus({ preventScroll: true });
-    release();
+    held.current.stopWatching();
+    keepUntilTheReaderActs();
   }, [settled]);
 
   useLayoutEffect(() => release, []);

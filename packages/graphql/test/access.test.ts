@@ -122,7 +122,7 @@ describe('unauthenticated access', () => {
     ['reading a book again', { query: 'mutation { readAgain(shelfEntryId: "e") { id } }' }],
     ['stopping reading a book again', { query: 'mutation { stopReadingAgain(shelfEntryId: "e") { id } }' }],
     ['undoing a move', { query: 'mutation { undoMove(shelfEntryId: "e", before: { shelf: READ, reads: [] }, after: { shelf: TO_READ, reads: [] }) { id } }' }],
-    ['adding a past read',{ query: 'mutation { addRead(shelfEntryId: "e") { id } }' }],
+    ['adding a past read', { query: 'mutation { addRead(shelfEntryId: "e") { id } }' }],
     ['changing a read’s dates', { query: 'mutation { setReadDates(readId: "r") { id } }' }],
     ['removing a read', { query: 'mutation { removeRead(readId: "r") { id } }' }],
     ['listing the adults', { query: '{ family { adults { email } } }' }],

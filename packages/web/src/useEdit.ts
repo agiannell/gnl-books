@@ -1,6 +1,7 @@
 import type { ApolloCache } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { useRef, useState } from 'react';
+import { mayReread } from './apollo.ts';
 import { noteChange } from './changes.ts';
 import { describeError, isConflict } from './errors.ts';
 import { atOnce, type InTurn } from './turns.ts';
@@ -30,7 +31,9 @@ function useAttempt(inTurn: InTurn) {
       return true;
     } catch (e) {
       // Reload first, or drawing the newer state would clear the message. A failed reload shows through the query.
-      if (isConflict(e)) await client.refetchQueries({ include: 'active' }).catch(() => undefined);
+      if (isConflict(e)) {
+        await client.refetchQueries({ include: 'active', onQueryUpdated: mayReread }).catch(() => undefined);
+      }
       reportFailure(describeError(e));
       return false;
     }

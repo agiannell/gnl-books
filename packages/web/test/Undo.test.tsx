@@ -542,6 +542,57 @@ describe('undoing in the search results', () => {
     expect(undoButton()).toBeNull();
   });
 
+  describe('an undo refused because the book changed elsewhere', () => {
+    const refusedUndo = async () => {
+      const toRead = shelfReply({ ...entryFields(), book });
+      const api = openAt('/p/p-2/search?q=dog', {
+        SearchBooks: { data: { searchBooks: [hit, { ...hit, sourceId: 's-2', title: 'Cat Kid' }] } },
+        SearchShelf: [toRead, shelfReply({ ...entryFields(onRead), book })],
+        EntryBeforeMove: toRead,
+        ImportBook: { data: { importBook: { __typename: 'Book', id: 'b-1' } } },
+        AddToShelf: added({ shelf: 'CURRENTLY_READING' }),
+        UndoMove: refusal('This book has changed since it was moved', 'CONFLICT'),
+      });
+      const moved = within((await screen.findByText('Dog Man')).closest('li')!);
+      const other = within(screen.getByText('Cat Kid').closest('li')!);
+      const reading = moved.getByRole('button', { name: 'Reading now' });
+      await waitFor(() => expect(reading.hasAttribute('disabled')).toBe(false));
+      await api.user.click(reading);
+      await moved.findByRole('button', { name: 'Undo' });
+      await api.user.click(other.getByRole('button', { name: 'Read' }));
+      await api.user.click(moved.getByRole('button', { name: 'Undo' }));
+      const alert = await screen.findByRole('alert');
+      return { api, moved, other, alert };
+    };
+
+    it('says why beside its book, and withdraws Undo', async () => {
+      const { moved, alert } = await refusedUndo();
+
+      expect(alert.textContent).toContain('This book has changed since it was moved');
+      expect(moved.getByRole('alert')).toBe(alert);
+      expect(undoButton()).toBeNull();
+    });
+
+    it('keeps focus by the reason', async () => {
+      const { alert } = await refusedUndo();
+
+      await waitFor(() => expect(document.activeElement).toBe(alert.previousElementSibling));
+    });
+
+    it('leaves another book’s question open', async () => {
+      const { other } = await refusedUndo();
+
+      expect(other.getByRole('group', { name: 'When did you finish it?' })).toBeTruthy();
+    });
+
+    it('does not ask the catalog again', async () => {
+      const { api } = await refusedUndo();
+
+      expect(api.sent('SearchBooks')).toHaveLength(1);
+      expect(api.sent('SearchShelf').length).toBeGreaterThan(1);
+    });
+  });
+
   it('is offered on the finished-book card, and keeps its space once used', async () => {
     const api = await moveFromSearch({ shelf: 'CURRENTLY_READING' }, justFinished, 'Read');
     await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
