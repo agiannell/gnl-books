@@ -1,4 +1,5 @@
 import { MAX_DESCRIPTION_CHARACTERS, MAX_PUBLISHER_CHARACTERS, MAX_SUBTITLE_CHARACTERS } from '@gnl-books/limits';
+import type { EditableBook } from './queries.ts';
 
 export interface BookFieldValues {
   title: string;
@@ -75,15 +76,9 @@ export function typedBook(fields: BookFieldValues): { book: TypedBook } | { prob
   return { book };
 }
 
-export function bookFieldValues(book: {
-  title: string;
-  authors: string[];
-  pages: number | null;
-  releaseYear: number | null;
-  subtitle: string | null;
-  publisher: string | null;
-  description: string | null;
-}): BookFieldValues {
+export function bookFieldValues(
+  book: Pick<EditableBook, 'title' | 'authors' | 'pages' | 'releaseYear' | 'subtitle' | 'publisher' | 'description'>,
+): BookFieldValues {
   return {
     title: book.title,
     authors: book.authors.join(', '),

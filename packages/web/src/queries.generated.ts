@@ -414,6 +414,8 @@ export type AddToShelfMutationVariables = Exact<{
 
 export type AddToShelfMutation = { addToShelf: { readCount: number, dateAdded: string, id: string, shelf: Shelf, rating: number | null, review: string | null, dateStarted: string | null, dateRead: string | null, currentPage: number | null, currentPercent: number | null, book: { id: string | null, sourceId: string | null, title: string, subtitle: string | null, authors: Array<string>, pages: number | null, releaseYear: number | null, coverUrl: string | null, seriesName: string | null, seriesPosition: number | null, description: string | null }, reads: Array<{ id: string, dateStarted: string | null, dateRead: string | null }> } };
 
+export type FinishedCardRatingFragment = { rating: number | null };
+
 export type NextBooksQueryVariables = Exact<{
   id: string;
 }>;
@@ -452,6 +454,11 @@ export const EntryFieldsFragmentDoc = gql`
   }
 }
     ` as unknown as DocumentNode<EntryFieldsFragment, unknown>;
+export const FinishedCardRatingFragmentDoc = gql`
+    fragment FinishedCardRating on ShelfEntry {
+  rating
+}
+    ` as unknown as DocumentNode<FinishedCardRatingFragment, unknown>;
 export const MeDocument = gql`
     query Me {
   me {

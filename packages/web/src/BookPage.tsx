@@ -29,6 +29,7 @@ import {
   BOOK_PAGE,
   type BookPageEntry,
   FINISH_BOOK,
+  idOfShelvedBook,
   LOG_PROGRESS,
   type MoveState,
   RATE_BOOK,
@@ -689,8 +690,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   }
 
   const { book } = entry;
-  // `Book.id` is null only for a search hit, never for a book on a shelf.
-  const shelvedBookId = book.id!;
+  const shelvedBookId = idOfShelvedBook(book);
   const seriesText = seriesLabel(book);
   const readSeveralTimes = entry.shelf === 'READ' && entry.reads.length > 1;
   const readingAgain = entry.shelf === 'CURRENTLY_READING' && entry.reads.length > 0;

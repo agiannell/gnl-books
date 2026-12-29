@@ -18,6 +18,7 @@ import PageHeading from './PageHeading.tsx';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import {
   ADD_TO_SHELF,
+  idOfShelvedBook,
   IMPORT_BOOK,
   SEARCH_BOOKS,
   SEARCH_SHELF,
@@ -125,8 +126,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       return setPending({ kind: 'finish' });
     }
     const notice = shelved ? keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) : null;
-    // `Book.id` is null only for a search hit, never for a book on a shelf.
-    if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: shelved!.book.id! });
+    if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: idOfShelvedBook(shelved!.book) });
     const question = moveQuestionFor(shelf);
     if (question) setPending({ kind: 'move', shelf, question });
     else void add(shelf);

@@ -8,7 +8,7 @@ import BookNotFound from './BookNotFound.tsx';
 import { focusClicked } from './focus.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
-import { EDIT_BOOK_PAGE, EDIT_MANUAL_BOOK, type EditableBook } from './queries.ts';
+import { EDIT_BOOK_PAGE, EDIT_MANUAL_BOOK, type EditableBook, idOfShelvedBook } from './queries.ts';
 import { Alert, ErrorAlert, Loading, TextLink } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
@@ -37,8 +37,7 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
       setInvalid(typed.problem);
       return setError(typed.problem.message);
     }
-    // `Book.id` is null only for a search hit, never for a book on a shelf.
-    const change = { mutation: EDIT_MANUAL_BOOK, variables: { bookId: book.id!, input: typed.book } };
+    const change = { mutation: EDIT_MANUAL_BOOK, variables: { bookId: idOfShelvedBook(book), input: typed.book } };
     if (!(await edit(change, setError)) || !onThisPage.current) return;
     // Going back, so that one more Back does not show the book a second time.
     if (cameFromBookPage) void navigate(-1);

@@ -2,7 +2,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient } from '@apollo/client/react';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ParentSession, ParentUnlock } from './parentSession.ts';
-import { RENEW_PARENT_UNLOCK, UNLOCK_PARENT } from './queries.ts';
+import { type ParentTokenReply, RENEW_PARENT_UNLOCK, UNLOCK_PARENT } from './queries.ts';
 
 /** How the PIN was received. A wrong PIN and a lockout are the reader's to see; anything else is a fault. */
 export type UnlockResult =
@@ -23,9 +23,7 @@ const ParentSessionContext = createContext<ParentControls | null>(null);
 // the parent is active keeps it alive; an idle parent's token simply runs out.
 const RENEW_AFTER_MS = 30_000;
 
-type TokenReply = { token: string; expiresAt: string };
-
-const toUnlock = ({ token, expiresAt }: TokenReply): ParentUnlock => ({ token, expiresAt: Date.parse(expiresAt) });
+const toUnlock = ({ token, expiresAt }: ParentTokenReply): ParentUnlock => ({ token, expiresAt: Date.parse(expiresAt) });
 
 /**
  * Holds the parent unlock for the whole app and keeps it short: it locks when the token

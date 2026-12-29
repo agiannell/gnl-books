@@ -101,6 +101,16 @@ describe('the queries about one book', () => {
   });
 });
 
+const sources = import.meta.glob<string>('../src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
+
+// A document written in a source file is not checked against the schema, and its type is written by hand.
+describe('the app’s source', () => {
+  it('writes no document outside the .graphql files', () => {
+    const writers = Object.keys(sources).filter((path) => /\bgql\b|graphql-tag/.test(sources[path]!));
+    expect(writers).toEqual(['../src/queries.generated.ts']);
+  });
+});
+
 describe('the queries that read the family', () => {
   // With the id, Apollo keeps the family as one object and merges what each query reads. Without it a
   // query that skips `name` replaces the whole object, and the others ask the API again.

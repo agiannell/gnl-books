@@ -5,12 +5,14 @@ import type {
   EditBookPageQuery,
   EntryBeforeMoveQuery,
   FamilyQuery,
+  NextBooksQuery,
   ProfilePageQuery,
   SearchBooksQuery,
   SetGoalMutation,
   SettingsAdultsQuery,
   SettingsProfilesQuery,
   Shelf,
+  UnlockParentMutation,
 } from './queries.generated.ts';
 
 export {
@@ -32,6 +34,7 @@ export {
   FamilyDocument as FAMILY,
   FinishBookDocument as FINISH_BOOK,
   FinishDayDocument as FINISH_DAY,
+  FinishedCardRatingFragmentDoc as FINISHED_CARD_RATING,
   FinishGoalDocument as FINISH_GOAL,
   ImportBookDocument as IMPORT_BOOK,
   JoinRequestCountDocument as JOIN_REQUEST_COUNT,
@@ -70,6 +73,13 @@ export {
 } from './queries.generated.ts';
 
 export type ShelfName = Shelf;
+
+/** `Book.id` is nullable only because a search hit shares the type; a book on a shelf always has one. */
+export const idOfShelvedBook = ({ id }: { id: string | null }): string => id!;
+
+export type NextBook = NonNullable<NextBooksQuery['profile']>['shelf'][number]['book'];
+
+export type ParentTokenReply = UnlockParentMutation['unlockParent'];
 
 /** A reader, as the picker and the profile page show them. `color` is `#rrggbb` (the API refuses any other shape), so it is safe in a style. */
 export type ProfileSummary = FamilyQuery['family']['profiles'][number];

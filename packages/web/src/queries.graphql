@@ -538,6 +538,11 @@ mutation AddToShelf(
   }
 }
 
+# What the finished-book card reads from the cache for its stars.
+fragment FinishedCardRating on ShelfEntry {
+  rating
+}
+
 query NextBooks($id: ID!) {
   profile(id: $id) {
     id
