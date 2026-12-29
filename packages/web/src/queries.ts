@@ -758,8 +758,8 @@ export interface ShelfItem {
   id: string;
   shelf: ShelfName;
   rating: number | null;
-  /** `YYYY-MM-DD`, as is `dateRead`. */
   dateAdded: string;
+  /** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, as is every start and finish date. */
   dateRead: string | null;
   readCount: number;
   currentPage: number | null;
@@ -801,7 +801,6 @@ export interface BookPageEntry {
   shelf: ShelfName;
   rating: number | null;
   review: string | null;
-  /** `YYYY-MM-DD`, as is `dateRead`. */
   dateStarted: string | null;
   dateRead: string | null;
   reads: Read[];

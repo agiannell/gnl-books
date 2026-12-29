@@ -145,6 +145,14 @@ describe('Shelves', () => {
     expect(screen.getByText('Finished Feb 14, 2026')).toBeTruthy();
   });
 
+  it.each([
+    ['1998', 'Finished 1998'],
+    ['1998-06', 'Finished Jun 1998'],
+  ])('shows a finish date of %s as given', (dateRead, text) => {
+    render(<Shelves items={[item({ shelf: 'READ', dateRead })]} />);
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
   it('leaves out what a finished book does not have', () => {
     render(<Shelves items={[item({ shelf: 'READ', rating: null, dateRead: null })]} />);
     expect(screen.queryByRole('img')).toBeNull();

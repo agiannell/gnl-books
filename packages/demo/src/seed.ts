@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEZONE, hashPin, localToday, setGoal, type Db } from '@gnl-books/core';
+import { DEFAULT_TIMEZONE, finishColumns, hashPin, localToday, setGoal, startColumns, type Db } from '@gnl-books/core';
 import { sql } from 'kysely';
 import { BOOKS, demoGoals, demoShelves, FAMILY_ID, FAMILY_NAME, fixedId, JOIN_REQUEST, lastUpdated, READERS } from './family';
 import { DEMO_PEOPLE, DEMO_PIN } from './people';
@@ -61,8 +61,8 @@ export async function seedDemoFamily(db: Db): Promise<void> {
         book_id: entry.bookId,
         shelf: entry.shelf,
         date_added: entry.dateAdded,
-        date_started: entry.dateStarted ?? null,
-        date_read: entry.dateRead ?? entry.earlierReads?.[0] ?? null,
+        ...startColumns(entry.dateStarted ?? null),
+        ...finishColumns(entry.dateRead ?? entry.earlierReads?.[0] ?? null),
         current_page: entry.currentPage ?? null,
         current_percent: entry.currentPercent ?? null,
         rating: entry.rating ?? null,
@@ -80,10 +80,14 @@ export async function seedDemoFamily(db: Db): Promise<void> {
       ...onRead.map((entry) => ({
         id: entry.id,
         shelf_entry_id: entry.id,
-        date_started: entry.dateStarted ?? null,
-        date_read: entry.dateRead ?? null,
+        ...startColumns(entry.dateStarted ?? null),
+        ...finishColumns(entry.dateRead ?? null),
       })),
-      ...earlier.map(({ entry, dateRead }, index) => ({ id: fixedId(7, index + 1), shelf_entry_id: entry.id, date_read: dateRead })),
+      ...earlier.map(({ entry, dateRead }, index) => ({
+        id: fixedId(7, index + 1),
+        shelf_entry_id: entry.id,
+        ...finishColumns(dateRead),
+      })),
     ])
     .execute();
   const percentSaves = shelves.flatMap((entry) =>

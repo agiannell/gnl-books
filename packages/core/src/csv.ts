@@ -1,4 +1,5 @@
 import type { Db } from './db';
+import { isFullDate } from './partialDate';
 import { getProfile } from './profiles';
 import { listShelf, type ShelfEntry } from './shelf';
 
@@ -45,8 +46,8 @@ const field = (value: string | number | null | undefined) => {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
-/** `2026-11-09` to Goodreads' `2026/11/09`. */
-const goodreadsDate = (date: string | null) => (date === null ? '' : date.replaceAll('-', '/'));
+/** `2026-11-09` to Goodreads' `2026/11/09`. An importer could read a bare year or month as a made-up day. */
+const goodreadsDate = (date: string | null) => (date !== null && isFullDate(date) ? date.replaceAll('-', '/') : '');
 
 /** "Dav Pilkey" to "Pilkey, Dav". A single name stays as it is. */
 export function lastFirst(name: string): string {

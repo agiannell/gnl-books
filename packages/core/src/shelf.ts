@@ -1,9 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { sql, type RawBuilder } from 'kysely';
+import { sql } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { DEFAULT_TIMEZONE, getFamilyTimezone } from './families';
 import { isUuid } from './ids';
 import { errorFields, writeLog } from './log';
+import {
+  finishColumns,
+  inWords,
+  isInFuture,
+  readingDatesOf,
+  startColumns,
+  startedUnlessSet,
+  startsAfter,
+  type DateColumns,
+} from './partialDate';
 import {
   changeRead,
   dateColumns,
@@ -55,6 +65,7 @@ export interface ShelfEntry {
   review: string | null;
   /** `YYYY-MM-DD`, the calendar date as stored. */
   dateAdded: string;
+  /** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, as is `dateRead`. */
   dateStarted: string | null;
   dateRead: string | null;
   readCount: number;
@@ -82,7 +93,9 @@ function entries(db: Db) {
       'e.review',
       'e.date_added',
       'e.date_started',
+      'e.date_started_precision',
       'e.date_read',
+      'e.date_read_precision',
       'e.read_count',
       'e.current_page',
       'e.current_percent',
@@ -118,8 +131,7 @@ const toEntry = (row: EntryRow): Omit<ShelfEntry, 'reads'> => ({
   rating: row.rating,
   review: row.review,
   dateAdded: row.date_added,
-  dateStarted: row.date_started,
-  dateRead: row.date_read,
+  ...readingDatesOf(row),
   readCount: row.read_count,
   currentPage: row.current_page,
   currentPercent: percentInForce(row.current_page, row.current_percent),
@@ -210,21 +222,11 @@ export class DateInFutureError extends Error {
 async function refuseFutureDate(
   trx: Db,
   date: string,
-  today: RawBuilder<string>,
+  timezone: string | null,
   event?: 'started' | 'finished',
 ): Promise<void> {
-  const { rows } = await sql<{ later: boolean }>`select ${date}::date > ${today} as later`.execute(trx);
-  if (rows[0]!.later) throw new DateInFutureError(event);
+  if (isInFuture(date, await todayIn(trx, timezone))) throw new DateInFutureError(event);
 }
-
-/** As the web app shows dates. */
-const inWords = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
-    timeZone: 'UTC',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
 
 export class StartAfterFinishError extends Error {
   constructor(started: string, finished: string, given: 'start' | 'finish' | 'both') {
@@ -239,16 +241,12 @@ export class StartAfterFinishError extends Error {
   }
 }
 
-// `YYYY-MM-DD` strings sort as the dates do.
-const isAfter = (started: string | null, finished: string | null) =>
-  started !== null && finished !== null && started > finished;
-
 // Only a date being given is refused, so an entry already out of order stays usable.
 function refuseStartAfterFinish(given: ReadingDates, recorded: Pick<ShelfEntry, 'dateStarted' | 'dateRead'>): void {
   if (!given.dateStarted && !given.dateRead) return;
   const started = given.dateStarted === undefined ? recorded.dateStarted : given.dateStarted;
   const finished = given.dateRead === undefined ? recorded.dateRead : given.dateRead;
-  if (!started || !finished || !isAfter(started, finished)) return;
+  if (!started || !finished || !startsAfter(started, finished)) return;
   const which = given.dateStarted && given.dateRead ? 'both' : given.dateStarted ? 'start' : 'finish';
   throw new StartAfterFinishError(started, finished, which);
 }
@@ -261,7 +259,7 @@ async function addFinishedRead(
 ): Promise<void> {
   const dateRead =
     finish === 'unknown' ? null : finish === 'today' ? await todayIn(trx, entry.timezone) : finish.dateRead;
-  const dateStarted = isAfter(entry.dateStarted, dateRead) ? null : entry.dateStarted;
+  const dateStarted = startsAfter(entry.dateStarted, dateRead) ? null : entry.dateStarted;
   await insertRead(trx, entry.id, { id: readId, dateStarted, dateRead });
   await followReads(trx, entry.id, 'read');
 }
@@ -291,7 +289,7 @@ async function findReaderToAddFor(db: Db, familyId: string, profileId: string, b
     .executeTakeFirst();
   const book = await db.selectFrom('books').select('id').where('id', '=', bookId).executeTakeFirst();
   if (!profile || !book) return undefined;
-  if (typeof finish === 'object') await refuseFutureDate(db, finish.dateRead, localToday(profile.timezone));
+  if (typeof finish === 'object') await refuseFutureDate(db, finish.dateRead, profile.timezone);
   return profile;
 }
 
@@ -299,7 +297,15 @@ const findEntryOfBook = (db: Db, familyId: string, profileId: string, bookId: st
   db
     .selectFrom('shelf_entries as e')
     .innerJoin('profiles as p', 'p.id', 'e.profile_id')
-    .select(['e.id', 'e.shelf', 'e.date_started', 'e.date_read', 'e.removed_at'])
+    .select([
+      'e.id',
+      'e.shelf',
+      'e.date_started',
+      'e.date_started_precision',
+      'e.date_read',
+      'e.date_read_precision',
+      'e.removed_at',
+    ])
     .where('p.family_id', '=', familyId)
     .where('e.profile_id', '=', profileId)
     .where('e.book_id', '=', bookId)
@@ -349,8 +355,8 @@ export async function addToShelf(
           profile_id: profileId,
           book_id: bookId,
           shelf,
-          date_started: shelf === 'currently-reading' ? today : null,
-          date_read: shelf === 'read' && finish !== 'unknown' ? (givenDate ?? today) : null,
+          ...startColumns(shelf === 'currently-reading' ? today : null),
+          ...finishColumns(shelf === 'read' && finish !== 'unknown' ? (givenDate ?? today) : null),
           date_added: today,
           read_count: shelf === 'read' ? 1 : 0,
         })
@@ -361,11 +367,12 @@ export async function addToShelf(
       }
     } else if (existing.shelf !== shelf) {
       if (shelf === 'read') {
+        const { dateStarted } = readingDatesOf(existing);
         // A book on Want to read shows no start date, so a refusal over one could not be acted on.
         if (existing.shelf !== 'to-read') {
-          refuseStartAfterFinish({ dateRead: givenDate }, { dateStarted: existing.date_started, dateRead: null });
+          refuseStartAfterFinish({ dateRead: givenDate }, { dateStarted, dateRead: null });
         }
-        const entry = { id: existing.id, timezone: profile.timezone, dateStarted: existing.date_started };
+        const entry = { id: existing.id, timezone: profile.timezone, dateStarted };
         await addFinishedRead(trx, entry, readId, finish);
       } else if (existing.shelf === 'read') {
         await removeOnlyRead(trx, existing.id, shelf, seenRead);
@@ -375,7 +382,7 @@ export async function addToShelf(
         .set({
           shelf,
           updated_at: sql`now()`,
-          ...(shelf === 'currently-reading' && { date_started: sql<string>`coalesce(date_started, ${today})` }),
+          ...(shelf === 'currently-reading' && startedUnlessSet(today)),
         })
         .where('id', '=', existing.id)
         .execute();
@@ -409,16 +416,14 @@ export async function addToShelf(
   }
 }
 
-/** The columns the edit operations change; a date may be a SQL expression. */
-interface EntryChanges {
+/** The columns the edit operations change. */
+type EntryChanges = DateColumns & {
   shelf?: Shelf;
   rating?: number | null;
   review?: string | null;
   current_page?: number | null;
   current_percent?: number | null;
-  date_started?: string | RawBuilder<string> | null;
-  date_read?: string | RawBuilder<string> | null;
-}
+};
 
 /** What an edit gets to see of the entry it is changing, read in the same transaction. */
 interface EntryState {
@@ -451,7 +456,17 @@ async function editEntry(
       .innerJoin('profiles as p', 'p.id', 'e.profile_id')
       .innerJoin('families as f', 'f.id', 'p.family_id')
       .innerJoin('books as b', 'b.id', 'e.book_id')
-      .select(['f.timezone', 'e.shelf', 'e.date_started', 'e.date_read', 'e.current_page', 'e.current_percent', 'b.pages'])
+      .select([
+        'f.timezone',
+        'e.shelf',
+        'e.date_started',
+        'e.date_started_precision',
+        'e.date_read',
+        'e.date_read_precision',
+        'e.current_page',
+        'e.current_percent',
+        'b.pages',
+      ])
       .where('e.id', '=', entryId)
       .where('p.family_id', '=', familyId)
       .where('e.removed_at', 'is', null)
@@ -461,8 +476,7 @@ async function editEntry(
     const changes = await edit(trx, {
       timezone: owned.timezone,
       shelf: owned.shelf,
-      dateStarted: owned.date_started,
-      dateRead: owned.date_read,
+      ...readingDatesOf(owned),
       currentPage: owned.current_page,
       currentPercent: percentInForce(owned.current_page, owned.current_percent),
       bookPages: owned.pages,
@@ -506,7 +520,7 @@ export async function finishEntry(
 ) {
   const readId = randomUUID();
   return editReads(db, familyId, entryId, async (trx, state) => {
-    if (options.dateRead !== undefined) await refuseFutureDate(trx, options.dateRead, localToday(state.timezone));
+    if (options.dateRead !== undefined) await refuseFutureDate(trx, options.dateRead, state.timezone);
     refuseStartAfterFinish({ dateRead: options.dateRead }, state);
 
     if (state.shelf !== 'read') {
@@ -537,9 +551,8 @@ export class NotStartedError extends Error {
 }
 
 async function refuseFutureDates(trx: Db, { dateStarted, dateRead }: ReadingDates, timezone: string | null) {
-  const today = localToday(timezone);
-  if (dateStarted) await refuseFutureDate(trx, dateStarted, today, 'started');
-  if (dateRead) await refuseFutureDate(trx, dateRead, today);
+  if (dateStarted) await refuseFutureDate(trx, dateStarted, timezone, 'started');
+  if (dateRead) await refuseFutureDate(trx, dateRead, timezone);
 }
 
 export const setReadingDates = (db: Db, familyId: string, entryId: string, dates: ReadingDates) =>
@@ -583,7 +596,7 @@ export const readAgain = (db: Db, familyId: string, entryId: string) =>
     await requireRoomForRead(trx, entryId);
     const fromStart =
       state.currentPercent === null ? { current_page: 0, current_percent: null } : { current_page: null, current_percent: 0 };
-    return { shelf: 'currently-reading', date_started: localToday(state.timezone), ...fromStart };
+    return { shelf: 'currently-reading', ...startColumns(localToday(state.timezone)), ...fromStart };
   });
 
 export const stopReadingAgain = (db: Db, familyId: string, entryId: string) =>
@@ -717,7 +730,7 @@ export async function undoMove(db: Db, familyId: string, entryId: string, before
         shelf,
         current_page: currentPage,
         current_percent: currentPercent,
-        ...(shelf !== 'read' && { date_started: dateStarted }),
+        ...dateColumns({ dateStarted: shelf === 'read' ? undefined : dateStarted }),
       };
     });
   } catch (error) {
@@ -790,7 +803,7 @@ export async function logProgress(db: Db, familyId: string, entryId: string, inp
       current_page: page,
       current_percent: percent,
       shelf: 'currently-reading',
-      date_started: sql<string>`coalesce(date_started, ${localToday(state.timezone)})`,
+      ...startedUnlessSet(localToday(state.timezone)),
     };
   });
 }

@@ -99,6 +99,32 @@ describe('sortBooks', () => {
   });
 });
 
+describe('partial finish dates', () => {
+  const books = ['1998', '1998-06-14', '1997-12-31', '1998-01', '1999', '1998-06', '1998-01-01'].map((dateRead) =>
+    titled(dateRead, { dateRead }),
+  );
+
+  it('sorts latest first, the exact before the less exact', () => {
+    expect(titles(sortBooks(books, 'date'))).toEqual([
+      '1999',
+      '1998-06-14',
+      '1998-06',
+      '1998-01-01',
+      '1998-01',
+      '1998',
+      '1997-12-31',
+    ]);
+  });
+
+  it('puts each in the group of its year', () => {
+    expect(groupByYear(books).map((group) => [group.year, group.count])).toEqual([
+      ['1999', 1],
+      ['1998', 5],
+      ['1997', 1],
+    ]);
+  });
+});
+
 describe('groupByYear', () => {
   it('puts the newest year first and undated books last, each with its number of books', () => {
     const books = [

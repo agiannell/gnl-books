@@ -92,6 +92,12 @@ describe('the export section of the settings', () => {
     expect(s.getAllByRole('listitem')).toHaveLength(2);
   });
 
+  it('says which dates are left out of the file', async () => {
+    renderSettings({});
+    const s = await section();
+    expect(s.getByText(/Dates without a day are left out, because the file only has room for full dates\./)).toBeTruthy();
+  });
+
   it('asks the API for that reader’s file, and saves it under their name, exactly as sent', async () => {
     const csv = 'Title,Author\r\n"Dog Man, Vol. 1","Pilkey, Dav"\r\nÜnï,"say ""hi"""\n';
     const api = renderSettings({ ExportGoodreadsCsv: csvReply(csv) });

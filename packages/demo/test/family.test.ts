@@ -26,6 +26,12 @@ describe('demoShelves', () => {
     expect(dates.filter((date) => date > '2030-01-01')).toEqual([]);
   });
 
+  it('has a read known by its year and one known by its month', () => {
+    const dates = demoShelves('2030-06-15').flatMap((e) => e.earlierReads ?? []);
+
+    expect(dates).toEqual(expect.arrayContaining(['2018', '2024-08']));
+  });
+
   it('has books finished in two earlier years', () => {
     expect(finishYears('2030-06-15')).toEqual(expect.arrayContaining(['2029', '2028']));
   });

@@ -38,7 +38,10 @@ export default function ExportSection() {
 
   return (
     <Panel id="export-heading" title="Export books">
-      <Text color="gray">Save a reader’s books as a file that Goodreads can import.</Text>
+      <Text color="gray">
+        Save a reader’s books as a file that Goodreads can import. Dates without a day are left out, because the file only
+        has room for full dates.
+      </Text>
       {error && <ErrorAlert error={error} onRetry={refetch} />}
       {!error && !data && <Loading />}
       {data && (

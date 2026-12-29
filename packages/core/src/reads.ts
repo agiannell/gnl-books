@@ -1,5 +1,6 @@
-import { sql, type RawBuilder } from 'kysely';
+import { sql } from 'kysely';
 import { withTransaction, type Db } from './db';
+import { finishColumns, readingDatesOf, startColumns, type DateColumns } from './partialDate';
 import type { Shelf } from './shelf';
 
 export interface Read {
@@ -36,24 +37,26 @@ export interface ReadingDates {
   dateRead?: string | null | undefined;
 }
 
-export const dateColumns = ({ dateStarted, dateRead }: ReadingDates) => ({
-  ...(dateStarted !== undefined && { date_started: dateStarted }),
-  ...(dateRead !== undefined && { date_read: dateRead }),
-});
+export const dateColumns = ({ dateStarted, dateRead }: ReadingDates) =>
+  // The spread loses that each pair comes whole.
+  ({
+    ...(dateStarted !== undefined && startColumns(dateStarted)),
+    ...(dateRead !== undefined && finishColumns(dateRead)),
+  }) as DateColumns;
 
 const latestFirst = (db: Db) =>
   db
     .selectFrom('reads')
-    .select(['id', 'shelf_entry_id', 'date_started', 'date_read'])
+    .select(['id', 'shelf_entry_id', 'date_started', 'date_started_precision', 'date_read', 'date_read_precision'])
     .orderBy('date_read', (order) => order.desc().nullsLast())
+    // 'day' < 'month' < 'year': on one first day, the exact date is the later one.
+    .orderBy((eb) => eb.fn.coalesce('date_read_precision', sql.lit('day')))
     .orderBy('created_at', 'desc')
     .orderBy('id', 'desc');
 
-const toRead = (row: { id: string; date_started: string | null; date_read: string | null }): Read => ({
-  id: row.id,
-  dateStarted: row.date_started,
-  dateRead: row.date_read,
-});
+type ReadRow = Parameters<typeof readingDatesOf>[0] & { id: string };
+
+const toRead = (row: ReadRow): Read => ({ id: row.id, ...readingDatesOf(row) });
 
 type RecordedEntry = Read & { shelf: Shelf };
 
@@ -84,7 +87,7 @@ const legacyEntries = (db: Db, familyId: string, entryIds: string[]) =>
   db
     .selectFrom('shelf_entries as e')
     .innerJoin('profiles as p', 'p.id', 'e.profile_id')
-    .select(['e.id', 'e.date_started', 'e.date_read'])
+    .select(['e.id', 'e.date_started', 'e.date_started_precision', 'e.date_read', 'e.date_read_precision'])
     .where('p.family_id', '=', familyId)
     .where('e.id', 'in', entryIds)
     .where('e.shelf', '=', 'read')
@@ -106,7 +109,7 @@ export async function recordLegacyReads(db: Db, familyId: string, entryIds: stri
     if (legacy.length === 0) return;
     await trx
       .insertInto('reads')
-      .values(legacy.map((e) => ({ id: e.id, shelf_entry_id: e.id, date_started: e.date_started, date_read: e.date_read })))
+      .values(legacy.map(({ id, ...dates }) => ({ id, shelf_entry_id: id, ...dates })))
       .onConflict((conflict) => conflict.column('id').doNothing())
       .execute();
     await trx
@@ -132,7 +135,11 @@ export async function followReads(trx: Db, entryId: string, shelf: Shelf): Promi
     .set({
       read_count: reads.length,
       date_read: latest?.date_read ?? null,
-      ...(shelf === 'read' && { date_started: latest?.date_started ?? null }),
+      date_read_precision: latest?.date_read_precision ?? null,
+      ...(shelf === 'read' && {
+        date_started: latest?.date_started ?? null,
+        date_started_precision: latest?.date_started_precision ?? null,
+      }),
       updated_at: sql`now()`,
     })
     .where('id', '=', entryId)
@@ -143,11 +150,11 @@ export async function followReads(trx: Db, entryId: string, shelf: Shelf): Promi
 export async function insertRead(
   trx: Db,
   entryId: string,
-  read: { id: string; dateStarted: string | RawBuilder<string> | null; dateRead: string | RawBuilder<string> | null },
+  read: { id: string; dateStarted: Parameters<typeof startColumns>[0]; dateRead: Parameters<typeof finishColumns>[0] },
 ): Promise<void> {
   await trx
     .insertInto('reads')
-    .values({ id: read.id, shelf_entry_id: entryId, date_started: read.dateStarted, date_read: read.dateRead })
+    .values({ id: read.id, shelf_entry_id: entryId, ...startColumns(read.dateStarted), ...finishColumns(read.dateRead) })
     .execute();
 }
 

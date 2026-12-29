@@ -18,6 +18,15 @@ describe('isJustFinished', () => {
     expect(isJustFinished(read(dateRead), '2026-12-15')).toBe(false);
   });
 
+  it.each([
+    ['2026', '2026-12-15'],
+    ['2026-12', '2026-12-15'],
+    ['2027', '2027-01-01'],
+    ['2026-12', '2026-12-01'],
+  ])('is false for a finish known only as %s, on %s', (dateRead, today) => {
+    expect(isJustFinished(read(dateRead), today)).toBe(false);
+  });
+
   it('is false for a book that is not on Read', () => {
     expect(isJustFinished({ shelf: 'TO_READ', dateRead: '2026-12-15' }, '2026-12-15')).toBe(false);
   });

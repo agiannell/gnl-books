@@ -34,6 +34,8 @@ describe('formatDate', () => {
     ['2026-01-01', 'Jan 1, 2026'],
     ['2026-12-31', 'Dec 31, 2026'],
     ['2024-02-29', 'Feb 29, 2024'],
+    ['1998-06', 'Jun 1998'],
+    ['1998', '1998'],
   ])('writes %s as %s', (date, text) => {
     expect(formatDate(date)).toBe(text);
   });
