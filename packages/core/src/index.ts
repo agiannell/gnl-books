@@ -82,6 +82,8 @@ export {
   stopReadingAgain,
   undoMove,
   UndoRejectedError,
+  undoRemoval,
+  UndoRemovalRejectedError,
   updateRead,
   type CurrentRead,
   type Finish,

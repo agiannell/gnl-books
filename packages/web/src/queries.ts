@@ -550,6 +550,15 @@ export const REMOVE_FROM_SHELF = gql`
   }
 `;
 
+export const UNDO_REMOVAL = gql`
+  mutation UndoRemoval($profileId: ID!, $bookId: ID!, $shelfEntryId: ID!) {
+    undoRemoval(profileId: $profileId, bookId: $bookId, shelfEntryId: $shelfEntryId) {
+      id
+      shelf
+    }
+  }
+`;
+
 export const SEARCH_BOOKS = gql`
   query SearchBooks($query: String!) {
     searchBooks(query: $query) {

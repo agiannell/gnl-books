@@ -498,14 +498,25 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       return { ...family, entry: entry! };
     };
 
-    it('removes the entry and its log, and leaves the book and everything else', async () => {
+    const removeForGood = async (s: Awaited<ReturnType<typeof shelved>>) => {
+      expect(await removeEntry(db, s.familyId, s.entry.id)).toBe(true);
+      await db
+        .updateTable('shelf_entries')
+        .set({ removed_at: sql<Date>`now() - interval '2 days'` })
+        .where('id', '=', s.entry.id)
+        .execute();
+      const other = await addToShelf(db, s.familyId, s.kidId, await newBook(), 'to-read');
+      expect(await removeEntry(db, s.familyId, other!.id)).toBe(true);
+    };
+
+    it('deletes the entry and its log, and leaves the book and everything else', async () => {
       const s = await shelved();
       const other = await addToShelf(db, s.familyId, s.kidId, await newBook('Other'), 'currently-reading');
       await logProgress(db, s.familyId, s.entry.id, { pagesRead: 10, source: 'web' });
       await logProgress(db, s.familyId, s.entry.id, { pagesRead: 10, source: 'web' });
       await logProgress(db, s.familyId, other!.id, { pagesRead: 5, source: 'web' });
 
-      expect(await removeEntry(db, s.familyId, s.entry.id)).toBe(true);
+      await removeForGood(s);
       expect((await listShelf(db, s.familyId, s.kidId)).map((e) => e.id)).toEqual([other!.id]);
       expect(await eventCount(s.entry.id)).toBe(0);
       expect(await eventCount(other!.id)).toBe(1);
@@ -513,11 +524,11 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
     });
 
     // 3,200 is past DSQL's 3,000-row transaction limit, so one delete cannot do it.
-    it.each([0, CHILD_DELETE_BATCH, 3200])('removes an entry with %i log events', async (count) => {
+    it.each([0, CHILD_DELETE_BATCH, 3200])('deletes a removed entry with %i log events', async (count) => {
       const s = await shelved();
       await addEvents(s.entry.id, count);
       expect(await eventCount(s.entry.id)).toBe(count);
-      expect(await removeEntry(db, s.familyId, s.entry.id)).toBe(true);
+      await removeForGood(s);
       expect(await eventCount(s.entry.id)).toBe(0);
       expect(await listShelf(db, s.familyId, s.kidId)).toEqual([]);
     }, 60_000);

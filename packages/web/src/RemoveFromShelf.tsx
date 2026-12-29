@@ -10,10 +10,10 @@ import { Alert, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
 
 /**
- * Takes a book off a reader's shelf, which is parent-only because it deletes their rating, review and
+ * Takes a book off a reader's shelf, which is parent-only because it takes away their rating, review and
  * reading history. While locked it only points to Settings: a PIN box on the page children use most
  * invited guesses, and five wrong ones lock the family out of every parent action. The API checks the
- * unlock as well. Asks once more before it deletes, and calls `onRemoved` when it has.
+ * unlock as well. Asks once more before it removes, and calls `onRemoved` when it has.
  */
 export default function RemoveFromShelf({
   entryId,
@@ -90,7 +90,7 @@ export default function RemoveFromShelf({
           </Button>
           {confirming && (
             <Question
-              question={`Remove “${title}” from ${readerName}’s shelf? Its rating, review and reading history go too. This cannot be undone.`}
+              question={`Remove “${title}” from ${readerName}’s shelf? Its rating, review and reading history go too. You can undo this right afterward, but not later.`}
               yes="Yes, remove it"
               no="Keep it"
               busy={busy}

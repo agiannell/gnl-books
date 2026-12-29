@@ -7,7 +7,8 @@ export type LogEvent =
   | 'db_retry'
   | 'db_retry_exhausted'
   | 'account_email_failed'
-  | 'origin_secret_failed';
+  | 'origin_secret_failed'
+  | 'removal_cleanup_failed';
 
 export interface ErrorFields {
   name?: string | null;

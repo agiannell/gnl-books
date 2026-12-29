@@ -56,6 +56,10 @@ Migrations live at the repo root in `db/migrations/NNNN_snake_case.sql`, applied
 
 An entry's `date_read`, `date_started` and `read_count` follow its rows in `reads`; the rules for changing them are in the comments of `reads.ts`. A "legacy" entry (on Read with no row) counts as one read with the entry's dates and id. That fallback can go once there is no such entry.
 
+### Removed entries (non-obvious behavior)
+
+`removeEntry` only sets `removed_at`, so every new query on `shelf_entries`, or on `reads` or `progress_events` through it, must decide what a removed entry means there. `undoRemoval` can clear the mark for a day. Deleting for good (the next removal by the family after that day, or adding the book again) first sets `removed_at` to `1970-01-01T00:00:00Z` in its own transaction, so that no undo can land between the batches that delete the children. The unique index on reader and book covers removed entries too. Deleting a reader deletes theirs at once.
+
 ### Join requests (non-obvious behavior)
 
 `requestToJoin` must stay indistinguishable whether or not the named email belongs to a family (it silently records nothing for an unknown email or a full family). One open request per user; 5 open per family; 7 days. Denying **keeps** the row (`denied_at` set, `created_at` restarted) so `wasJoinRequestDenied` can tell the requester; only a parent's action makes it true. `bootstrapFamily` withdraws the user's request and enforces `MAX_FAMILIES`. `backfillAccountEmail` fills in an older account's email on first use.
