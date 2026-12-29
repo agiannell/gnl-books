@@ -129,7 +129,7 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
   return (
     <li>
       <Flex gap="3" align="center" justify="between" wrap={started ? 'wrap' : 'nowrap'} className="next-book">
-        <Text size="3" className="finished-title next-book-title">
+        <Text size="3" className="finished-title">
           {book.title}
         </Text>
         {started ? (
@@ -192,7 +192,7 @@ function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn })
     if (error) console.error('Could not read Want to read, so the card suggests no next book', error);
   }, [error]);
 
-  // The room is there before the answer, so that “Undo” and all below the card stay put when it comes.
+  // Room is kept before the answer, so that “Undo” and the page below rarely move when it comes.
   return <div className="next-books">{shown && <Suggestions profileId={profileId} books={shown} inTurn={inTurn} />}</div>;
 }
 
