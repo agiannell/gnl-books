@@ -191,11 +191,12 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
     });
 
     const readOf = (s: Shelved) => s.entry.reads[0]!;
-    const moveState = ({ shelf, dateStarted, dateRead, currentPage, reads }: ShelfEntry) => ({
+    const moveState = ({ shelf, dateStarted, dateRead, currentPage, currentPercent, reads }: ShelfEntry) => ({
       shelf,
       dateStarted,
       dateRead,
       currentPage,
+      currentPercent,
       reads,
     });
 
@@ -249,6 +250,20 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
 
       expect(await rowsOf(s.entry.id)).toEqual(rows);
       expect(await listShelf(db, s.familyId, s.kidId)).toEqual(shelves);
+    });
+
+    it('brings back a percentage and its log', async () => {
+      const s = await shelved();
+      await logProgress(db, s.familyId, s.entry.id, { percent: 40, source: 'web' });
+      const rows = await rowsOf(s.entry.id);
+      const days = await listProgressDays(db, s.familyId, s.entry.id);
+      expect(days).toMatchObject([{ page: null, percent: 40 }]);
+      await remove(s);
+
+      expect(await undo(s)).toMatchObject({ currentPage: null, currentPercent: 40 });
+
+      expect(await rowsOf(s.entry.id)).toEqual(rows);
+      expect(await listProgressDays(db, s.familyId, s.entry.id)).toEqual(days);
     });
 
     it('returns the book as it is the second time', async () => {

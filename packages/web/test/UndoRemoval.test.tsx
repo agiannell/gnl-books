@@ -43,6 +43,7 @@ const entry = {
   readCount: 0,
   reads: [],
   currentPage: null,
+  currentPercent: null,
   book,
 };
 const shelves = (shelf: unknown[], booksRead = 0) => ({
