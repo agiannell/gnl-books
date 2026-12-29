@@ -525,6 +525,11 @@ input[type='checkbox'] {
   scroll-margin-top: 4.5rem;
 }
 
+/* Fits the longer of its two labels, so that switching never changes where the row wraps. */
+.save-progress {
+  min-width: 8.75rem;
+}
+
 .confirmation {
   display: flex;
   align-items: center;

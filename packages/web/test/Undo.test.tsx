@@ -29,6 +29,7 @@ const entryFields = (over: Fields = {}) => ({
   dateRead: null,
   readCount: 0,
   currentPage: null,
+  currentPercent: null,
   reads: [],
   ...over,
 });
@@ -65,8 +66,8 @@ const held = () => {
 };
 
 const state = (over: Fields = {}) => {
-  const { shelf, dateStarted, dateRead, currentPage, reads } = entryFields(over);
-  return { shelf, dateStarted, dateRead, currentPage, reads: (reads as ReturnType<typeof read>[]).map(({ __typename, ...one }) => one) };
+  const { shelf, dateStarted, dateRead, currentPage, currentPercent, reads } = entryFields(over);
+  return { shelf, dateStarted, dateRead, currentPage, currentPercent, reads: (reads as ReturnType<typeof read>[]).map(({ __typename, ...one }) => one) };
 };
 
 const openAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {

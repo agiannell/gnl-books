@@ -82,8 +82,8 @@ describe.skipIf(!endpoint && !localUrl)('progress by day (live)', () => {
     await logAt(id, '2026-03-04T11:10:00Z', 20);
 
     expect(await list(id)).toEqual([
-      { day: '2026-03-05', page: 20 },
-      { day: '2026-03-04', page: 10 },
+      { day: '2026-03-05', page: 20, percent: null },
+      { day: '2026-03-04', page: 10, percent: null },
     ]);
   });
 
@@ -92,7 +92,7 @@ describe.skipIf(!endpoint && !localUrl)('progress by day (live)', () => {
     await logAt(id, '2026-03-04T01:00:00Z', 90);
     await logAt(id, '2026-03-04T02:00:00Z', 40);
 
-    expect(await list(id)).toEqual([{ day: '2026-03-04', page: 40 }]);
+    expect(await list(id)).toEqual([{ day: '2026-03-04', page: 40, percent: null }]);
   });
 
   it(`lists only the latest ${PROGRESS_DAYS} days`, async () => {
@@ -110,14 +110,14 @@ describe.skipIf(!endpoint && !localUrl)('progress by day (live)', () => {
     await logAt(id, '2026-03-04T00:00:00Z', 10);
     await logAt(id, '2026-03-05T00:00:00Z', 20);
 
-    expect(await list(id)).toEqual([{ day: '2026-03-05', page: 20 }]);
+    expect(await list(id)).toEqual([{ day: '2026-03-05', page: 20, percent: null }]);
   });
 
   it('includes everything with no start date and no earlier read', async () => {
     const id = await startedOn(null);
     await logAt(id, '2020-01-01T00:00:00Z', 10);
 
-    expect(await list(id)).toEqual([{ day: '2020-01-01', page: 10 }]);
+    expect(await list(id)).toEqual([{ day: '2020-01-01', page: 10, percent: null }]);
   });
 
   it('starts after the latest finished read when there is no start date', async () => {
@@ -128,7 +128,7 @@ describe.skipIf(!endpoint && !localUrl)('progress by day (live)', () => {
     await logAt(id, '2026-03-04T00:00:00Z', 300);
     await logAt(id, '2026-03-05T00:00:00Z', 20);
 
-    expect(await list(id)).toEqual([{ day: '2026-03-05', page: 20 }]);
+    expect(await list(id)).toEqual([{ day: '2026-03-05', page: 20, percent: null }]);
   });
 
   it('leaves out the earlier read once a book is read again', async () => {

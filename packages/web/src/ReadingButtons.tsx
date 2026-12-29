@@ -47,10 +47,10 @@ export function StartButton({ label, start, busy, buttonRef }: {
   );
 }
 
-export function StopReadingAgain({ stop, busy, pageLogged, onAsk }: {
+export function StopReadingAgain({ stop, busy, progressLogged, onAsk }: {
   stop: Press;
   busy: boolean;
-  pageLogged: boolean;
+  progressLogged: boolean;
   onAsk: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -76,12 +76,12 @@ export function StopReadingAgain({ stop, busy, pageLogged, onAsk }: {
         variant="soft"
         color="gray"
         className="below-header"
-        aria-expanded={pageLogged ? confirming : undefined}
+        aria-expanded={progressLogged ? confirming : undefined}
         aria-disabled={busy}
         data-disabled={busy || undefined}
         onClick={(event) => {
           if (confirming) return keepReading();
-          if (!pageLogged) {
+          if (!progressLogged) {
             if (busy) return;
             event.currentTarget.focus({ preventScroll: true });
             return send();

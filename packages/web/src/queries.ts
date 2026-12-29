@@ -74,6 +74,7 @@ export const PROFILE = gql`
         dateRead
         readCount
         currentPage
+        currentPercent
         book {
           id
           title
@@ -103,6 +104,7 @@ export const LAST_YEAR_GOAL = gql`
 
 // The fields of a shelf entry that the book page edits. Every edit returns these, and since
 // Apollo stores an entry by its id, the page and the shelves both update from the reply.
+// `readCount` is only the shelves', so the edits add it: the page's query has no room for it in its cost.
 const ENTRY_FIELDS = `
   id
   shelf
@@ -110,8 +112,8 @@ const ENTRY_FIELDS = `
   review
   dateStarted
   dateRead
-  readCount
   currentPage
+  currentPercent
   reads {
     id
     dateStarted
@@ -157,6 +159,7 @@ export const ENTRY_BEFORE_MOVE = gql`
         dateStarted
         dateRead
         currentPage
+        currentPercent
         reads {
           id
           dateStarted
@@ -173,6 +176,7 @@ export const ENTRY_BEFORE_MOVE = gql`
 export const UNDO_MOVE = gql`
   mutation UndoMove($shelfEntryId: ID!, $before: MoveStateInput!, $after: MoveStateInput!) {
     undoMove(shelfEntryId: $shelfEntryId, before: $before, after: $after) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -183,6 +187,7 @@ export const READING_PROGRESS = gql`
     readingProgress(shelfEntryId: $shelfEntryId) {
       day
       page
+      percent
     }
   }
 `;
@@ -229,6 +234,7 @@ export const EDIT_MANUAL_BOOK = gql`
 export const RATE_BOOK = gql`
   mutation RateBook($shelfEntryId: ID!, $rating: Int) {
     rateBook(shelfEntryId: $shelfEntryId, rating: $rating) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -237,14 +243,16 @@ export const RATE_BOOK = gql`
 export const REVIEW_BOOK = gql`
   mutation ReviewBook($shelfEntryId: ID!, $review: String!) {
     reviewBook(shelfEntryId: $shelfEntryId, review: $review) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
 `;
 
 export const LOG_PROGRESS = gql`
-  mutation LogProgress($shelfEntryId: ID!, $page: Int) {
-    logProgress(shelfEntryId: $shelfEntryId, page: $page, source: WEB) {
+  mutation LogProgress($shelfEntryId: ID!, $page: Int, $percent: Float) {
+    logProgress(shelfEntryId: $shelfEntryId, page: $page, percent: $percent, source: WEB) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -253,6 +261,7 @@ export const LOG_PROGRESS = gql`
 export const FINISH_BOOK = gql`
   mutation FinishBook($shelfEntryId: ID!, $dateRead: String) {
     finishBook(shelfEntryId: $shelfEntryId, dateRead: $dateRead) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -261,6 +270,7 @@ export const FINISH_BOOK = gql`
 export const SET_READING_DATES = gql`
   mutation SetReadingDates($shelfEntryId: ID!, $dateStarted: String, $dateRead: String) {
     setReadingDates(shelfEntryId: $shelfEntryId, dateStarted: $dateStarted, dateRead: $dateRead) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -269,6 +279,7 @@ export const SET_READING_DATES = gql`
 export const READ_AGAIN = gql`
   mutation ReadAgain($shelfEntryId: ID!) {
     readAgain(shelfEntryId: $shelfEntryId) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -277,6 +288,7 @@ export const READ_AGAIN = gql`
 export const STOP_READING_AGAIN = gql`
   mutation StopReadingAgain($shelfEntryId: ID!) {
     stopReadingAgain(shelfEntryId: $shelfEntryId) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -285,6 +297,7 @@ export const STOP_READING_AGAIN = gql`
 export const ADD_READ = gql`
   mutation AddRead($shelfEntryId: ID!, $dateRead: String) {
     addRead(shelfEntryId: $shelfEntryId, dateRead: $dateRead) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -293,6 +306,7 @@ export const ADD_READ = gql`
 export const SET_READ_DATES = gql`
   mutation SetReadDates($readId: ID!, $dateStarted: String, $dateRead: String) {
     setReadDates(readId: $readId, dateStarted: $dateStarted, dateRead: $dateRead) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -301,6 +315,7 @@ export const SET_READ_DATES = gql`
 export const REMOVE_READ = gql`
   mutation RemoveRead($readId: ID!, $seenDates: SeenDatesInput) {
     removeRead(readId: $readId, seenDates: $seenDates) {
+      readCount
       ${ENTRY_FIELDS}
     }
   }
@@ -610,6 +625,7 @@ export const ADD_TO_SHELF = gql`
       dateUnknown: $dateUnknown
       seenRead: $seenRead
     ) {
+      readCount
       ${ENTRY_FIELDS}
       # The entry can be new to the cached shelf, so this needs all that any reader of a shelf asks for.
       dateAdded
@@ -738,6 +754,7 @@ export interface ShelfItem {
   dateRead: string | null;
   readCount: number;
   currentPage: number | null;
+  currentPercent: number | null;
   book: {
     id: string;
     title: string;
@@ -761,6 +778,7 @@ export interface MoveState {
   dateStarted: string | null;
   dateRead: string | null;
   currentPage: number | null;
+  currentPercent: number | null;
   reads: Read[];
 }
 
@@ -777,9 +795,9 @@ export interface BookPageEntry {
   /** `YYYY-MM-DD`, as is `dateRead`. */
   dateStarted: string | null;
   dateRead: string | null;
-  readCount: number;
   reads: Read[];
   currentPage: number | null;
+  currentPercent: number | null;
   book: {
     id: string;
     /** Null for a book entered by hand. */
@@ -801,7 +819,7 @@ export interface BookPageData {
 }
 
 export interface ReadingProgressData {
-  readingProgress: { day: string; page: number }[];
+  readingProgress: { day: string; page: number | null; percent: number | null }[];
 }
 
 export type EditableBook = Omit<BookPageEntry['book'], 'coverUrl' | 'seriesName' | 'seriesPosition'> & {

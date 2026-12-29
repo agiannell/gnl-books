@@ -31,6 +31,7 @@ const entryFields = (shelf: string, reads: Read[], over: Record<string, unknown>
   dateRead: reads.find((one) => one.dateRead)?.dateRead ?? null,
   readCount: reads.length,
   currentPage: null,
+  currentPercent: null,
   reads,
   ...over,
 });

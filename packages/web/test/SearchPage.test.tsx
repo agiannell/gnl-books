@@ -74,7 +74,7 @@ const addedAs = (shelf: string, dateRead: string | null = null) => ({
       dateRead,
       readCount: shelf === 'READ' ? 1 : 0,
       reads: [],
-      currentPage: null,
+      currentPage: null, currentPercent: null,
       book: {
         __typename: 'Book',
         id: 'book-1',
@@ -557,7 +557,7 @@ describe('SearchPage', () => {
               shelf: 'TO_READ',
               rating: null,
               dateRead: null,
-              currentPage: null,
+              currentPage: null, currentPercent: null,
               book: { __typename: 'Book', id: 'book-1', title: 'Title s-1', authors: ['Ann Lee'], pages: 200, coverUrl: null, seriesName: null, seriesPosition: null },
             },
           ],

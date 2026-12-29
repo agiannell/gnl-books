@@ -37,6 +37,7 @@ const saved = (over: Record<string, unknown> = {}) => ({
   dateRead: TODAY,
   readCount: 1,
   currentPage: null,
+  currentPercent: null,
   reads:
     over.shelf && over.shelf !== 'READ'
       ? []

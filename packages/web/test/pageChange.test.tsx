@@ -48,6 +48,7 @@ const entry = {
   readCount: 0,
   reads: [],
   currentPage: null,
+  currentPercent: null,
   book,
 };
 const sam = { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null };

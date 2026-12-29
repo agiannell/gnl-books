@@ -7,7 +7,7 @@ import type { MoveMade } from '../src/moveMade.ts';
 import { useUndo } from '../src/useUndo.ts';
 import { fakeApi } from './fakeApi.ts';
 
-const state = { dateStarted: null, dateRead: null, currentPage: null, reads: [] };
+const state = { dateStarted: null, dateRead: null, currentPage: null, currentPercent: null, reads: [] };
 const made: MoveMade = {
   entryId: 'e-1',
   before: { ...state, shelf: 'TO_READ' },

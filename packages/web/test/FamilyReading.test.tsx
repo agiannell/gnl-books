@@ -31,6 +31,7 @@ const shelved = (bookId: string, shelf: string) => ({
   dateRead: null,
   readCount: 0,
   currentPage: null,
+  currentPercent: null,
   book: {
     __typename: 'Book',
     id: bookId,
@@ -64,6 +65,7 @@ const added = {
       readCount: 0,
       reads: [],
       currentPage: null,
+  currentPercent: null,
       book: { ...shelved('b-1', 'TO_READ').book, sourceId: 's-1', subtitle: null, releaseYear: null, description: null },
     },
   },

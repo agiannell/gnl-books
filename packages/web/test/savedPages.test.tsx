@@ -74,6 +74,7 @@ const entry = {
   readCount: 0,
   reads: [],
   currentPage: null,
+  currentPercent: null,
   book,
 };
 const family = { __typename: 'Family', id: 'f-1', today: '2026-12-15' };
