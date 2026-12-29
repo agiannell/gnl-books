@@ -20,7 +20,7 @@ Deploys run from GitHub Actions on every push to `main`, after the checks pass f
 
 ## Layout
 
-- `lib/gnl-books-stack.ts` is the whole stack, in sections: Database, Migrations, Web, Email, Auth, API. Constants at the top (`ZONE_NAME`, `SITE_DOMAIN`, `AUTH_DOMAIN_PREFIX`, `SIGN_IN_DOMAIN`, `CERTIFICATE_PARAMETER`, secret names, `APP_DB_ROLE`, the log settings, the alert limits) are the only configuration (the sign-in page's look is in `lib/sign-in-branding.ts`, its logos in `sign-in/`); nothing reads env or CDK context except `webDist` and the AWS account. The certificate ARN itself comes from SSM at deploy time.
+- `lib/gnl-books-stack.ts` is the whole stack, in sections: Database, Migrations, Web, Auth, API. Constants at the top (`ZONE_NAME`, `SITE_DOMAIN`, `AUTH_DOMAIN_PREFIX`, `SIGN_IN_DOMAIN`, `CERTIFICATE_PARAMETER`, secret names, `APP_DB_ROLE`, the log settings, the alert limits) are the only configuration (the sign-in page's look is in `lib/sign-in-branding.ts`, its logos in `sign-in/`); nothing reads env or CDK context except `webDist` and the AWS account. The certificate ARN itself comes from SSM at deploy time.
 - `lambda/migrate.ts` is the migration runner. The stack bundles `db/migrations/*.sql` next to it (an esbuild `afterBundling` hook copies them) and invokes it with a CDK `Trigger`.
 - `bin/gnl-books.ts` takes the account from `CDK_DEFAULT_ACCOUNT` and hardcodes `us-west-2`. The repo is public: never put an account id in source. `cdk.context.json` is gitignored because its keys contain the account id.
 

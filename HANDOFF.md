@@ -197,23 +197,17 @@ A later deploy that changes the user pool may connect it again (_untried_). To k
 
 ## Email (SES)
 
-The stack makes an SES identity for `books.gnlfamily.com`, with its DKIM, DMARC and MAIL FROM (`mail.books.gnlfamily.com`) records, so that sign-up and reset codes can later come from our own address. Nothing sends from it yet: the user pool still uses Cognito's own sender.
+This stack makes nothing for sending email, and the user pool still uses Cognito's own sender.
 
-After the deploy that makes it, the owner:
+The shared sender is the `gnlfamily.com` SES identity in `aws-foundation`, for every project. This app may send as `gnl-books <no-reply@gnlfamily.com>`; nothing receives there, so replies bounce. "Sending email" in the `aws-foundation` README says how to get permission to send, how to point a user pool at it, how to check that SES has verified the domain, and what the projects share (reputation and sending limits).
 
-1. Checks that SES shows the domain as verified (read-only; this can take a while after the deploy). Expect `true`, `SUCCESS` and `SUCCESS`:
+If not done yet, the owner asks for production access: in the SES console, region `us-west-2`, choose **Request production access**. Do not pick the "Pro" or "Enterprise" plan, which have a monthly fee.
 
-   ```bash
-   aws sesv2 get-email-identity --region us-west-2 --email-identity books.gnlfamily.com \
-     --query '{verified: VerifiedForSendingStatus, dkim: DkimAttributes.Status, mailFrom: MailFromAttributes.MailFromDomainStatus}'
-   ```
+- Type: transactional.
+- Website: `https://books.gnlfamily.com`
+- Text to paste:
 
-2. Asks for production access: in the SES console, region `us-west-2`, choose **Request production access**. Do not pick the "Pro" or "Enterprise" plan, which have a monthly fee.
-   - Type: transactional.
-   - Website: `https://books.gnlfamily.com`
-   - Text to paste:
-
-     > A family reading tracker. We only send sign-up confirmation and password reset codes, through Amazon Cognito, to people who just asked for one. No marketing and no lists. A few emails a day. Bounces and complaints are handled by the account-level suppression list.
+  > A family reading tracker. We only send sign-up confirmation and password reset codes, through Amazon Cognito, to people who just asked for one. No marketing and no lists. A few emails a day. Bounces and complaints are handled by the account-level suppression list.
 
 ## Dependency updates
 
