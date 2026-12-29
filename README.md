@@ -10,7 +10,7 @@ Sign-up is open so the app can be shown to others. A new user either creates a f
 - Book search through [Hardcover](https://hardcover.app), plus manual add for books it does not have.
 - Rating, review, page progress, start and finish dates; yearly reading goals.
 - A parent PIN that gates sensitive actions (managing readers, join requests, removing books).
-- Export to a CSV in Goodreads' format.
+- Export to a CSV in Goodreads' format: up to 10,000 books for a reader, and fewer if long reviews would make the API's answer over 5 MB (Lambda allows 6 MB). Over either limit, Settings says so.
 
 ## How it fits together
 

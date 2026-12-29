@@ -2,10 +2,20 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
 import { addManualBook } from '../src/books/cache';
-import { exportGoodreadsCsv } from '../src/csv';
+import { EXPORT_LIMITS, exportGoodreadsCsv, ExportTooLargeError, toGoodreadsCsv } from '../src/csv';
 import type { Db } from '../src/db';
 import { createProfile } from '../src/profiles';
-import { addToShelf, finishEntry, rateEntry, readAgain, reviewEntry } from '../src/shelf';
+import {
+  addToShelf,
+  countShelf,
+  finishEntry,
+  listShelf,
+  listShelfPart,
+  rateEntry,
+  readAgain,
+  removeEntry,
+  reviewEntry,
+} from '../src/shelf';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
 describe.skipIf(!endpoint && !localUrl)('Goodreads CSV export (live)', () => {
@@ -89,6 +99,104 @@ describe.skipIf(!endpoint && !localUrl)('Goodreads CSV export (live)', () => {
     const { familyId, kidId } = await newFamily();
     const csv = (await exportGoodreadsCsv(db, familyId, kidId))!;
     expect(csv.trimEnd().split('\n')).toHaveLength(1);
+  });
+
+  const addBooks = async (familyId: string, kidId: string, count: number) => {
+    const entries = [];
+    for (let n = 1; n <= count; n++) {
+      const bookId = await addManualBook(db, { title: `Part Book ${n}`, authors: ['A'] });
+      bookIds.push(bookId);
+      entries.push((await addToShelf(db, familyId, kidId, bookId, 'to-read'))!);
+    }
+    return entries;
+  };
+
+  const readParts = async (familyId: string, kidId: string, size: number, after: string | null = null) => {
+    const parts: string[][] = [];
+    do {
+      const part = await listShelfPart(db, familyId, kidId, { size, after });
+      parts.push(part.entries.map((entry) => entry.id));
+      after = part.next;
+    } while (after !== null);
+    return parts;
+  };
+
+  it.each([
+    { books: 4, sizes: [2, 2, 0] },
+    { books: 5, sizes: [2, 2, 1] },
+  ])('reads $books entries as parts of $sizes, each entry once', async ({ books, sizes }) => {
+    const { familyId, kidId } = await newFamily();
+    const added = await addBooks(familyId, kidId, books);
+    const parts = await readParts(familyId, kidId, 2);
+    expect(parts.map((part) => part.length)).toEqual(sizes);
+    expect(parts.flat().sort()).toEqual(added.map((entry) => entry.id).sort());
+  });
+
+  it('has an entry edited and moved between two parts exactly once', async () => {
+    const { familyId, kidId } = await newFamily();
+    const added = await addBooks(familyId, kidId, 4);
+    const first = await listShelfPart(db, familyId, kidId, { size: 2, after: null });
+    const loaded = first.entries.map((entry) => entry.id);
+    const waiting = added.find((entry) => !loaded.includes(entry.id))!;
+    for (const id of [loaded[0]!, waiting.id]) {
+      await reviewEntry(db, familyId, id, 'Edited');
+      await finishEntry(db, familyId, id);
+    }
+
+    const rest = await readParts(familyId, kidId, 2, first.next);
+    expect([...loaded, ...rest.flat()].sort()).toEqual(added.map((entry) => entry.id).sort());
+  });
+
+  it('gives a mixed shelf the same file in small parts as from the whole shelf at once', async () => {
+    const { familyId, kidId } = await newFamily();
+    const [reread, finished, removed] = await addBooks(familyId, kidId, 5);
+    await finishEntry(db, familyId, reread!.id, { dateRead: '2025-02-03' });
+    await readAgain(db, familyId, reread!.id);
+    await finishEntry(db, familyId, finished!.id, { dateRead: '2026-01' });
+    await rateEntry(db, familyId, finished!.id, 3);
+    await removeEntry(db, familyId, removed!.id);
+
+    const csv = await exportGoodreadsCsv(db, familyId, kidId, { ...EXPORT_LIMITS, partSize: 2 });
+    expect(csv).toBe(toGoodreadsCsv(await listShelf(db, familyId, kidId)));
+    expect(csv!.trimEnd().split('\n')).toHaveLength(5);
+  });
+
+  it('exports a shelf exactly at the book limit, not counting removed books, and refuses one more', async () => {
+    const { familyId, kidId } = await newFamily();
+    const [removed] = await addBooks(familyId, kidId, 4);
+    await removeEntry(db, familyId, removed!.id);
+    const csv = await exportGoodreadsCsv(db, familyId, kidId, { ...EXPORT_LIMITS, books: 3 });
+    expect(csv!.trimEnd().split('\n')).toHaveLength(4);
+    await expect(exportGoodreadsCsv(db, familyId, kidId, { ...EXPORT_LIMITS, books: 2 })).rejects.toThrow(
+      ExportTooLargeError,
+    );
+  });
+
+  it('limits the file by its bytes as sent, escaped twice, not by its length', async () => {
+    const { familyId, kidId } = await newFamily();
+    for (const entry of await addBooks(familyId, kidId, 2)) {
+      await reviewEntry(db, familyId, entry.id, 'Ünï "quoted" \\ 📚\n'.repeat(50));
+    }
+    const csv = (await exportGoodreadsCsv(db, familyId, kidId))!;
+    const answer = JSON.stringify({ body: JSON.stringify(csv) });
+    const sent = Buffer.byteLength(answer) - Buffer.byteLength(JSON.stringify({ body: JSON.stringify('') }));
+    expect(sent).toBeGreaterThan(Buffer.byteLength(csv));
+
+    const limits = { ...EXPORT_LIMITS, partSize: 1 };
+    await expect(exportGoodreadsCsv(db, familyId, kidId, { ...limits, answerBytes: sent })).resolves.toBe(csv);
+    await expect(exportGoodreadsCsv(db, familyId, kidId, { ...limits, answerBytes: sent - 1 })).rejects.toThrow(
+      'too long to fit',
+    );
+  });
+
+  it('reads and counts nothing for another family’s reader or a malformed id', async () => {
+    const a = await newFamily();
+    const b = await newFamily();
+    await addBooks(a.familyId, a.kidId, 1);
+    for (const [familyId, profileId] of [[b.familyId, a.kidId], [a.familyId, 'nope']] as const) {
+      expect(await countShelf(db, familyId, profileId)).toBe(0);
+      expect(await listShelfPart(db, familyId, profileId, { size: 2, after: null })).toEqual({ entries: [], next: null });
+    }
   });
 
   it('is undefined for a profile in another family, a missing one, and a malformed id', async () => {

@@ -164,6 +164,7 @@ import {
   AlreadyBootstrappedError,
   BookSourceError,
   DateInFutureError,
+  ExportTooLargeError,
   InvalidTimezoneError,
   NotFinishedError,
   NotOnReadShelfError,
@@ -1915,6 +1916,13 @@ describe('exportGoodreadsCsv', () => {
   it('is NOT_FOUND for a profile outside the family', async () => {
     exportGoodreadsCsv.mockResolvedValue(undefined);
     expect(code(await run(exportCsv, { familyId: 'family-1', isParent: true }))).toBe('NOT_FOUND');
+  });
+
+  it('reports a shelf too large to export as LIMIT_REACHED, with core’s message', async () => {
+    exportGoodreadsCsv.mockRejectedValue(new ExportTooLargeError('Too many books'));
+    const result = await run(exportCsv, { familyId: 'family-1', isParent: true });
+    expect(code(result)).toBe('LIMIT_REACHED');
+    expect(result.errors?.[0]?.message).toBe('Too many books');
   });
 });
 

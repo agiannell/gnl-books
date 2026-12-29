@@ -1059,6 +1059,38 @@ export async function listShelves(
 export const listShelf = (db: Db, familyId: string, profileId: string, shelf?: Shelf) =>
   listShelves(db, familyId, [profileId], shelf);
 
+export async function countShelf(db: Db, familyId: string, profileId: string): Promise<number> {
+  if (!isUuid(profileId)) return 0;
+  const { count } = await db
+    .selectFrom('shelf_entries as e')
+    .innerJoin('profiles as p', 'p.id', 'e.profile_id')
+    .select((eb) => eb.fn.countAll().as('count'))
+    .where('e.profile_id', '=', profileId)
+    .where('p.family_id', '=', familyId)
+    .where('e.removed_at', 'is', null)
+    .executeTakeFirstOrThrow();
+  return Number(count);
+}
+
+export interface ShelfPart {
+  entries: ShelfEntry[];
+  next: string | null;
+}
+
+/** In book id order, because no edit changes it. */
+export async function listShelfPart(
+  db: Db,
+  familyId: string,
+  profileId: string,
+  { size, after }: { size: number; after: string | null },
+): Promise<ShelfPart> {
+  if (!isUuid(profileId)) return { entries: [], next: null };
+  let query = entries(db).where('e.profile_id', '=', profileId).where('p.family_id', '=', familyId);
+  if (after) query = query.where('e.book_id', '>', after);
+  const rows = await query.orderBy('e.book_id').limit(size).execute();
+  return { entries: await withReads(db, familyId, rows), next: rows.length < size ? null : rows.at(-1)!.book_id };
+}
+
 export async function listEntriesOfBook(
   db: Db,
   familyId: string,

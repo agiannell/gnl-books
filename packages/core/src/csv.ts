@@ -1,7 +1,17 @@
 import type { Db } from './db';
 import { isFullDate } from './partialDate';
 import { getProfile } from './profiles';
-import { listShelf, type ShelfEntry } from './shelf';
+import { countShelf, listShelfPart, type ShelfEntry, type ShelfPart } from './shelf';
+
+/** `answerBytes` leaves room under the 6 MB a Lambda can answer with. */
+export const EXPORT_LIMITS = { books: 10_000, answerBytes: 5_000_000, partSize: 500 };
+
+export class ExportTooLargeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ExportTooLargeError';
+  }
+}
 
 /** Goodreads' export header, in its order. The import reads columns by name, but matching the order keeps the file unsurprising. */
 export const GOODREADS_HEADER = [
@@ -98,8 +108,47 @@ export function toGoodreadsCsv(entries: readonly ShelfEntry[]): string {
   return [GOODREADS_HEADER.join(','), ...ordered.map(row)].join('\n') + '\n';
 }
 
+// The API's JSON goes out inside Lambda's JSON, so the text is escaped twice; 6 is the outer quotes.
+const sentBytes = (text: string) => Buffer.byteLength(JSON.stringify(JSON.stringify(text))) - 6;
+
+async function loadShelfForExport(
+  db: Db,
+  familyId: string,
+  profileId: string,
+  limits: typeof EXPORT_LIMITS,
+): Promise<ShelfEntry[]> {
+  const tooManyBooks = () =>
+    new ExportTooLargeError(
+      `This reader has more than ${limits.books.toLocaleString('en-US')} books, the most one export can hold`,
+    );
+  if ((await countShelf(db, familyId, profileId)) > limits.books) throw tooManyBooks();
+
+  const loaded: ShelfEntry[] = [];
+  let bytes = sentBytes(toGoodreadsCsv([]));
+  let after: string | null = null;
+  do {
+    const part: ShelfPart = await listShelfPart(db, familyId, profileId, { size: limits.partSize, after });
+    loaded.push(...part.entries);
+    // Books added since the count can still take the shelf over.
+    if (loaded.length > limits.books) throw tooManyBooks();
+
+    bytes += part.entries.reduce((sum, entry) => sum + sentBytes(`${row(entry)}\n`), 0);
+    if (bytes > limits.answerBytes) {
+      throw new ExportTooLargeError('The books and reviews for this reader are too long to fit in one export file');
+    }
+    after = part.next;
+  } while (after !== null);
+
+  return loaded;
+}
+
 /** One profile's whole shelf as a Goodreads CSV, or `undefined` when the profile is not in this family. */
-export async function exportGoodreadsCsv(db: Db, familyId: string, profileId: string): Promise<string | undefined> {
+export async function exportGoodreadsCsv(
+  db: Db,
+  familyId: string,
+  profileId: string,
+  limits = EXPORT_LIMITS,
+): Promise<string | undefined> {
   if (!(await getProfile(db, familyId, profileId))) return undefined;
-  return toGoodreadsCsv(await listShelf(db, familyId, profileId));
+  return toGoodreadsCsv(await loadShelfForExport(db, familyId, profileId, limits));
 }
