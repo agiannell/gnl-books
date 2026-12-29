@@ -1,0 +1,203 @@
+type Account {
+  familyId: ID
+}
+
+type Adult {
+  email: String
+  id: ID!
+  isYou: Boolean!
+}
+
+type Book {
+  authors: [String!]!
+  binding: String
+  coverUrl: String
+  description: String
+  id: ID
+  isbn10: String
+  isbn13: String
+  pages: Int
+  publisher: String
+  releaseYear: Int
+  seriesName: String
+  seriesPosition: Float
+  sourceId: String
+  subtitle: String
+  title: String!
+}
+
+input CreateProfileInput {
+  color: String
+  emoji: String
+  isParent: Boolean
+  name: String!
+}
+
+type CurrentRead {
+  book: Book!
+  profileId: ID!
+}
+
+type Family {
+  adults: [Adult!]!
+  currentReads: [CurrentRead!]!
+  id: ID!
+  joinRequestCount: Int!
+  joinRequests: [JoinRequest!]!
+  name: String!
+  profiles: [Profile!]!
+  timezone: String!
+  today: String!
+}
+
+type JoinRequest {
+  email: String!
+  expiresAt: String!
+  id: ID!
+  requestedAt: String!
+}
+
+input ManualBookInput {
+  authors: [String!]!
+  description: String
+  isbn10: String
+  isbn13: String
+  pages: Int
+  publisher: String
+  releaseYear: Int
+  subtitle: String
+  title: String!
+}
+
+input MoveStateInput {
+  currentPage: Int
+  currentPercent: Int
+  dateRead: String
+  dateStarted: String
+  reads: [SeenReadInput!]!
+  shelf: Shelf!
+}
+
+type Mutation {
+  addManualBook(input: ManualBookInput!): Book!
+  addRead(dateRead: String, dateStarted: String, shelfEntryId: ID!): ShelfEntry!
+  addToShelf(bookId: ID!, dateRead: String, dateUnknown: Boolean, profileId: ID!, seenRead: SeenReadInput, shelf: Shelf!): ShelfEntry!
+  approveJoinRequest(requestId: ID!): Boolean!
+  createFamily(familyName: String!, parentName: String!, pin: String!): Family!
+  createProfile(input: CreateProfileInput!): Profile!
+  deleteProfile(profileId: ID!): Boolean!
+  denyJoinRequest(requestId: ID!): Boolean!
+  editManualBook(bookId: ID!, input: ManualBookInput!): Book!
+  editProfile(isParent: Boolean!, name: String!, profileId: ID!): Profile!
+  exportGoodreadsCsv(profileId: ID!): String!
+  finishBook(dateRead: String, rating: Int, shelfEntryId: ID!): ShelfEntry!
+  importBook(sourceId: String!): Book!
+  logProgress(page: Int, pagesRead: Int, percent: Float, shelfEntryId: ID!, source: ProgressSource!): ShelfEntry!
+  rateBook(rating: Int, shelfEntryId: ID!): ShelfEntry!
+  readAgain(shelfEntryId: ID!): ShelfEntry!
+  removeAdult(accountId: ID!): Boolean!
+  removeFromShelf(shelfEntryId: ID!): Boolean!
+  removeGoal(profileId: ID!, year: Int!): Boolean!
+  removeRead(readId: ID!, seenDates: SeenDatesInput): ShelfEntry!
+  renameProfile(name: String!, profileId: ID!): Profile!
+  renewParentUnlock: ParentUnlock!
+  requestToJoin(parentEmail: String!): Boolean!
+  reviewBook(review: String!, shelfEntryId: ID!): ShelfEntry!
+  setDateRead(dateRead: String, shelfEntryId: ID!): ShelfEntry!
+  setGoal(profileId: ID!, target: Int!, year: Int!): ReadingGoal!
+  setReadDates(dateRead: String, dateStarted: String, readId: ID!): ShelfEntry!
+  setReadingDates(dateRead: String, dateStarted: String, shelfEntryId: ID!): ShelfEntry!
+  setTimezone(timezone: String!): Family!
+  stopReadingAgain(shelfEntryId: ID!): ShelfEntry!
+  undoMove(after: MoveStateInput!, before: MoveStateInput!, shelfEntryId: ID!): ShelfEntry!
+  undoRemoval(bookId: ID!, profileId: ID!, shelfEntryId: ID!): ShelfEntry!
+  unlockParent(pin: String!): ParentUnlock!
+  updateProfileLook(color: String, emoji: String, profileId: ID!): Profile!
+}
+
+type ParentUnlock {
+  expiresAt: String!
+  token: String!
+}
+
+type Profile {
+  color: String
+  emoji: String
+  entry(bookId: ID!): ShelfEntry
+  goal(year: Int): ReadingGoal
+  id: ID!
+  isParent: Boolean!
+  name: String!
+  shelf(shelf: Shelf): [ShelfEntry!]!
+}
+
+type ProgressDay {
+  day: String!
+  page: Int
+  percent: Int
+}
+
+enum ProgressSource {
+  ALEXA
+  WEB
+  WIDGET
+}
+
+type Query {
+  book(id: ID!): Book
+  family: Family!
+  joinRequestDenied: Boolean!
+  joinRequestExpiresAt: String
+  me: Account!
+  profile(id: ID!): Profile
+  readingProgress(shelfEntryId: ID!): [ProgressDay!]!
+  searchBooks(query: String!): [Book!]!
+}
+
+type Read {
+  dateRead: String
+  dateStarted: String
+  id: ID!
+}
+
+type ReadingGoal {
+  booksRead: Int!
+  profileId: ID!
+  target: Int!
+  year: Int!
+}
+
+input SeenDatesInput {
+  dateRead: String
+  dateStarted: String
+}
+
+input SeenReadInput {
+  dateRead: String
+  dateStarted: String
+  id: ID!
+}
+
+enum Shelf {
+  CURRENTLY_READING
+  READ
+  TO_READ
+}
+
+type ShelfEntry {
+  book: Book!
+  currentPage: Int
+  currentPercent: Int
+  dateAdded: String!
+  dateRead: String
+  dateStarted: String
+  id: ID!
+  owned: Boolean!
+  profileId: ID!
+  rating: Int
+  readCount: Int!
+  reads: [Read!]!
+  review: String
+  shelf: Shelf!
+  tags: [String!]!
+}

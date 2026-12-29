@@ -6,7 +6,10 @@ The GraphQL API: a [Pothos](https://pothos-graphql.dev) schema served by Apollo 
 
 | File | Role |
 |---|---|
-| `src/schema.ts` | Types, input validation and resolvers. All the API's logic is here. |
+| `src/schema.ts` | Assembles the parts in `src/schema/` into the schema. |
+| `src/schema/` | Types and resolvers, one file per subject, with input validation and error codes in files of their own. |
+| `src/batches.ts` | Loads per-reader fields for all readers at once. |
+| `schema.graphql` | The public schema, printed. A test fails when it is out of date; `yarn update:schema` rewrites it. |
 | `src/app.ts` | Builds the server and the per-request context factory. Shared by the Lambda and the dev server. |
 | `src/lambda.ts`, `src/dev.ts` | Thin wrappers that put `app.ts` behind the Lambda handler or a local HTTP server. They stay thin so local and deployed behavior cannot drift. |
 | `src/origin.ts` | In the Lambda, accepts only requests that come through the site. |

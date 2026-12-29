@@ -231,7 +231,7 @@ Numbered `.sql` files in `db/migrations/`, applied by a Lambda invoked via `trig
 
 - **Pothos** (`@pothos/core`) builds the schema code-first in TypeScript, so types flow from the database layer to the schema without a separate SDL file. Add `@pothos/plugin-scope-auth` for `isParent` gating, which maps cleanly onto the parent-PIN requirement.
 - **Apollo Server 5** serves it, via `@as-integrations/aws-lambda` (v4.x supports AS5) using `startServerAndCreateLambdaHandler` with `handlers.createAPIGatewayProxyEventV2RequestHandler()`.
-- **Two entry points, one schema.** `src/schema.ts` holds the Pothos schema; `src/lambda.ts` wraps it for Lambda; `src/dev.ts` runs `startStandaloneServer` from `@apollo/server/standalone` for local work. The duplication is a handful of lines — keep *all* logic in `schema.ts` so the two stay honest.
+- **Two entry points, one schema.** `src/schema.ts` assembles the Pothos schema from `src/schema/`; `src/lambda.ts` wraps it for Lambda; `src/dev.ts` runs `startStandaloneServer` from `@apollo/server/standalone` for local work. The duplication is a handful of lines — keep *all* logic behind `schema.ts` so the two stay honest.
 - **Auth:** `aws-jwt-verify` (official AWS library) validates the Cognito token from `Authorization: Bearer`, in Apollo's `context` function. Resolver context is `{ cognitoSub, familyId, isParent }`. Every query is scoped by `familyId` at the data layer — **never trust an ID from the client**.
 - **Kysely** for type-safe SQL. Not an ORM: it generates exactly the SQL you write, which matters when the dialect has DSQL's quirks. Types are generated from the live schema.
 - Optional later: point the schema at **GraphOS** for a schema registry and CI schema checks — a genuine benefit of this choice, and an easy add once the schema settles.
@@ -502,7 +502,7 @@ At step 8, on a shared device (kitchen Echo / Show 15):
 ## Risks
 
 - **Five unfamiliar technologies at once** (DSQL, Pothos/Apollo, React Router 8, Cognito+OAuth, Alexa/APL). The single biggest risk to the project shipping. Mitigated by the build order: useful app by step 7, voice and widget as additive.
-- **Apollo's two entry points** (Lambda vs standalone) can drift. Keeping the schema and all resolver logic in `schema.ts`, with both entry points as thin wrappers, is the discipline that prevents "works locally, breaks deployed."
+- **Apollo's two entry points** (Lambda vs standalone) can drift. Keeping the schema and all resolver logic behind `schema.ts`, with both entry points as thin wrappers, is the discipline that prevents "works locally, breaks deployed."
 - **DSQL optimistic concurrency.** Forgetting retry logic produces rare, confusing failures under concurrent writes. The `withRetry()` wrapper must be the only way `core` opens a transaction.
 - **DSQL migration constraints** — one DDL per transaction, DDL separate from DML, `OC001` retries expected. The runner has to be built for this from the start.
 - **Voice is limited to shared adult-profile devices.** The spike confirmed a development-stage skill is not invokable from Amazon Kids-mode bedroom Dots. Kids can still use voice on the kitchen Echo and Show 15, but not from their own rooms.

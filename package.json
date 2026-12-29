@@ -16,7 +16,8 @@
     "build:web": "yarn workspace @gnl-books/web build",
     "demo": "yarn workspace @gnl-books/demo start",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "update:schema": "vitest run packages/graphql/test/printedSchema.test.ts --update"
   },
   "repository": {
     "type": "git",
