@@ -26,7 +26,15 @@ A local API whose `DSQL_ENDPOINT` is the live cluster reads and writes real data
 
 ## Configuration
 
-`src/config.ts` holds the Cognito region, user pool id, app client id and sign-in address as literals. The ids are copied from the stack's outputs, so if the user pool or client is ever recreated, update them; the address is the stack's `SIGN_IN_DOMAIN`. There is no `.env` for the web app.
+The app reads the Cognito region, user pool id, app client id and sign-in address from `/config.json` before it starts. The CDK stack writes that file into the site from its own resources, and `src/config.ts` checks it. There is no `.env` for the web app.
+
+The dev server needs a copy in `public/`, which git ignores. Fetch the live site's, from the repo root:
+
+```bash
+curl -f -o packages/web/public/config.json https://books.gnlfamily.com/config.json
+```
+
+For another deployment, write the file by hand: `region`, `userPoolId` and `clientId` (the stack outputs `UserPoolId` and `WebClientId`), and `signInUrl` (`https://` and the stack's `SIGN_IN_DOMAIN`, with no trailing slash). The demo keeps its own sign-in and needs no file.
 
 ## Structure
 

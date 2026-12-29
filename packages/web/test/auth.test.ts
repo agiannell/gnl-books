@@ -1,15 +1,23 @@
-import { ErrorResponse } from 'oidc-client-ts';
+import { ErrorResponse, type UserManager } from 'oidc-client-ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testSettings } from './signInSettings.ts';
 
-type Auth = typeof import('../src/auth.ts');
+// The module's functions, with the one manager they all share.
+type Auth = Omit<typeof import('../src/auth.ts'), 'userManager'> & { userManager: UserManager };
 
 // A fresh module per test, so the expired flag starts clear.
 async function loadAuth(stored: { expired: boolean; access_token: string } | null): Promise<Auth> {
+  const auth = await freshAuth();
+  const userManager = auth.userManager();
+  vi.spyOn(userManager, 'getUser').mockResolvedValue(stored as never);
+  vi.spyOn(userManager, 'removeUser').mockResolvedValue();
+  return { ...auth, userManager };
+}
+
+async function freshAuth() {
   vi.resetModules();
-  const auth = await import('../src/auth.ts');
-  vi.spyOn(auth.userManager, 'getUser').mockResolvedValue(stored as never);
-  vi.spyOn(auth.userManager, 'removeUser').mockResolvedValue();
-  return auth;
+  (await import('../src/config.ts')).setSignInSettings(testSettings);
+  return import('../src/auth.ts');
 }
 
 const expiredUser = { expired: true, access_token: 'old' };
@@ -330,8 +338,7 @@ describe('sign-in addresses', () => {
   }
 
   async function freshUserManager() {
-    vi.resetModules();
-    return (await import('../src/auth.ts')).userManager;
+    return (await freshAuth()).userManager();
   }
 
   async function signInAddress(userManager: Awaited<ReturnType<typeof freshUserManager>>) {

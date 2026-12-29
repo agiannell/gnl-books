@@ -5,6 +5,8 @@ cdk.out
 .cdk.staging
 # Written by context lookups (e.g. the hosted zone); its keys contain the AWS account ID
 cdk.context.json
+# A local copy of the deployed sign-in settings, for `dev`
+packages/web/public/config.json
 coverage
 *.tsbuildinfo
 .env

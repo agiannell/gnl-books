@@ -5,12 +5,12 @@ import { StrictMode } from 'react';
 import { AuthProvider } from 'react-oidc-context';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authority, COGNITO, oidcMetadata } from '../src/config.ts';
 import { fakeApi } from './fakeApi.ts';
+import { testSettings } from './signInSettings.ts';
 
 vi.mock('../src/Home.tsx', () => ({ default: () => <p>picker page</p> }));
 
-const sessionKey = `oidc.user:${authority}:${COGNITO.clientId}`;
+const sessionKey = `oidc.user:https://cognito-idp.us-west-2.amazonaws.com/${testSettings.userPoolId}:${testSettings.clientId}`;
 const idToken = `header.${btoa(JSON.stringify({ sub: 'reader' }))}.signature`;
 
 const storeEndedSession = () =>
@@ -38,7 +38,7 @@ const offline = () => {
 
 function fakeTokenEndpoint(...replies: (() => Response | Promise<Response>)[]) {
   const endpoint = vi.fn(async (url: string) => {
-    expect(url).toBe(oidcMetadata.token_endpoint);
+    expect(url).toBe(`${testSettings.signInUrl}/oauth2/token`);
     const reply = replies.length > 1 ? replies.shift()! : replies[0]!;
     return reply();
   });
@@ -52,10 +52,17 @@ const observer = new MutationObserver(() => {
   document.querySelectorAll('h1').forEach((heading) => headings.add(heading.textContent!));
 });
 
+async function loadAuth() {
+  (await import('../src/config.ts')).setSignInSettings(testSettings);
+  return import('../src/auth.ts');
+}
+
 async function openApp() {
   // A fresh module per test, so no session or expiry carries over.
   vi.resetModules();
-  const { userManager, getAccessToken } = await import('../src/auth.ts');
+  const auth = await loadAuth();
+  const userManager = auth.userManager();
+  const { getAccessToken } = auth;
   const { createApolloClient } = await import('../src/apollo.ts');
   const { routes } = await import('../src/routes.tsx');
   const api = fakeApi({ Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } } });
@@ -202,8 +209,7 @@ describe('opening the app with an ended session', () => {
     const cognito = fakeTokenEndpoint(tokens);
     const assign = vi.fn();
     vi.stubGlobal('location', { origin: window.location.origin, assign });
-    const { userManager } = await import('../src/auth.ts');
-    void userManager.signinRedirect();
+    void (await loadAuth()).userManager().signinRedirect();
     await vi.waitFor(() => expect(assign).toHaveBeenCalled());
     const state = new URL(assign.mock.calls[0]![0] as string).searchParams.get('state');
     vi.unstubAllGlobals();

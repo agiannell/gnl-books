@@ -305,8 +305,8 @@ export class GnlBooksStack extends cdk.Stack {
     const siteDeployment = new s3deploy.BucketDeployment(this, 'WebDeployment', {
       sources: [s3deploy.Source.asset(webDist)],
       destinationBucket: siteBucket,
-      // Excluded files are also left alone when pruning, so the hashed files survive.
-      exclude: ['assets/*'],
+      // Excluded files are also left alone when pruning, so the hashed files and config.json survive.
+      exclude: ['assets/*', 'config.json'],
       cacheControl: [s3deploy.CacheControl.noCache()],
       distribution,
       distributionPaths: ['/*'],
@@ -411,6 +411,27 @@ export class GnlBooksStack extends cdk.Stack {
       settings: signInBrandingSettings,
       assets: signInBrandingAssets(),
     });
+
+    // The web app reads this before it starts sign-in; the names are `SignInSettings` in its config.ts.
+    const signInSettingsDeployment = new s3deploy.BucketDeployment(this, 'SignInSettingsDeployment', {
+      sources: [
+        s3deploy.Source.jsonData('config.json', {
+          region: this.region,
+          userPoolId: this.userPool.userPoolId,
+          clientId: this.webClient.userPoolClientId,
+          signInUrl: `https://${SIGN_IN_DOMAIN}`,
+        }),
+      ],
+      destinationBucket: siteBucket,
+      // Its source is this one file, so pruning would delete the rest of the site.
+      prune: false,
+      cacheControl: [s3deploy.CacheControl.noCache()],
+      distribution,
+      distributionPaths: ['/config.json'],
+      logGroup: siteDeploymentLogGroup,
+    });
+    // An index.html goes live only after the settings it reads.
+    siteDeployment.node.addDependency(signInSettingsDeployment);
 
     // API
     // Values this stack generates, as JSON. Secrets made by hand live in a

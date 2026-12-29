@@ -11,6 +11,8 @@
     <meta name="theme-color" />
     <title>Family Library</title>
     <script src="/early-colors.js"></script>
+    <!-- Fetched alongside the app's script, which waits for it before drawing anything. -->
+    <link rel="preload" href="/config.json" as="fetch" crossorigin="anonymous" />
   </head>
   <body>
     <div id="root"></div>

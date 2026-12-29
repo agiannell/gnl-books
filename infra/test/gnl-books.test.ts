@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as cdk from 'aws-cdk-lib/core';
@@ -7,6 +8,7 @@ import { HOUR_FULL_MESSAGE } from '../lambda/preSignUp';
 import { FAILED_LOG_LINE, HOUR_FULL_LOG_LINE } from '../lambda/preSignUpLogLines';
 import { GnlBooksStack } from '../lib/gnl-books-stack';
 import { signInBrandingSettings } from '../lib/sign-in-branding';
+import { readSignInSettings } from '../../packages/web/src/config.ts';
 
 // The hosted-zone lookup needs a concrete environment. This account is a fake
 // placeholder: with no cached context CDK substitutes a dummy zone, so nothing
@@ -547,47 +549,86 @@ describe('web', () => {
 });
 
 describe('web hosting', () => {
-  const deployments = () => Object.values(template.findResources('Custom::CDKBucketDeployment')).map((r) => r.Properties);
+  const deployments = () => Object.entries(template.findResources('Custom::CDKBucketDeployment'));
+  const deployment = (wanted: (properties: Record<string, any>) => boolean) => {
+    const [id, resource] = deployments().find(([, r]) => wanted(r.Properties))!;
+    return { id, dependsOn: resource.DependsOn, properties: resource.Properties };
+  };
+  const assetsDeployment = () => deployment((properties) => properties.Include);
+  const siteDeployment = () => deployment((properties) => properties.Exclude?.includes('assets/*'));
+  const settingsDeployment = () => deployment((properties) => !properties.Include && !properties.Exclude);
 
-  it('publishes the site in two deployments, the hashed files and everything else', () => {
-    template.resourceCountIs('Custom::CDKBucketDeployment', 2);
-    const [assets] = deployments().filter((d) => d.Include);
-    const [site] = deployments().filter((d) => !d.Include);
-    expect(assets).toMatchObject({ Exclude: ['*'], Include: ['assets/*'] });
-    expect(site).toMatchObject({ Exclude: ['assets/*'] });
+  it('publishes the site in three deployments: the hashed files, the sign-in settings and the rest', () => {
+    template.resourceCountIs('Custom::CDKBucketDeployment', 3);
+    expect(assetsDeployment().properties).toMatchObject({ Exclude: ['*'], Include: ['assets/*'] });
+    expect(siteDeployment().properties).toMatchObject({ Exclude: ['assets/*', 'config.json'] });
   });
 
   it('keeps the hashed files for a year, because their names change when they do', () => {
-    const [assets] = deployments().filter((d) => d.Include);
-    expect(assets.SystemMetadata['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect(assetsDeployment().properties.SystemMetadata['cache-control']).toBe('public, max-age=31536000, immutable');
   });
 
   it('makes the browser check index.html every time', () => {
-    const [site] = deployments().filter((d) => !d.Include);
-    expect(site.SystemMetadata['cache-control']).toBe('no-cache');
+    expect(siteDeployment().properties.SystemMetadata['cache-control']).toBe('no-cache');
   });
 
   // Excluded files are also skipped when pruning. Without the exclude, the site deployment would delete
   // the hashed files the other deployment just uploaded; without `Prune: false` there, the assets
   // deployment would delete every file that is not under assets/, index.html included.
   it('never deletes the hashed files, and does not prune in the assets deployment at all', () => {
-    const [assets] = deployments().filter((d) => d.Include);
-    const [site] = deployments().filter((d) => !d.Include);
-    expect(assets.Prune).toBe(false);
-    expect(site.Exclude).toContain('assets/*');
-    expect(site.Prune).not.toBe(false);
+    expect(assetsDeployment().properties.Prune).toBe(false);
+    expect(siteDeployment().properties.Exclude).toContain('assets/*');
+    expect(siteDeployment().properties.Prune).not.toBe(false);
   });
 
   it('invalidates the cache only after the hashed files are there, so no page names a missing file', () => {
-    const resources = template.findResources('Custom::CDKBucketDeployment');
-    const entries = Object.entries(resources);
-    const [assetsId] = entries.find(([, r]) => r.Properties.Include)!;
-    const [, site] = entries.find(([, r]) => !r.Properties.Include)!;
-    expect(site.DependsOn).toContain(assetsId);
-    const [, assets] = entries.find(([, r]) => r.Properties.Include)!;
-    // Only the second deployment sends the invalidation.
-    expect(assets.Properties.DistributionPaths).toBeUndefined();
-    expect(site.Properties.DistributionPaths).toEqual(['/*']);
+    expect(siteDeployment().dependsOn).toContain(assetsDeployment().id);
+    // The hashed files have new names, so nothing cached needs clearing.
+    expect(assetsDeployment().properties.DistributionPaths).toBeUndefined();
+    expect(siteDeployment().properties.DistributionPaths).toEqual(['/*']);
+  });
+
+  describe('sign-in settings', () => {
+    const logicalId = (type: string) => Object.keys(template.findResources(type))[0]!;
+
+    // The file as the deploy writes it, with each value CloudFormation fills in shown as the reference it comes from.
+    const publishedSettings = (): unknown => {
+      const { SourceObjectKeys, SourceMarkers } = settingsDeployment().properties;
+      const asset = `asset.${path.basename(SourceObjectKeys[0], '.zip')}`;
+      let file = readFileSync(path.join(app.synth().directory, asset, 'config.json'), 'utf8');
+      // Each value is a Fn::Join that puts the quotes around a Ref.
+      for (const [marker, value] of Object.entries<{ 'Fn::Join': [string, (string | { Ref: string })[]] }>(SourceMarkers[0])) {
+        const [separator, parts] = value['Fn::Join'];
+        file = file.replace(marker, parts.map((part) => (typeof part === 'string' ? part : `Ref ${part.Ref}`)).join(separator));
+      }
+      return JSON.parse(file);
+    };
+
+    it('publishes every value the web app reads, from the stack’s own resources', () => {
+      expect(readSignInSettings(publishedSettings())).toEqual({
+        region: 'us-west-2',
+        userPoolId: `Ref ${logicalId('AWS::Cognito::UserPool')}`,
+        clientId: `Ref ${logicalId('AWS::Cognito::UserPoolClient')}`,
+        signInUrl: 'https://books-auth.gnlfamily.com',
+      });
+      template.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'books-auth.gnlfamily.com' });
+    });
+
+    it('is never cached, and clears the copy CloudFront holds', () => {
+      expect(settingsDeployment().properties).toMatchObject({
+        SystemMetadata: { 'cache-control': 'no-cache' },
+        DistributionPaths: ['/config.json'],
+      });
+    });
+
+    it('deletes nothing, and is left alone when the site is cleared', () => {
+      expect(settingsDeployment().properties.Prune).toBe(false);
+      expect(siteDeployment().properties.Exclude).toContain('config.json');
+    });
+
+    it('is there before the index.html that reads it', () => {
+      expect(siteDeployment().dependsOn).toContain(settingsDeployment().id);
+    });
   });
 
   describe('security headers', () => {

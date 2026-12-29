@@ -1,27 +1,31 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { oidcMetadata, authority, readSignInSettings, setSignInSettings, signInSettings } from '../src/config.ts';
+import { userManager } from '../src/auth.ts';
 
-// Talks to the real Cognito user pool (public discovery and Hosted UI endpoints,
-// no credentials), so it only runs with VITE_LIVE_COGNITO=1.
+// Talks to the live site and its user pool (public endpoints, no credentials), so it only runs with
+// VITE_LIVE_COGNITO=1.
 describe.skipIf(!import.meta.env.VITE_LIVE_COGNITO)('sign-in settings (live)', () => {
-  it('writes down the issuer and addresses the pool’s OIDC discovery document lists', async () => {
-    const { authority, oidcMetadata } = await import('../src/config.ts');
-    const discovered = await (await fetch(`${authority}/.well-known/openid-configuration`)).json();
-    expect(discovered).toMatchObject(oidcMetadata);
+  beforeAll(async () => {
+    const published = await fetch('https://books.gnlfamily.com/config.json');
+    setSignInSettings(readSignInSettings(await published.json()));
+  });
+
+  it('builds the issuer and addresses the pool’s OIDC discovery document lists', async () => {
+    const discovered = await (await fetch(`${authority()}/.well-known/openid-configuration`)).json();
+    expect(discovered).toMatchObject(oidcMetadata());
   });
 
   it('builds an authorization-code + PKCE request for the app client, back to this origin', async () => {
-    const { userManager } = await import('../src/auth.ts');
-    const { COGNITO } = await import('../src/config.ts');
     // signinRedirect navigates away; capture the address it would go to instead.
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, origin: window.location.origin, assign });
     // It only settles when the page unloads, so wait for the navigation instead.
-    void userManager.signinRedirect({ redirectMethod: 'assign', state: { returnTo: '/p/abc' } });
+    void userManager().signinRedirect({ redirectMethod: 'assign', state: { returnTo: '/p/abc' } });
     await vi.waitFor(() => expect(assign).toHaveBeenCalled());
     vi.unstubAllGlobals();
     const url = new URL(assign.mock.calls[0]![0] as string);
     expect(url.pathname).toBe('/oauth2/authorize');
-    expect(url.searchParams.get('client_id')).toBe(COGNITO.clientId);
+    expect(url.searchParams.get('client_id')).toBe(signInSettings().clientId);
     expect(url.searchParams.get('redirect_uri')).toBe(window.location.origin);
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
