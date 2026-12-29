@@ -1,7 +1,7 @@
 import { Button, Flex, TextField } from '@radix-ui/themes';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { focusBelowHeader, focusClicked, refocus } from './focus.ts';
-import { formatDate } from './format.ts';
+import { formatDate, isFullDate } from './format.ts';
 import Question from './Question.tsx';
 import { Alert, Confirmation, Field } from './ui.tsx';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
@@ -28,6 +28,8 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
   const [problem, setProblem] = useState<string | null>(null);
   const inputs = useRef<Partial<Record<DateField, HTMLInputElement | null>>>({});
   const saved = (field: DateField) => savedDates[field] ?? '';
+  // A date field can hold only a full date.
+  const savedInField = (field: DateField) => (isFullDate(saved(field)) ? saved(field) : '');
   const changed = fields.filter((field) => typed[field] && typed[field] !== saved(field));
   const unavailable = busy || changed.length === 0;
 
@@ -99,7 +101,7 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
                     ref={(input) => void (inputs.current[field] = input)}
                     size="3"
                     type="date"
-                    value={typed[field] ?? saved(field)}
+                    value={typed[field] ?? savedInField(field)}
                     onChange={(event) => {
                       setTyped({ ...typed, [field]: event.target.value });
                       setAsking(null);

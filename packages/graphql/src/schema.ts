@@ -330,11 +330,6 @@ const SeenDatesInput = builder.inputType('SeenDatesInput', {
   }),
 });
 
-const readDates = (seen: { dateStarted?: string | null | undefined; dateRead?: string | null | undefined }) => ({
-  dateStarted: seen.dateStarted ?? null,
-  dateRead: seen.dateRead ?? null,
-});
-
 const MoveStateInput = builder.inputType('MoveStateInput', {
   fields: (t) => ({
     shelf: t.field({ type: ShelfEnum }),
@@ -356,7 +351,7 @@ ShelfEntryRef.implement({
     book: t.field({ type: BookRef, resolve: (entry) => entry.book }),
     rating: t.int({ nullable: true, resolve: (entry) => entry.rating }),
     review: t.string({ nullable: true, resolve: (entry) => entry.review }),
-    // Calendar dates as YYYY-MM-DD strings.
+    // Calendar dates as strings; a start or finish can be just YYYY or YYYY-MM.
     dateAdded: t.exposeString('dateAdded'),
     dateStarted: t.string({ nullable: true, resolve: (entry) => entry.dateStarted }),
     dateRead: t.string({ nullable: true, resolve: (entry) => entry.dateRead }),
@@ -539,16 +534,16 @@ function requireGoalYear(year: number): void {
   if (year < MIN_GOAL_YEAR || year > MAX_GOAL_YEAR) throw badInput(`Year must be ${MIN_GOAL_YEAR} to ${MAX_GOAL_YEAR}`);
 }
 
-/** A real YYYY-MM-DD date: "2026-02-30" has the right shape and is not one. */
+/** A real year, month or day: "2026-02-30" has the right shape and is not one. */
 function isCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number) as [number, number, number];
+  if (!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(value)) return false;
+  const [year, month = 1, day = 1] = value.split('-').map(Number) as [number, number?, number?];
   const date = new Date(Date.UTC(year, month - 1, day));
   return year >= 1000 && date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function requireCalendarDate(value: string): void {
-  if (!isCalendarDate(value)) throw badInput('Date must look like 2026-11-08');
+  if (!isCalendarDate(value)) throw badInput('Date must look like 2026, 2026-11 or 2026-11-08');
 }
 
 function dateChange(value: string | null | undefined): string | null | undefined {
@@ -579,6 +574,11 @@ function optionalDate(value: string | null | undefined): string | null {
   return value;
 }
 
+const readDates = (seen: { dateStarted?: string | null | undefined; dateRead?: string | null | undefined }) => ({
+  dateStarted: optionalDate(seen.dateStarted),
+  dateRead: optionalDate(seen.dateRead),
+});
+
 function requirePercent(percent: number): number {
   if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
     throw badInput('The percentage must be a whole number from 0 to 100');
@@ -597,11 +597,7 @@ function requireMoveState(input: typeof MoveStateInput.$inferInput): MoveState {
     dateRead: optionalDate(input.dateRead),
     currentPage,
     currentPercent,
-    reads: input.reads.map((read) => ({
-      id: requireId(read.id),
-      dateStarted: optionalDate(read.dateStarted),
-      dateRead: optionalDate(read.dateRead),
-    })),
+    reads: input.reads.map((read) => ({ id: requireId(read.id), ...readDates(read) })),
   };
 }
 
@@ -1004,7 +1000,7 @@ builder.mutationType({
       },
     }),
 
-    // Moves the book to "read", adding a read. `dateRead` is a YYYY-MM-DD date
+    // Moves the book to "read", adding a read. `dateRead` can be a year, month or day
     // (default: today in the family's zone); the future is refused.
     finishBook: t.field({
       type: ShelfEntryRef,

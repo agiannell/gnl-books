@@ -103,6 +103,44 @@ const sent = (api: ReturnType<typeof fakeApi>, operation: string) =>
   api.calls.flatMap((call, index) => (call.operationName === operation ? [api.variables[index]] : []));
 const focused = () => document.activeElement;
 
+describe('a date known only by its year or month', () => {
+  it('is shown as given in the list of reads and in the question before removing one', async () => {
+    const { user } = await open('READ', [read('r-2', '1998', '1998'), read('r-1', '1997-06')]);
+
+    expect(lines()).toEqual(['Started 1998 · Finished 1998', 'Finished Jun 1997']);
+
+    await user.click(button('Remove the read finished Jun 1997'));
+    expect(screen.getByRole('group', { name: 'Remove the read finished Jun 1997?' })).toBeTruthy();
+  });
+
+  it('is shown under the title', async () => {
+    await open('READ', [read('r-1', '1998-06', '1998')], {}, { dateStarted: '1998' });
+
+    expect(summary()).toBe('On Sam’s shelf: Read · Started 1998 · Finished Jun 1998');
+  });
+
+  it('leaves its date field empty, and saving the other field does not send it', async () => {
+    const saved = reply('setReadDates', 'READ', [read('r-1', '1998', '2026-02-01')]);
+    const { api, user } = await open('READ', [read('r-1', '1998')], { SetReadDates: saved });
+    expect((screen.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
+
+    await user.type(screen.getByLabelText('Date started'), '2026-02-01');
+    await user.click(button('Save dates'));
+
+    await waitFor(() => expect(sent(api, 'SetReadDates')).toEqual([{ readId: 'r-1', dateStarted: '2026-02-01' }]));
+  });
+
+  it('can still be cleared', async () => {
+    const saved = reply('setReadDates', 'READ', [read('r-1')]);
+    const { api, user } = await open('READ', [read('r-1', '1998-06')], { SetReadDates: saved });
+
+    await user.click(button('I don’t remember'));
+    await user.click(within(screen.getByRole('group', { name: 'Clear the date finished, Jun 1998?' })).getByRole('button', { name: 'Clear it' }));
+
+    await waitFor(() => expect(sent(api, 'SetReadDates')).toEqual([{ readId: 'r-1', dateRead: null }]));
+  });
+});
+
 describe('the reads of a book', () => {
   it('are not listed for a book read once, which only offers to add an earlier one', async () => {
     await open('READ', once);

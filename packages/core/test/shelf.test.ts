@@ -44,7 +44,6 @@ interface Attempt {
   dateStarted?: string;
   dateRead?: string;
   secondRead?: boolean;
-  dateIsLater?: boolean;
   insertError?: Error;
   updateError?: Error;
   commitError?: Error;
@@ -104,7 +103,6 @@ function fakeDb(...script: Attempt[]) {
       }
       if (sql.includes('from "profiles"')) return rows({ id: profileId, timezone: null });
       if (sql.includes('from "books"')) return rows({ id: bookId });
-      if (sql.includes(' as later')) return rows({ later: current.dateIsLater ?? false });
       if (sql.startsWith('insert into "progress_events"')) return rows();
       if (sql.includes('"e"."removed_at" from')) {
         return current.existing ? rows({ id: entryId, shelf: current.existing, removed_at: null, ...recorded }) : rows();
@@ -189,7 +187,7 @@ describe('the finish date addToShelf records', () => {
   });
 
   it('is refused when it is in the future, writing nothing', async () => {
-    const { db, log } = fakeDb({ dateIsLater: true });
+    const { db, log } = fakeDb();
     await expect(addRead(db, { dateRead: '2999-01-01' })).rejects.toThrow(DateInFutureError);
     expect(log).toEqual(['BEGIN', 'ROLLBACK']);
   });
@@ -200,7 +198,7 @@ describe('setDateRead', () => {
     const { db, readUpdates } = fakeDb({ existing: 'read' });
     await setDateRead(db, familyId, entryId, date);
     expect(readUpdates[0]!.sql).toContain('"date_read" = $1');
-    expect(readUpdates[0]!.parameters).toEqual([date, readId]);
+    expect(readUpdates[0]!.parameters).toEqual([date, null, readId]);
   });
 
   it('refuses a book that is not on Read, writing nothing', async () => {
@@ -210,7 +208,7 @@ describe('setDateRead', () => {
   });
 
   it('refuses a future date, writing nothing', async () => {
-    const { db, log } = fakeDb({ existing: 'read', dateIsLater: true });
+    const { db, log } = fakeDb({ existing: 'read' });
     await expect(setDateRead(db, familyId, entryId, '2999-01-01')).rejects.toThrow(DateInFutureError);
     expect(log).toEqual(['BEGIN', 'ROLLBACK']);
   });
@@ -270,7 +268,7 @@ describe('setReadingDates', () => {
   });
 
   it('refuses a future start, saying so', async () => {
-    const { db, log } = fakeDb({ existing: 'currently-reading', dateIsLater: true });
+    const { db, log } = fakeDb({ existing: 'currently-reading' });
     await expect(set(db, { dateStarted: '2999-01-01' })).rejects.toThrow(
       'A book cannot be started on a day that has not happened yet',
     );

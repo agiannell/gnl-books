@@ -81,7 +81,12 @@ export function demoShelves(today: string): Entry[] {
   const shelved: [profileId: string, bookId: string, shelf: Shelf, details: EntryDetails][] = [
     [robin.id, catalogBookId('1008'), 'read', { dateRead: earlierThisYear(today, 12), rating: 4, review: 'Quiet and clever. The last chapter earns it.' }],
     [robin.id, catalogBookId('1009'), 'read', { dateRead: inYear(1, '03-18'), rating: 5 }],
-    [robin.id, manual, 'read', { dateRead: inYear(2, '07-04'), rating: 5, review: 'Every page sounds like him.' }],
+    [
+      robin.id,
+      manual,
+      'read',
+      { dateRead: inYear(2, '07-04'), earlierReads: [inYear(6, '08'), `${year - 12}`], rating: 5, review: 'Every page sounds like him.' },
+    ],
     [robin.id, catalogBookId('1004'), 'currently-reading', { dateStarted: daysBefore(today, 20), currentPercent: 40 }],
     [robin.id, catalogBookId('1005'), 'to-read', {}],
 

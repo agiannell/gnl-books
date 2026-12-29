@@ -146,6 +146,11 @@ describe('toGoodreadsCsv', () => {
     expect(r).toMatchObject({ 'Exclusive Shelf': 'read', 'Date Read': '', 'Read Count': '1' });
   });
 
+  it.each(['1998', '1998-06'])('leaves Date Read empty for a finish of %s, and still counts the read', (dateRead) => {
+    const [r] = asObjects(toGoodreadsCsv([entry({ dateRead })]));
+    expect(r).toMatchObject({ 'Exclusive Shelf': 'read', 'Date Read': '', 'Read Count': '1' });
+  });
+
   it('puts authors past the first in Additional Authors', () => {
     const [r] = asObjects(toGoodreadsCsv([entry({}, { authors: ['Ann Lee', 'Bo Chan', 'Cy Doe'] })]));
     expect(r).toMatchObject({ Author: 'Ann Lee', 'Author l-f': 'Lee, Ann', 'Additional Authors': 'Bo Chan, Cy Doe' });

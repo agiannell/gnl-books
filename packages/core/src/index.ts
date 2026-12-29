@@ -95,6 +95,7 @@ export {
   type StoredBook,
 } from './shelf';
 export { isUuid } from './ids';
+export { finishColumns, startColumns } from './partialDate';
 export {
   MAX_READS,
   ReadConflictError,

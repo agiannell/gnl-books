@@ -2229,3 +2229,54 @@ describe('removeAdult', () => {
     expect(codeOf(await run(remove, parent))).toBe('FORBIDDEN');
   });
 });
+
+describe('a start or finish date', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const after = 'after: { shelf: TO_READ, reads: [] }';
+  const undo = (before: string) => `undoMove(shelfEntryId: "${id}", before: ${before}, ${after}) { id }`;
+  const add = `addToShelf(profileId: "p-1", bookId: "b-1", shelf: READ`;
+  const fields: [string, (date: string) => string][] = [
+    ['addToShelf dateRead', (date) => `${add}, dateRead: "${date}") { id }`],
+    ['addToShelf seenRead start', (date) => `${add}, seenRead: { id: "r-1", dateStarted: "${date}" }) { id }`],
+    ['addToShelf seenRead finish', (date) => `${add}, seenRead: { id: "r-1", dateRead: "${date}" }) { id }`],
+    ['setDateRead', (date) => `setDateRead(shelfEntryId: "e-1", dateRead: "${date}") { id }`],
+    ['finishBook', (date) => `finishBook(shelfEntryId: "e-1", dateRead: "${date}") { id }`],
+    ['setReadingDates start', (date) => `setReadingDates(shelfEntryId: "e-1", dateStarted: "${date}") { id }`],
+    ['setReadingDates finish', (date) => `setReadingDates(shelfEntryId: "e-1", dateRead: "${date}") { id }`],
+    ['addRead start', (date) => `addRead(shelfEntryId: "e-1", dateStarted: "${date}") { id }`],
+    ['addRead finish', (date) => `addRead(shelfEntryId: "e-1", dateRead: "${date}") { id }`],
+    ['setReadDates start', (date) => `setReadDates(readId: "r-1", dateStarted: "${date}") { id }`],
+    ['setReadDates finish', (date) => `setReadDates(readId: "r-1", dateRead: "${date}") { id }`],
+    ['removeRead seenDates start', (date) => `removeRead(readId: "r-1", seenDates: { dateStarted: "${date}" }) { id }`],
+    ['removeRead seenDates finish', (date) => `removeRead(readId: "r-1", seenDates: { dateRead: "${date}" }) { id }`],
+    ['undoMove start', (date) => undo(`{ shelf: READ, dateStarted: "${date}", reads: [] }`)],
+    ['undoMove finish', (date) => undo(`{ shelf: READ, dateRead: "${date}", reads: [] }`)],
+    ['undoMove read start', (date) => undo(`{ shelf: READ, reads: [{ id: "${id}", dateStarted: "${date}" }] }`)],
+    ['undoMove read finish', (date) => undo(`{ shelf: READ, reads: [{ id: "${id}", dateRead: "${date}" }] }`)],
+  ];
+  const writers = [addToShelf, setDateRead, finishEntry, setReadingDates, addRead, updateRead, removeRead, undoMove];
+  const send = (call: string) => run(`mutation { ${call} }`, { familyId: 'family-1' });
+
+  beforeEach(() => {
+    for (const write of writers) write.mockResolvedValue({ id: 'e-1' });
+  });
+
+  it.each(fields)('%s takes a year, a month and a day as they are', async (_name, call) => {
+    for (const date of ['1998', '1998-06', '1998-06-14']) {
+      for (const write of writers) write.mockClear();
+
+      expect((await send(call(date))).errors).toBeUndefined();
+      expect(JSON.stringify(writers.flatMap((write) => write.mock.calls))).toContain(`"${date}"`);
+    }
+  });
+
+  it.each(fields)('%s refuses anything else, naming the forms', async (_name, call) => {
+    for (const date of ['98', '0998', '0998-06', '1998-13', '1998-00', '1998-6', '1998-06-31', 'June 1998', '1998-']) {
+      expect((await send(call(date))).errors?.[0]).toMatchObject({
+        message: 'Date must look like 2026, 2026-11 or 2026-11-08',
+        extensions: { code: 'BAD_USER_INPUT' },
+      });
+    }
+    for (const write of writers) expect(write).not.toHaveBeenCalled();
+  });
+});
