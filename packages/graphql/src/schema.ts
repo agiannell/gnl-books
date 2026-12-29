@@ -72,6 +72,7 @@ import {
   ProgressRejectedError,
   rateEntry,
   exportGoodreadsCsv,
+  ExportTooLargeError,
   removeEntry,
   reviewEntry,
   setDateRead,
@@ -1226,9 +1227,16 @@ builder.mutationType({
       authScopes: { isParent: true },
       args: { profileId: t.arg.id() },
       resolve: async (_root, args, ctx) => {
-        const csv = await exportGoodreadsCsv(ctx.db, ctx.familyId!, String(args.profileId));
-        if (csv === undefined) throw new GraphQLError('Profile not found', { extensions: { code: 'NOT_FOUND' } });
-        return csv;
+        try {
+          const csv = await exportGoodreadsCsv(ctx.db, ctx.familyId!, String(args.profileId));
+          if (csv === undefined) throw new GraphQLError('Profile not found', { extensions: { code: 'NOT_FOUND' } });
+          return csv;
+        } catch (error) {
+          if (error instanceof ExportTooLargeError) {
+            throw new GraphQLError(error.message, { extensions: { code: 'LIMIT_REACHED' } });
+          }
+          throw error;
+        }
       },
     }),
 

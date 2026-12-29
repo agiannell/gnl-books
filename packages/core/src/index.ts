@@ -1,4 +1,4 @@
-export { exportGoodreadsCsv } from './csv';
+export { exportGoodreadsCsv, ExportTooLargeError } from './csv';
 export { createDb, type Db } from './db';
 export { addManualBook, cacheHardcoverBook, editManualBook } from './books/cache';
 export { createHardcoverSource } from './books/hardcover';
