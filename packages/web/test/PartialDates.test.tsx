@@ -237,6 +237,19 @@ describe('a problem beside a date', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    ['Save', fromMoving],
+    ['I finished it', fromFinishing],
+    ['Save dates', fromEditDates],
+  ])('takes focus to the field when “%s” is pressed', async (button, open) => {
+    const { user } = await open();
+    await user.type(yearBox('Finish date'), '98');
+
+    await user.click(screen.getByRole('button', { name: button }));
+
+    expect(document.activeElement).toBe(yearBox('Finish date'));
+  });
+
   it('is only beside the date it is about', async () => {
     const { user } = await openBook(bookPage('READ', [read('r-1')]));
 
