@@ -7,6 +7,7 @@ import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
+import { dayBox, openDayBox, yearBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads, TODAY } from './finishReads.ts';
 import { shelfItem } from './shelfItem.ts';
@@ -119,12 +120,12 @@ describe('a date known only by its year or month', () => {
     expect(summary()).toBe('On Sam’s shelf: Read · Started 1998 · Finished Jun 1998');
   });
 
-  it('leaves its date field empty, and saving the other field does not send it', async () => {
+  it('shows in its fields, and saving the other date does not send it', async () => {
     const saved = reply('setReadDates', 'READ', [read('r-1', '1998', '2026-02-01')]);
     const { api, user } = await open('READ', [read('r-1', '1998')], { SetReadDates: saved });
-    expect((screen.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
+    expect(yearBox('Finish date').value).toBe('1998');
 
-    await user.type(screen.getByLabelText('Date started'), '2026-02-01');
+    await user.type(await openDayBox(user, 'Start date'), '2026-02-01');
     await user.click(button('Save dates'));
 
     await waitFor(() => expect(sent(api, 'SetReadDates')).toEqual([{ readId: 'r-1', dateStarted: '2026-02-01' }]));
@@ -308,7 +309,7 @@ describe('adding an earlier read', () => {
     await user.click(button('Add an earlier read'));
     expect(noButton('Just now')).toBeNull();
     await user.click(button('Pick a date'));
-    await user.type(within(region('Earlier reads')!).getByLabelText('Date finished'), '2024-01-02');
+    await user.type(await openDayBox(user, 'Finish date', region('Earlier reads')!), '2024-01-02');
     await user.click(within(region('Earlier reads')!).getByRole('button', { name: 'Save' }));
 
     await screen.findByRole('region', { name: 'Read 2 times' });
@@ -364,7 +365,7 @@ describe('correcting a read', () => {
     const { api, user } = await open('READ', twice, { SetReadDates: reply('setReadDates', 'READ', moved) });
 
     await user.click(button(change));
-    const input = screen.getByLabelText('Date finished') as HTMLInputElement;
+    const input = dayBox('Finish date');
     expect(focused()).toBe(input);
     await user.clear(input);
     await user.type(input, '2024-03-05');
@@ -386,7 +387,7 @@ describe('correcting a read', () => {
     await user.click(button('Clear it'));
 
     await waitFor(() => expect(lines()).toEqual(['Date not known', 'Finished Feb 14, 2025']));
-    expect((screen.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
+    expect(yearBox('Finish date').value).toBe('');
     await user.click(button('Done'));
     expect(lines()).toEqual(['Finished Feb 14, 2025', '1 more, date not known']);
     expect(focused()).toBe(button('Add a date'));
@@ -410,7 +411,7 @@ describe('correcting a read', () => {
     });
 
     await user.click(button('Add a date'));
-    await user.type(screen.getByLabelText('Date finished'), '2020-01-01');
+    await user.type(await openDayBox(user, 'Finish date'), '2020-01-01');
     await user.click(button('Save dates'));
 
     await waitFor(() => expect(lines()).toEqual(['Finished Feb 14, 2025', 'Finished Jan 1, 2020', '1 more, date not known']));
@@ -423,14 +424,14 @@ describe('correcting a read', () => {
     });
 
     await user.click(button(change));
-    const input = screen.getByLabelText('Date finished') as HTMLInputElement;
+    const input = dayBox('Finish date');
     await user.clear(input);
     await user.type(input, '2999-01-01');
     await user.click(button('Save dates'));
 
     expect((await screen.findByRole('alert')).textContent).toContain('has not happened yet');
     expect(input.value).toBe('2999-01-01');
-    expect(focused()).toBe(button('Save dates'));
+    expect(focused()).toBe(input);
   });
 });
 

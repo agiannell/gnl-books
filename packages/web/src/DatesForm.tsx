@@ -1,36 +1,45 @@
-import { Button, Flex, TextField } from '@radix-ui/themes';
+import { Button, Flex } from '@radix-ui/themes';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { focusBelowHeader, focusClicked, refocus } from './focus.ts';
-import { formatDate, isFullDate } from './format.ts';
+import { formatDate } from './format.ts';
+import PartialDateField from './PartialDateField.tsx';
+import { type DateEntry, dateRefusedAsFuture, entryDate, entryFor } from './partialDateEntry.ts';
 import Question from './Question.tsx';
-import { Alert, Confirmation, Field } from './ui.tsx';
+import { Alert, Confirmation } from './ui.tsx';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
 const DATE_WORDS = {
   dateStarted: { label: 'Date started', name: 'Start date' },
   dateRead: { label: 'Date finished', name: 'Finish date' },
-};
+} as const;
 export type DateField = keyof typeof DATE_WORDS;
 export type DateChanges = Partial<Record<DateField, string | null>>;
 
-export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpen, children }: {
+export default function DatesForm({ fields, savedDates, recentStart, busy, onSave, focusOnOpen, children }: {
   fields: DateField[];
   savedDates: Partial<Record<DateField, string | null>>;
+  /** A book being read was started lately enough for the day to be known. */
+  recentStart?: boolean;
   busy: boolean;
   onSave: (changes: DateChanges, reportFailure: (message: string) => void) => Promise<boolean>;
   focusOnOpen?: DateField;
   children?: ReactNode;
 }) {
-  // Holds a field only once the reader types in it, so that a date changed elsewhere still shows.
-  const [typed, setTyped] = useState<Partial<Record<DateField, string>>>({});
+  // Holds a field only once the reader types in it or switches, so that a date changed elsewhere still shows.
+  const [typed, setTyped] = useState<Partial<Record<DateField, DateEntry>>>({});
   const [announcement, setAnnouncement] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [fieldProblems, setFieldProblems] = useState<Partial<Record<DateField, string>>>({});
   const inputs = useRef<Partial<Record<DateField, HTMLInputElement | null>>>({});
   const saved = (field: DateField) => savedDates[field] ?? '';
-  // A date field can hold only a full date.
-  const savedInField = (field: DateField) => (isFullDate(saved(field)) ? saved(field) : '');
-  const changed = fields.filter((field) => typed[field] && typed[field] !== saved(field));
+  const shown = (field: DateField) =>
+    typed[field] ?? entryFor(saved(field), field === 'dateStarted' && recentStart ? 'day' : 'month');
+  const changed = fields.filter((field) => {
+    if (!typed[field]) return false;
+    const entered = entryDate(typed[field]);
+    return 'problem' in entered || (entered.date !== null && entered.date !== saved(field));
+  });
   const unavailable = busy || changed.length === 0;
 
   const [asking, setAsking] = useState<{ field: DateField; date: string } | null>(null);
@@ -48,20 +57,49 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
     if (focusOnOpen) focusBelowHeader(inputs.current[focusOnOpen] ?? null);
   }, [focusOnOpen]);
 
+  function submit(pressed: Element | null) {
+    const changes: DateChanges = {};
+    const problems: Partial<Record<DateField, string>> = {};
+    for (const field of changed) {
+      const entered = entryDate(typed[field]!);
+      if ('problem' in entered) problems[field] = entered.problem;
+      else changes[field] = entered.date;
+    }
+    setFieldProblems(problems);
+    const wrong = fields.find((field) => problems[field]);
+    if (!wrong) return void save(changes, pressed);
+    setAnnouncement('');
+    setProblem(null);
+    inputs.current[wrong]!.focus();
+  }
+
   async function save(changes: DateChanges, pressed: Element | null) {
     const sent = fields.filter((field) => field in changes);
     const typedAtPress = typed;
+    const focusedAtPress = document.activeElement;
     setAnnouncement('');
     setProblem(null);
+    setFieldProblems((now) => ({ ...now, [sent[0]!]: undefined }));
     // What is above can grow or shrink by a line.
     hold();
-    if (!(await onSave(changes, setProblem))) return;
+
+    function reportFailure(message: string) {
+      const field = dateRefusedAsFuture(message);
+      if (!field || !changes[field]) return setProblem(message);
+      setFieldProblems({ [field]: message });
+      // Enter in the other date's field leaves focus there, not on the button.
+      refocus(inputs.current[field] ?? null, document.activeElement === focusedAtPress ? focusedAtPress : pressed);
+    }
+    if (!(await onSave(changes, reportFailure))) return;
     refocus(inputs.current[sent[0]!] ?? null, pressed);
 
     setTyped((now) => {
       const left = { ...now };
       for (const field of fields) {
-        if (now[field] === typedAtPress[field] && (field in changes || now[field] === '')) delete left[field];
+        const entry = now[field];
+        if (!entry || entry !== typedAtPress[field]) continue;
+        const entered = entryDate(entry);
+        if (field in changes || ('date' in entered && entered.date === null)) delete left[field];
       }
       return left;
     });
@@ -88,28 +126,28 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
         onSubmit={(event) => {
           event.preventDefault();
           if (unavailable) return;
-          const changes = Object.fromEntries(changed.map((field) => [field, typed[field]!]));
-          void save(changes, (event.nativeEvent as SubmitEvent).submitter);
+          submit((event.nativeEvent as SubmitEvent).submitter);
         }}
       >
         <Flex direction="column" gap="3" align="start">
-          <Flex gap="3" wrap="wrap" width="100%">
+          <Flex gap="4" wrap="wrap" width="100%">
             {fields.map((field) => (
-              <Flex key={field} direction="column" gap="2" role="group" aria-label={DATE_WORDS[field].name} style={{ flex: '1 1 10rem' }}>
-                <Field label={DATE_WORDS[field].label}>
-                  <TextField.Root
-                    ref={(input) => void (inputs.current[field] = input)}
-                    size="3"
-                    type="date"
-                    value={typed[field] ?? savedInField(field)}
-                    onChange={(event) => {
-                      setTyped({ ...typed, [field]: event.target.value });
-                      setAsking(null);
-                      setAnnouncement('');
-                      setProblem(null);
-                    }}
-                  />
-                </Field>
+              <PartialDateField
+                key={field}
+                title={DATE_WORDS[field].label}
+                name={DATE_WORDS[field].name}
+                entry={shown(field)}
+                problem={fieldProblems[field] ?? null}
+                firstFieldRef={(input) => void (inputs.current[field] = input)}
+                style={{ flex: '1 1 13rem', minWidth: 0 }}
+                onChange={(entry) => {
+                  setTyped((now) => ({ ...now, [field]: entry }));
+                  setFieldProblems((now) => ({ ...now, [field]: undefined }));
+                  setAsking(null);
+                  setAnnouncement('');
+                  setProblem(null);
+                }}
+              >
                 {/* Hidden, not removed, so that nothing below moves when a date comes or goes. */}
                 <Button
                   ref={(button) => void (forgetButtons.current[field] = button)}
@@ -131,7 +169,7 @@ export default function DatesForm({ fields, savedDates, busy, onSave, focusOnOpe
                 >
                   I don’t remember
                 </Button>
-              </Flex>
+              </PartialDateField>
             ))}
           </Flex>
           <Flex ref={saveRow} gap="3" wrap="wrap">

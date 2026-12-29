@@ -2,9 +2,10 @@ import { Button, Flex, Text, VisuallyHidden } from '@radix-ui/themes';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import type { FinishAnswer, FinishChoice } from './finishAnswer.ts';
-import FinishQuestion from './FinishQuestion.tsx';
+import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import { focusBelowHeader } from './focus.ts';
 import { formatDate, timesRead } from './format.ts';
+import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import { ADD_READ, type BookPageEntry, type Read, REMOVE_READ, SET_READ_DATES } from './queries.ts';
 import Question from './Question.tsx';
 import { Alert, Confirmation, Panel } from './ui.tsx';
@@ -55,6 +56,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   const [sendingRemoval, setSendingRemoval] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('pick-a-date');
+  const [refused, setRefused] = useState<RefusedDate>();
   const [problem, setProblem] = useState<{ line: string; message: string } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   // An object, so that asking for the same button again is still a change.
@@ -122,7 +124,15 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     const count = reads.length + 1;
     hold();
     const variables = { shelfEntryId: entry.id, ...(answer.choice === 'pick-a-date' && { dateRead: answer.dateRead }) };
-    if (await edit({ mutation: ADD_READ, variables, update }, reportAt('add'))) setAnnouncement(timesRead(count));
+    const report = (message: string) => reportAddFailure(answer, message);
+    if (await edit({ mutation: ADD_READ, variables, update }, report)) setAnnouncement(timesRead(count));
+  }
+
+  function reportAddFailure(answer: FinishAnswer, message: string) {
+    if (answer.choice !== 'pick-a-date' || !dateRefusedAsFuture(message)) return reportAt('add')(message);
+    const parked = [document.body, addRow.current, buttons.current.get('add')];
+    setRefused({ dateRead: answer.dateRead, message, takeFocus: parked.includes(document.activeElement as HTMLElement) });
+    setAsking(true);
   }
 
   const stopAsking = (line: string) => setRemoving((lines) => lines.filter((asked) => asked !== line));
@@ -274,6 +284,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
               <FinishQuestion
                 choices={['pick-a-date', 'a-while-ago']}
                 firstChoice={firstChoice}
+                refused={refused}
                 disabled={busy}
                 onAnswer={(answer) => void add(answer)}
                 onCancel={() => {
@@ -294,6 +305,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
                 onClick={() => {
                   if (busy) return;
                   startOver();
+                  setRefused(undefined);
                   setAsking(true);
                 }}
               >

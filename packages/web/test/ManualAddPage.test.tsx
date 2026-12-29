@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { routes } from '../src/routes.tsx';
+import { openDayBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
 
@@ -190,7 +191,7 @@ describe('ManualAddPage', () => {
     it('takes a picked date', async () => {
       const { api, user } = await addRead();
       await user.click(screen.getByRole('button', { name: 'Pick a date' }));
-      await user.type(screen.getByLabelText('Date finished'), '2004-06-01{Enter}');
+      await user.type(await openDayBox(user, 'Finish date'), '2004-06-01{Enter}');
       await screen.findByRole('status');
       expect(api.variables[names(api).indexOf('AddToShelf')]).toEqual({
         profileId: 'p-2',

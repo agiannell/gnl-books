@@ -1,7 +1,8 @@
-import { Button, Flex, Text, TextField } from '@radix-ui/themes';
-import { type FormEvent, useId, useState } from 'react';
+import { Button, Flex, Text } from '@radix-ui/themes';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import type { FinishAnswer, FinishChoice } from './finishAnswer.ts';
-import { Alert, Field } from './ui.tsx';
+import PartialDateField from './PartialDateField.tsx';
+import { entryDate, entryFor } from './partialDateEntry.ts';
 
 const CHOICE_LABELS: Record<FinishChoice, string> = {
   'just-now': 'Just now',
@@ -9,25 +10,48 @@ const CHOICE_LABELS: Record<FinishChoice, string> = {
   'a-while-ago': 'A while ago',
 };
 
-function PickedDate({ disabled, onPick, onCancel }: { disabled: boolean; onPick: (date: string) => void; onCancel: () => void }) {
-  const [date, setDate] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
+export interface RefusedDate {
+  dateRead: string;
+  message: string;
+  takeFocus: boolean;
+}
+
+const NOTHING_ENTERED = { month: 'Enter the year you finished it', day: 'Pick the day you finished it' };
+
+function PickedDate({ refused, disabled, onPick, onCancel }: {
+  refused?: RefusedDate;
+  disabled: boolean;
+  onPick: (date: string) => void;
+  onCancel: () => void;
+}) {
+  const [entry, setEntry] = useState(() => entryFor(refused?.dateRead ?? null, 'month'));
+  const [problem, setProblem] = useState(refused?.message ?? null);
+  const firstField = useRef<HTMLInputElement>(null);
 
   function save(event: FormEvent) {
     event.preventDefault();
-    if (!date) return setProblem('Pick the day you finished it');
-    onPick(date);
+    const entered = entryDate(entry);
+    if ('date' in entered && entered.date) return onPick(entered.date);
+    setProblem('problem' in entered ? entered.problem : NOTHING_ENTERED[entry.form]);
+    firstField.current!.focus();
   }
 
   return (
     <form noValidate onSubmit={save}>
-      <Flex direction="column" gap="2">
-        <Flex gap="2" align="end" wrap="wrap">
-          <div style={{ flex: '1 1 10rem' }}>
-            <Field label="Date finished">
-              <TextField.Root autoFocus size="3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-            </Field>
-          </div>
+      <Flex direction="column" gap="3">
+        <PartialDateField
+          title="Date finished"
+          name="Finish date"
+          entry={entry}
+          problem={problem}
+          firstFieldRef={firstField}
+          autoFocus={refused?.takeFocus ?? true}
+          onChange={(changed) => {
+            setEntry(changed);
+            setProblem(null);
+          }}
+        />
+        <Flex gap="2" wrap="wrap">
           <Button type="submit" size="3" disabled={disabled}>
             Save
           </Button>
@@ -35,7 +59,6 @@ function PickedDate({ disabled, onPick, onCancel }: { disabled: boolean; onPick:
             Cancel
           </Button>
         </Flex>
-        {problem && <Alert>{problem}</Alert>}
       </Flex>
     </form>
   );
@@ -45,18 +68,20 @@ function PickedDate({ disabled, onPick, onCancel }: { disabled: boolean; onPick:
 export default function FinishQuestion({
   choices = Object.keys(CHOICE_LABELS) as FinishChoice[],
   firstChoice,
+  refused,
   disabled = false,
   onAnswer,
   onCancel,
 }: {
   choices?: FinishChoice[];
   firstChoice: FinishChoice;
+  refused?: RefusedDate;
   disabled?: boolean;
   onAnswer: (answer: FinishAnswer) => void;
   onCancel: () => void;
 }) {
   const questionId = useId();
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(refused !== undefined);
   const ordered = [firstChoice, ...choices.filter((choice) => choice !== firstChoice)];
 
   return (
@@ -66,6 +91,7 @@ export default function FinishQuestion({
       </Text>
       {picking ? (
         <PickedDate
+          refused={refused}
           disabled={disabled}
           onPick={(dateRead) => onAnswer({ choice: 'pick-a-date', dateRead })}
           onCancel={onCancel}

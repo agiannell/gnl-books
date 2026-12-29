@@ -9,11 +9,12 @@ import { noteChange } from './changes.ts';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
-import FinishQuestion from './FinishQuestion.tsx';
+import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import { seriesLabel } from './format.ts';
 import { makeMove } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
+import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import {
   ADD_TO_SHELF,
   IMPORT_BOOK,
@@ -64,7 +65,7 @@ type CachedShelfEntry = NonNullable<SearchShelfData['profile']>['shelf'][number]
 type Pending =
   | { kind: 'move'; shelf: ShelfName; question: string }
   | { kind: 'kept'; shelf: ShelfName; notice: string; bookId: string }
-  | { kind: 'finish' };
+  | { kind: 'finish'; refused?: RefusedDate };
 
 interface HitProps {
   hit: SearchHit;
@@ -179,7 +180,14 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       );
       setOutcome(celebrating && !undoable ? null : { kind: 'added', shelf, text: done });
     } catch (error) {
-      setOutcome({ kind: 'failed', message: describeError(error) });
+      const message = describeError(error);
+      if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
+        const takeFocus = document.activeElement === card.current || document.activeElement === document.body;
+        setOutcome(null);
+        setPending({ kind: 'finish', refused: { dateRead: finishedOn.dateRead, message, takeFocus } });
+      } else {
+        setOutcome({ kind: 'failed', message });
+      }
       // The save may have reached the server even though the reply did not.
       reloadShelf();
     }
@@ -299,9 +307,6 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   </Flex>
                 </Flex>
               )}
-              {pending?.kind === 'finish' && (
-                <FinishQuestion firstChoice={firstChoice} disabled={undo.undoing} onAnswer={finish} onCancel={cancel} />
-              )}
               {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
               {!showsCardPlace && undo.offered && moveLine}
               {added && !undo.offered && !celebration && <Status>{added.text}</Status>}
@@ -309,7 +314,18 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
             </Flex>
           </div>
         </div>
-        {/* Below the row, not beside the cover, where a phone leaves it too narrow. */}
+        {/* These go below the row, not beside the cover, where a phone leaves them too narrow. */}
+        {pending?.kind === 'finish' && (
+          <Flex direction="column" mt="3">
+            <FinishQuestion
+              firstChoice={firstChoice}
+              refused={pending.refused}
+              disabled={undo.undoing}
+              onAnswer={finish}
+              onCancel={cancel}
+            />
+          </Flex>
+        )}
         {showsCardPlace && (
           <Flex ref={cardPlace} className="kept-place" direction="column" mt="3" style={{ height: keptHeight ?? undefined }}>
             {celebration ? (

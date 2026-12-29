@@ -7,6 +7,7 @@ import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
+import { dayBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
 
@@ -160,7 +161,7 @@ describe('the progress history on the book page', () => {
     });
     await list();
 
-    const started = screen.getByLabelText(/date started/i);
+    const started = dayBox('Start date');
     await user.clear(started);
     await user.type(started, '2026-03-05');
     await user.click(screen.getByRole('button', { name: 'Save date' }));
