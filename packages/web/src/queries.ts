@@ -78,6 +78,9 @@ export type SettingsProfile = SettingsProfilesQuery['family']['profiles'][number
 
 export type Adult = SettingsAdultsQuery['family']['adults'][number];
 
+// Only for AdultsSection, until #269 is merged.
+export type SettingsAdultsData = SettingsAdultsQuery;
+
 export type CurrentRead = CurrentReadsQuery['family']['currentReads'][number];
 
 /** One book on a reader's shelf. Start and finish dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; `coverUrl` is https on Hardcover's host. */
