@@ -5,11 +5,12 @@ import { Alert, Confirmation } from './ui.tsx';
 import { useHeldPosition } from './useHeldPosition.ts';
 import type { Undo } from './useUndo.ts';
 
-export default function UndoLine({ message, undo, onPress = () => void undo?.undo(), reserved }: {
+export default function UndoLine({ message, undo, onPress = () => void undo?.undo(), reserved, wraps }: {
   message: string | null;
-  undo: Undo | null;
+  undo: (Pick<Undo, 'offered' | 'available' | 'undoing' | 'undone' | 'problem'> & { undo: () => Promise<unknown> }) | null;
   onPress?: (() => void) | undefined;
   reserved?: boolean;
+  wraps?: boolean;
 }) {
   const { row, hold } = useHeldPosition<HTMLDivElement>(!undo?.undoing);
   const undone = Boolean(undo?.undone);
@@ -25,7 +26,9 @@ export default function UndoLine({ message, undo, onPress = () => void undo?.und
   return (
     <>
       <div ref={row} tabIndex={-1} className={`below-header ${reserved || taken ? 'undo-line' : 'undo-line-empty'}`}>
-        <Confirmation reserved={reserved}>{message}</Confirmation>
+        <Confirmation reserved={reserved} wraps={wraps}>
+          {message}
+        </Confirmation>
         {message && undo?.offered && (
           // Hidden rather than removed once it cannot be used, so that nothing below moves up.
           // Not `disabled`, which would drop the focus before a refusal can be shown.
@@ -40,6 +43,8 @@ export default function UndoLine({ message, undo, onPress = () => void undo?.und
             onClick={(event) => {
               if (undo.undoing) return;
               focusClicked(event);
+              // What is said next can be shorter, and the line must not shrink under what is below it.
+              row.current!.style.minHeight = `${row.current!.getBoundingClientRect().height}px`;
               hold();
               onPress();
             }}

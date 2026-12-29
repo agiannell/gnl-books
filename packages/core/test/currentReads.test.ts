@@ -27,7 +27,7 @@ describe('listCurrentReads', () => {
   it('asks only for the Reading now books of the family given', async () => {
     const { db, statements } = recordingDb();
     await listCurrentReads(db, 'fam-1');
-    expect(statements[0]!.sql).toContain('where "p"."family_id" = $1 and "e"."shelf" = $2');
+    expect(statements[0]!.sql).toContain('where "p"."family_id" = $1 and "e"."removed_at" is null and "e"."shelf" = $2');
     expect(statements[0]!.parameters).toEqual(['fam-1', 'currently-reading']);
   });
 });

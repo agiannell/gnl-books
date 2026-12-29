@@ -214,6 +214,7 @@ export async function countReadsFinished(
     .select((eb) => ['e.profile_id', eb.fn.countAll<string>().as('n')])
     .where('p.family_id', '=', familyId)
     .where('e.profile_id', 'in', profileIds)
+    .where('e.removed_at', 'is', null)
     .where(({ eb, and, or }) =>
       or([
         and([eb('r.date_read', '>=', from), eb('r.date_read', '<=', to)]),

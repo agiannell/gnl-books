@@ -3,6 +3,7 @@ import { sql, type RawBuilder } from 'kysely';
 import { withTransaction, type Db } from './db';
 import { DEFAULT_TIMEZONE, getFamilyTimezone } from './families';
 import { isUuid } from './ids';
+import { errorFields, writeLog } from './log';
 import {
   changeRead,
   dateColumns,
@@ -72,6 +73,7 @@ function entries(db: Db) {
     .selectFrom('shelf_entries as e')
     .innerJoin('books as b', 'b.id', 'e.book_id')
     .innerJoin('profiles as p', 'p.id', 'e.profile_id')
+    .where('e.removed_at', 'is', null)
     .select([
       'e.id',
       'e.profile_id',
@@ -278,6 +280,31 @@ async function removeOnlyRead(trx: Db, entryId: string, shelf: Shelf, seenRead: 
   await followReads(trx, entryId, shelf);
 }
 
+// Also run before a removed entry is deleted, so that a refused add deletes nothing.
+async function findReaderToAddFor(db: Db, familyId: string, profileId: string, bookId: string, finish: Finish) {
+  const profile = await db
+    .selectFrom('profiles as p')
+    .innerJoin('families as f', 'f.id', 'p.family_id')
+    .select(['p.id', 'f.timezone'])
+    .where('p.id', '=', profileId)
+    .where('p.family_id', '=', familyId)
+    .executeTakeFirst();
+  const book = await db.selectFrom('books').select('id').where('id', '=', bookId).executeTakeFirst();
+  if (!profile || !book) return undefined;
+  if (typeof finish === 'object') await refuseFutureDate(db, finish.dateRead, localToday(profile.timezone));
+  return profile;
+}
+
+const findEntryOfBook = (db: Db, familyId: string, profileId: string, bookId: string) =>
+  db
+    .selectFrom('shelf_entries as e')
+    .innerJoin('profiles as p', 'p.id', 'e.profile_id')
+    .select(['e.id', 'e.shelf', 'e.date_started', 'e.date_read', 'e.removed_at'])
+    .where('p.family_id', '=', familyId)
+    .where('e.profile_id', '=', profileId)
+    .where('e.book_id', '=', bookId)
+    .executeTakeFirst();
+
 /**
  * Puts a book on a profile's shelf, or moves it if it is already on one (a
  * profile has one entry per book). Moving to "currently-reading" stamps the
@@ -301,27 +328,15 @@ export async function addToShelf(
   if (!isUuid(profileId) || !isUuid(bookId)) return undefined;
   const readId = randomUUID();
   let triedInsert = false;
-  const move = () => withTransaction(db, async (trx): Promise<ShelfEntry | undefined> => {
+  const move = () => withTransaction(db, async (trx): Promise<ShelfEntry | 'removed' | undefined> => {
     triedInsert = false;
-    const profile = await trx
-      .selectFrom('profiles as p')
-      .innerJoin('families as f', 'f.id', 'p.family_id')
-      .select(['p.id', 'f.timezone'])
-      .where('p.id', '=', profileId)
-      .where('p.family_id', '=', familyId)
-      .executeTakeFirst();
-    const today = localToday(profile?.timezone ?? null);
-    const book = await trx.selectFrom('books').select('id').where('id', '=', bookId).executeTakeFirst();
-    if (!profile || !book) return undefined;
+    const profile = await findReaderToAddFor(trx, familyId, profileId, bookId, finish);
+    if (!profile) return undefined;
+    const today = localToday(profile.timezone);
     const givenDate = typeof finish === 'object' ? finish.dateRead : undefined;
-    if (givenDate !== undefined) await refuseFutureDate(trx, givenDate, today);
 
-    const existing = await trx
-      .selectFrom('shelf_entries')
-      .select(['id', 'shelf', 'date_started', 'date_read'])
-      .where('profile_id', '=', profileId)
-      .where('book_id', '=', bookId)
-      .executeTakeFirst();
+    const existing = await findEntryOfBook(trx, familyId, profileId, bookId);
+    if (existing?.removed_at) return 'removed';
 
     let id = existing?.id;
     if (!existing) {
@@ -369,15 +384,18 @@ export async function addToShelf(
     return getEntry(trx, familyId, id!);
   });
 
-  const attempt = async () => {
-    const shelved = await db
-      .selectFrom('shelf_entries')
-      .select('id')
-      .where('profile_id', '=', profileId)
-      .where('book_id', '=', bookId)
-      .executeTakeFirst();
-    if (shelved) await recordLegacyReads(db, familyId, [shelved.id]);
-    return move();
+  const attempt = async (): Promise<ShelfEntry | undefined> => {
+    const shelved = await findEntryOfBook(db, familyId, profileId, bookId);
+    if (shelved?.removed_at) {
+      if (!(await findReaderToAddFor(db, familyId, profileId, bookId, finish))) return undefined;
+      await deleteRemovedEntries(db, familyId, [shelved.id], { onlyExpired: false });
+    } else if (shelved) {
+      await recordLegacyReads(db, familyId, [shelved.id]);
+    }
+
+    const added = await move();
+    // Removed since the look above, so go around again to delete it.
+    return added === 'removed' ? attempt() : added;
   };
 
   try {
@@ -436,6 +454,7 @@ async function editEntry(
       .select(['f.timezone', 'e.shelf', 'e.date_started', 'e.date_read', 'e.current_page', 'e.current_percent', 'b.pages'])
       .where('e.id', '=', entryId)
       .where('p.family_id', '=', familyId)
+      .where('e.removed_at', 'is', null)
       .executeTakeFirst();
     if (!owned) return undefined;
 
@@ -801,6 +820,7 @@ export async function listProgressDays(db: Db, familyId: string, entryId: string
     ])
     .where('e.id', '=', entryId)
     .where('p.family_id', '=', familyId)
+    .where('e.removed_at', 'is', null)
     .where('e.shelf', '=', 'currently-reading')
     .where((eb) => eb.or([eb('pe.page', 'is not', null), eb('pe.percent', 'is not', null)]))
     // An event does not say which read it belongs to, so the dates have to.
@@ -824,27 +844,105 @@ export async function listProgressDays(db: Db, familyId: string, entryId: string
 /** Child rows deleted per transaction; DSQL caps a transaction at 3,000 rows. */
 export const CHILD_DELETE_BATCH = 1000;
 
-/**
- * Takes a book off a profile's shelf, with its reads and progress log. Those are
- * unbounded and have no cascade (see PLAN.md), so they go in batches, each its
- * own transaction, children first; the entry goes last, so an interrupted
- * removal leaves the entry in place to be removed again. A concurrent
- * `logProgress` updates the entry row this deletes, so one of the two retries
- * and the loser finds it gone: no event is left behind for a missing entry.
- *
- * Returns false when the entry is not in this family (or does not exist).
- */
+// The database's clock, which also stamps `removed_at`.
+const undoCutoff = sql<Date>`now() - interval '1 day'`;
+
+export const EXPIRED_REMOVALS_BATCH = 100;
+
+/** Returns false when the entry is not on a shelf of this family. */
 export async function removeEntry(db: Db, familyId: string, entryId: string): Promise<boolean> {
   if (!isUuid(entryId)) return false;
-  const owned = await db
+  const { numUpdatedRows } = await withTransaction(db, (trx) =>
+    trx
+      .updateTable('shelf_entries')
+      // Not `updated_at`, so that an undo leaves the order of the shelves as it was.
+      .set({ removed_at: sql<Date>`now()` })
+      .where('id', '=', entryId)
+      .where('removed_at', 'is', null)
+      .where('profile_id', 'in', trx.selectFrom('profiles').select('id').where('family_id', '=', familyId))
+      .executeTakeFirst(),
+  );
+  if (numUpdatedRows === 0n) return false;
+
+  try {
+    await deleteExpiredRemovals(db, familyId);
+  } catch (error) {
+    // The book is already removed, and the next removal tries these again.
+    writeLog('error', 'removal_cleanup_failed', { error: errorFields(error) });
+  }
+  return true;
+}
+
+export class UndoRemovalRejectedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UndoRemovalRejectedError';
+  }
+}
+
+const gone = () => new UndoRemovalRejectedError('This book can no longer be put back');
+
+export async function undoRemoval(
+  db: Db,
+  familyId: string,
+  profileId: string,
+  bookId: string,
+  entryId: string,
+): Promise<ShelfEntry> {
+  if (![profileId, bookId, entryId].every(isUuid)) throw gone();
+  return withTransaction(db, async (trx) => {
+    const found = await findEntryOfBook(trx, familyId, profileId, bookId);
+    if (!found) throw gone();
+    // The database spells ids in lower case.
+    if (found.id !== entryId.toLowerCase()) {
+      if (found.removed_at) throw gone();
+      throw new UndoRemovalRejectedError('This book is on the shelf again, so there was nothing to put back');
+    }
+    if (found.removed_at) {
+      const { numUpdatedRows } = await trx
+        .updateTable('shelf_entries')
+        .set({ removed_at: null })
+        .where('id', '=', found.id)
+        .where('removed_at', '>', undoCutoff)
+        .executeTakeFirst();
+      if (numUpdatedRows === 0n) throw gone();
+    }
+    return getEntry(trx, familyId, found.id);
+  });
+}
+
+// Sealed first, or an undo between the child deletes would bring a book back without them.
+async function deleteRemovedEntries(
+  db: Db,
+  familyId: string,
+  entryIds: string[],
+  { onlyExpired }: { onlyExpired: boolean },
+): Promise<void> {
+  const sealed = await withTransaction(db, (trx) =>
+    trx
+      .updateTable('shelf_entries')
+      .set({ removed_at: '1970-01-01T00:00:00Z' })
+      .where('id', 'in', entryIds)
+      .where('removed_at', 'is not', null)
+      // Checked again, as one can have been put back and removed anew.
+      .$if(onlyExpired, (query) => query.where('removed_at', '<=', undoCutoff))
+      .returning('id')
+      .execute(),
+  );
+  if (sealed.length > 0) await deleteEntries(db, familyId, sealed.map((entry) => entry.id));
+}
+
+async function deleteExpiredRemovals(db: Db, familyId: string): Promise<void> {
+  const expired = await db
     .selectFrom('shelf_entries as e')
     .innerJoin('profiles as p', 'p.id', 'e.profile_id')
     .select('e.id')
-    .where('e.id', '=', entryId)
     .where('p.family_id', '=', familyId)
-    .executeTakeFirst();
-  if (!owned) return false;
-  return (await deleteEntries(db, familyId, [entryId])) > 0;
+    .where('e.removed_at', '<=', undoCutoff)
+    .limit(EXPIRED_REMOVALS_BATCH)
+    .execute();
+  if (expired.length === 0) return;
+  await deleteRemovedEntries(db, familyId, expired.map((entry) => entry.id), { onlyExpired: true });
 }
 
 async function deleteInBatches(db: Db, table: 'progress_events' | 'reads', entryIds: string[]): Promise<void> {
@@ -865,24 +963,24 @@ async function deleteInBatches(db: Db, table: 'progress_events' | 'reads', entry
 }
 
 /**
- * Deletes entries, after their reads and progress logs (the entries go last, so
- * an interrupted delete can be run again). The caller has already checked the
- * entries are in the family, and passes a bounded list: the final transaction
- * deletes all of them at once, under DSQL's row cap. Returns how many entries
- * were deleted.
+ * Deletes entries, after their reads and progress logs: those are unbounded and have
+ * no cascade (see PLAN.md), so they go in batches, each its own transaction, and the
+ * entries go last, so an interrupted delete can be run again. A concurrent write to an
+ * entry conflicts with its deletion, so nothing is left behind for a missing entry. The
+ * caller has already checked the entries are in the family, and passes a bounded list:
+ * the final transaction deletes all of them at once, under DSQL's row cap.
  */
-async function deleteEntries(db: Db, familyId: string, entryIds: string[]): Promise<number> {
+async function deleteEntries(db: Db, familyId: string, entryIds: string[]): Promise<void> {
   // So that the migration cannot copy a read for an entry that is going.
   await recordLegacyReads(db, familyId, entryIds);
   await deleteInBatches(db, 'progress_events', entryIds);
   await deleteInBatches(db, 'reads', entryIds);
 
-  return withTransaction(db, async (trx) => {
+  await withTransaction(db, async (trx) => {
     // Anything written since the last batch (a handful at most).
     await trx.deleteFrom('progress_events').where('shelf_entry_id', 'in', entryIds).execute();
     await trx.deleteFrom('reads').where('shelf_entry_id', 'in', entryIds).execute();
-    const result = await trx.deleteFrom('shelf_entries').where('id', 'in', entryIds).executeTakeFirst();
-    return Number(result.numDeletedRows);
+    await trx.deleteFrom('shelf_entries').where('id', 'in', entryIds).execute();
   });
 }
 
@@ -923,6 +1021,7 @@ export async function listCurrentReads(db: Db, familyId: string): Promise<Curren
     .select('e.profile_id')
     .selectAll('b')
     .where('p.family_id', '=', familyId)
+    .where('e.removed_at', 'is', null)
     .where('e.shelf', '=', 'currently-reading')
     .orderBy('e.updated_at', 'desc')
     .orderBy('e.id')

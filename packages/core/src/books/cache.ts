@@ -77,11 +77,13 @@ export async function editManualBook(db: Db, familyId: string, bookId: string, b
     const holders = await trx
       .selectFrom('shelf_entries as e')
       .innerJoin('profiles as p', 'p.id', 'e.profile_id')
-      .select('p.family_id')
+      .select(['p.family_id', 'e.removed_at'])
       .distinct()
       .where('e.book_id', '=', bookId)
       .execute();
-    if (holders.length === 0 || holders.some((holder) => holder.family_id !== familyId)) return false;
+    // Another family's removed entry still counts, so that putting it back brings back the same book.
+    const onOurShelf = holders.some((holder) => holder.family_id === familyId && !holder.removed_at);
+    if (!onOurShelf || holders.some((holder) => holder.family_id !== familyId)) return false;
 
     const { numUpdatedRows } = await trx
       .updateTable('books')
