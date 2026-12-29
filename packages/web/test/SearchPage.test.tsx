@@ -7,6 +7,7 @@ import { createApolloClient } from '../src/apollo.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { createParentSession } from '../src/parentSession.ts';
 import { routes } from '../src/routes.tsx';
+import { openDayBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
 
@@ -408,7 +409,7 @@ describe('SearchPage', () => {
     it('sends a picked date', async () => {
       const { api, user } = await open();
       await user.click(screen.getByRole('button', { name: 'Pick a date' }));
-      await user.type(screen.getByLabelText('Date finished'), '2004-06-01');
+      await user.type(await openDayBox(user, 'Finish date'), '2004-06-01');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await screen.findByText('Added to Read');
       expect(sent(api)).toEqual([{ ...added, dateRead: '2004-06-01' }]);
@@ -418,7 +419,7 @@ describe('SearchPage', () => {
       const { api, user } = await open();
       await user.click(screen.getByRole('button', { name: 'Pick a date' }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
-      expect(screen.getByRole('alert').textContent).toBe('Pick the day you finished it');
+      expect(screen.getByRole('alert').textContent).toBe('Enter the year you finished it');
       expect(sent(api)).toEqual([]);
     });
 
@@ -453,13 +454,13 @@ describe('SearchPage', () => {
     it('does not prefill a date picked for an earlier book', async () => {
       const { user } = await open();
       await user.click(screen.getByRole('button', { name: 'Pick a date' }));
-      await user.type(screen.getByLabelText('Date finished'), '2004-06-01');
+      await user.type(await openDayBox(user, 'Finish date'), '2004-06-01');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await screen.findByText('Added to Read');
       const next = within(screen.getByText('Title s-2').closest('li')!);
       await user.click(next.getByRole('button', { name: 'Read' }));
       await user.click(next.getByRole('button', { name: 'Pick a date' }));
-      expect((next.getByLabelText('Date finished') as HTMLInputElement).value).toBe('');
+      expect((next.getByLabelText('Year') as HTMLInputElement).value).toBe('');
     });
 
     it('is skipped for a book being read now', async () => {

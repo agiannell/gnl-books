@@ -7,6 +7,7 @@ import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
+import { dayBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads, TODAY } from './finishReads.ts';
 import { noProgress } from './noProgress.ts';
@@ -245,8 +246,8 @@ describe('after a save that fails', () => {
     });
     if (name === 'Save page') await user.type(pageBox(), '12');
     if (name === 'Save date') {
-      await user.clear(screen.getByLabelText('Date started'));
-      await user.type(screen.getByLabelText('Date started'), '2026-02-03');
+      await user.clear(dayBox('Start date'));
+      await user.type(dayBox('Start date'), '2026-02-03');
     }
     await user.click(button(name));
     await screen.findByRole('alert');
@@ -259,8 +260,8 @@ describe('after a save that fails', () => {
       SetReadDates: failure,
     });
     await user.click(screen.getByRole('button', { name: 'Change dates of the read finished Mar 5, 2026' }));
-    await user.clear(screen.getByLabelText('Date finished'));
-    await user.type(screen.getByLabelText('Date finished'), '2026-03-06');
+    await user.clear(dayBox('Finish date'));
+    await user.type(dayBox('Finish date'), '2026-03-06');
     await user.click(button('Save dates'));
     await screen.findByRole('alert');
     expect(document.activeElement).toBe(button('Save dates'));

@@ -7,6 +7,7 @@ import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
+import { dayBox, findInPanel, openDayBox, region } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
 import { finishDay, finishGoal, finishReads, TODAY } from './finishReads.ts';
 import { noProgress } from './noProgress.ts';
@@ -129,7 +130,7 @@ describe('the card for a finished book', () => {
 
     it('after “I finished it” with today picked', async () => {
       const { user } = renderAt(PATH, { BookPage: bookPage(), FinishBook: finishing() });
-      await user.type(await screen.findByLabelText('Date finished (optional)'), TODAY);
+      await user.type(dayBox('Finish date', await findInPanel('Finished?', 'Finish date')), TODAY);
       await finishIt(user);
       await heading();
     });
@@ -145,7 +146,7 @@ describe('the card for a finished book', () => {
   describe('does not appear', () => {
     it('for a date picked before today', async () => {
       const { api, user } = renderAt(PATH, { BookPage: bookPage(), FinishBook: finishing({ dateRead: '2026-12-14' }) });
-      await user.type(await screen.findByLabelText('Date finished (optional)'), '2026-12-14');
+      await user.type(dayBox('Finish date', await findInPanel('Finished?', 'Finish date')), '2026-12-14');
       await finishIt(user);
       await settled(api, 'FinishBook');
       noCard();
@@ -175,7 +176,7 @@ describe('the card for a finished book', () => {
         BookPage: bookPage({ shelf: 'READ' }),
         SetReadDates: { data: { setReadDates: saved() } },
       });
-      await user.type(await screen.findByLabelText('Date finished'), TODAY);
+      await user.type(await openDayBox(user, 'Finish date', await findInPanel('Edit dates', 'Finish date')), TODAY);
       await user.click(screen.getByRole('button', { name: 'Save dates' }));
       await settled(api, 'SetReadDates');
       noCard();
@@ -198,7 +199,7 @@ describe('the card for a finished book', () => {
       await waitFor(() => expect(isOn(panel('Move to').getByRole('button', { name: 'Read' }))).toBe(true));
       await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
-      await screen.findByLabelText('Date finished');
+      await findInPanel('Edit dates', 'Finish date');
       noCard();
     });
   });
@@ -410,9 +411,10 @@ describe('the card for a finished book', () => {
   describe('a change in “Edit dates”', () => {
     const changed = (over: Record<string, unknown>) => ({ data: { setReadDates: saved(over) } });
 
-    const changeDate = async (user: ReturnType<typeof userEvent.setup>, label: string, date: string) => {
-      await user.clear(panel('Edit dates').getByLabelText(label));
-      await user.type(panel('Edit dates').getByLabelText(label), date);
+    const changeDate = async (user: ReturnType<typeof userEvent.setup>, name: 'Start date' | 'Finish date', date: string) => {
+      const input = await openDayBox(user, name, region('Edit dates'));
+      await user.clear(input);
+      await user.type(input, date);
       await user.click(panel('Edit dates').getByRole('button', { name: 'Save dates' }));
     };
 
@@ -426,7 +428,7 @@ describe('the card for a finished book', () => {
 
     it('of the finish date closes the card and keeps focus in the panel', async () => {
       const { user } = await finished({ SetReadDates: changed({ dateRead: '2026-12-01' }) });
-      await changeDate(user, 'Date finished', '2026-12-01');
+      await changeDate(user, 'Finish date', '2026-12-01');
       await waitFor(noCard);
       expect(panelHoldsFocus()).toBe(true);
     });
@@ -447,7 +449,7 @@ describe('the card for a finished book', () => {
 
     it('of only the start date leaves the card', async () => {
       const { user } = await finished({ SetReadDates: changed({ dateStarted: '2026-12-01' }) });
-      await changeDate(user, 'Date started', '2026-12-01');
+      await changeDate(user, 'Start date', '2026-12-01');
       await panel('Edit dates').findByText('Start date saved');
       expect(await heading()).toBeTruthy();
     });
@@ -477,7 +479,7 @@ describe('the card for a finished book', () => {
       await waitFor(() => expect(isOn(panel('Move to').getByRole('button', { name: 'Read' }))).toBe(true));
       await user.click(panel('Move to').getByRole('button', { name: 'Read' }));
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
-      await screen.findByLabelText('Date finished');
+      await findInPanel('Edit dates', 'Finish date');
       expect(document.querySelector('.finished-place')).toBeNull();
     });
   });

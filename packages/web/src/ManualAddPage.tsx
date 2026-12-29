@@ -6,8 +6,9 @@ import BookFields from './BookFields.tsx';
 import { EMPTY_BOOK_FIELDS, type FieldProblem, type TypedBook, typedBook } from './bookFields.ts';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
-import FinishQuestion from './FinishQuestion.tsx';
+import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import PageHeading from './PageHeading.tsx';
+import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import { ADD_MANUAL_BOOK, ADD_TO_SHELF, FAMILY, type FamilyData, type ShelfName } from './queries.ts';
 import { describeError } from './errors.ts';
 import { READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
@@ -30,6 +31,7 @@ export default function ManualAddPage() {
   const [added, setAdded] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
+  const [refused, setRefused] = useState<RefusedDate>();
   const card = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
@@ -56,6 +58,7 @@ export default function ManualAddPage() {
       return refuse(typed.problem);
     }
     setError(null);
+    setRefused(undefined);
     if (shelf === 'READ') setAsking(true);
     else void add(typed.book);
   }
@@ -100,7 +103,14 @@ export default function ManualAddPage() {
       saved.current = null;
       setFields(EMPTY_BOOK_FIELDS);
     } catch (e) {
-      setError(describeError(e));
+      const message = describeError(e);
+      if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
+        const takeFocus = document.activeElement === card.current || document.activeElement === document.body;
+        setRefused({ dateRead: finishedOn.dateRead, message, takeFocus });
+        setAsking(true);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -140,7 +150,7 @@ export default function ManualAddPage() {
               </Flex>
             </Flex>
           </form>
-          {asking && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
+          {asking && <FinishQuestion firstChoice={firstChoice} refused={refused} onAnswer={finish} onCancel={cancel} />}
           {busy && <Loading>Adding…</Loading>}
           {added && <Status>{added}</Status>}
           {celebration && (

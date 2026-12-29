@@ -8,13 +8,15 @@ import Cover from './Cover.tsx';
 import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
-import FinishQuestion from './FinishQuestion.tsx';
-import { focusBelowHeader, focusClicked, focusWithoutScrolling, refocus } from './focus.ts';
+import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
+import { focusBelowHeader, focusClicked, focusProblem, focusWithoutScrolling, refocus } from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
 import { makeMove } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import PageProgress from './PageProgress.tsx';
+import PartialDateField from './PartialDateField.tsx';
+import { dateRefusedAsFuture, dayMissing, entryDate, entryFor } from './partialDateEntry.ts';
 import ProgressHistory from './ProgressHistory.tsx';
 import Question from './Question.tsx';
 import { StartButton, StopReadingAgain } from './ReadingButtons.tsx';
@@ -348,34 +350,54 @@ function Finish({ finish, busy }: {
   finish: (dateRead: string | null, reportFailure: (message: string) => void) => Promise<boolean>;
   busy: boolean;
 }) {
-  const [date, setDate] = useState('');
+  const [entry, setEntry] = useState(() => entryFor(null, 'day'));
   const [problem, setProblem] = useState<string | null>(null);
+  const [fieldProblem, setFieldProblem] = useState<string | null>(null);
+  const firstField = useRef<HTMLInputElement>(null);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setProblem(null);
+    setFieldProblem(null);
+    const entered = entryDate(entry, firstField.current!.validity.badInput);
+    if ('problem' in entered) return showAtField(entered.problem);
+    // Or a date given as a month would be saved as today.
+    if (dayMissing(entry)) return showAtField('Pick the day, or go back to the month and year');
+
+    const pressed = (event.nativeEvent as SubmitEvent).submitter;
+    const focusedAtPress = document.activeElement;
     // No date means today, in the family's time zone: the API works that out.
-    await finish(date || null, setProblem);
+    await finish(entered.date, (message) => {
+      if (!dateRefusedAsFuture(message)) return setProblem(message);
+      const readerWaits = [document.body, pressed, focusedAtPress].includes(document.activeElement as HTMLElement);
+      if (readerWaits) return showAtField(message);
+      setFieldProblem(message);
+    });
+  }
+
+  function showAtField(message: string) {
+    flushSync(() => setFieldProblem(message));
+    focusProblem(firstField.current!);
   }
 
   return (
     <Panel id="finish-heading" title="Finished?">
-      <form onSubmit={(event) => void save(event)}>
-        <Flex gap="3" align="end" wrap="wrap">
-          <div style={{ flex: '1 1 10rem' }}>
-            <Field label="Date finished (optional)">
-              <TextField.Root
-                size="3"
-                type="date"
-                value={date}
-                onChange={(event) => {
-                  setDate(event.target.value);
-                  setProblem(null);
-                }}
-              />
-            </Field>
-          </div>
+      <form noValidate onSubmit={(event) => void save(event)}>
+        <Flex direction="column" gap="3" align="start">
+          <PartialDateField
+            title="Date finished (optional)"
+            name="Finish date"
+            entry={entry}
+            problem={fieldProblem}
+            firstFieldRef={firstField}
+            style={{ alignSelf: 'stretch' }}
+            onChange={(changed) => {
+              setEntry(changed);
+              setFieldProblem(null);
+              setProblem(null);
+            }}
+          />
           <Button type="submit" size="3" aria-disabled={busy} data-disabled={busy || undefined} onClick={focusClicked}>
             I finished it
           </Button>
@@ -419,6 +441,7 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
       <DatesForm
         fields={entry.shelf === 'READ' ? ['dateStarted', 'dateRead'] : ['dateStarted']}
         savedDates={read ?? entry}
+        recentStart={entry.shelf === 'CURRENTLY_READING'}
         busy={busy}
         onSave={save}
       />
@@ -444,6 +467,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState<ShelfName | null>(null);
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
+  const [refused, setRefused] = useState<RefusedDate>();
   const [keptFrom, setKeptFrom] = useState<ShelfName | null>(null);
   const showReadsButton = useRef<HTMLButtonElement>(null);
   const [focusInQuestion, setFocusInQuestion] = useState(false);
@@ -496,6 +520,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
     setProblem(null);
     onAsk();
     setKeptFrom(null);
+    setRefused(undefined);
     if (shelf === 'READ') return setAsking(true);
     setAsking(false);
     if (keptOnReadNotice(entry.shelf, shelf, entry.reads.length)) {
@@ -519,7 +544,14 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
     setAsking(false);
     // The question is about to go; keep focus here without scrolling the page.
     shelfButtons.current?.focus({ preventScroll: true });
-    void confirmMove('READ', move('READ', setProblem, finishVariables(answer)));
+    void confirmMove('READ', move('READ', (message) => reportFinishFailure(answer, message), finishVariables(answer)));
+  }
+
+  function reportFinishFailure(answer: FinishAnswer, message: string) {
+    if (answer.choice !== 'pick-a-date' || !dateRefusedAsFuture(message)) return setProblem(message);
+    const takeFocus = document.activeElement === shelfButtons.current || document.activeElement === document.body;
+    setRefused({ dateRead: answer.dateRead, message, takeFocus });
+    setAsking(true);
   }
 
   function cancel() {
@@ -555,7 +587,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
         ))}
       </Flex>
       {asking && (
-        <FinishQuestion firstChoice={firstChoice} disabled={busy} onAnswer={finish} onCancel={cancel} />
+        <FinishQuestion firstChoice={firstChoice} refused={refused} disabled={busy} onAnswer={finish} onCancel={cancel} />
       )}
       {confirming && question && (
         <div {...trackFocus}>
