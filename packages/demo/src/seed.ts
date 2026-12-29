@@ -64,6 +64,7 @@ export async function seedDemoFamily(db: Db): Promise<void> {
         date_started: entry.dateStarted ?? null,
         date_read: entry.dateRead ?? entry.earlierReads?.[0] ?? null,
         current_page: entry.currentPage ?? null,
+        current_percent: entry.currentPercent ?? null,
         rating: entry.rating ?? null,
         review: entry.review ?? null,
         read_count: (entry.shelf === 'read' ? 1 : 0) + (entry.earlierReads?.length ?? 0),
@@ -85,7 +86,12 @@ export async function seedDemoFamily(db: Db): Promise<void> {
       ...earlier.map(({ entry, dateRead }, index) => ({ id: fixedId(7, index + 1), shelf_entry_id: entry.id, date_read: dateRead })),
     ])
     .execute();
-  const saves = shelves.flatMap((entry) => {
+  const percentSaves = shelves.flatMap((entry) =>
+    entry.currentPercent === undefined
+      ? []
+      : [{ shelf_entry_id: entry.id, percent: entry.currentPercent, at: lastUpdated(entry, now) }],
+  );
+  const pageSaves = shelves.flatMap((entry) => {
     if (entry.currentPage === undefined) return [];
     const pages = entry.savedPages?.map(({ day, page }) => ({ page, at: new Date(`${day}T18:00:00Z`) })) ?? [
       { page: entry.currentPage, at: lastUpdated(entry, now) },
@@ -99,7 +105,7 @@ export async function seedDemoFamily(db: Db): Promise<void> {
   });
   await db
     .insertInto('progress_events')
-    .values(saves.map((save, index) => ({ ...save, id: fixedId(6, index + 1), source: 'web' as const })))
+    .values([...pageSaves, ...percentSaves].map((save, index) => ({ ...save, id: fixedId(6, index + 1), source: 'web' as const })))
     .execute();
 
   for (const { profileId, year, target } of demoGoals(today)) {

@@ -13,6 +13,7 @@ const entry = (over: Partial<ShelfEntry> = {}, book: Partial<ShelfEntry['book']>
   dateRead: '2026-03-09',
   readCount: 1,
   currentPage: null,
+  currentPercent: null,
   owned: false,
   tags: [],
   reads: [],

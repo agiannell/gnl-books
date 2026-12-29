@@ -23,6 +23,7 @@ const entryFields = (over: Record<string, unknown> = {}) => ({
   dateRead: null,
   readCount: 0,
   currentPage: null,
+  currentPercent: null,
   reads: over.shelf === 'READ' ? [read('r-1', over.dateRead as string)] : [],
   ...over,
 });

@@ -35,6 +35,7 @@ const shelved = {
       readCount: 0,
       reads: [],
       currentPage: null,
+      currentPercent: null,
       book: {
         __typename: 'Book',
         id: 'book-9',

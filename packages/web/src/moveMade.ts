@@ -11,11 +11,12 @@ export interface MoveMade {
 }
 
 // Field by field, so that `__typename` and the rest of a reply are not sent back.
-const moveState = ({ shelf, dateStarted, dateRead, currentPage, reads }: MoveState): MoveState => ({
+const moveState = ({ shelf, dateStarted, dateRead, currentPage, currentPercent, reads }: MoveState): MoveState => ({
   shelf,
   dateStarted,
   dateRead,
   currentPage,
+  currentPercent,
   reads: reads.map((read) => ({ id: read.id, dateStarted: read.dateStarted, dateRead: read.dateRead })),
 });
 

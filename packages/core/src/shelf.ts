@@ -59,6 +59,7 @@ export interface ShelfEntry {
   dateRead: string | null;
   readCount: number;
   currentPage: number | null;
+  currentPercent: number | null;
   owned: boolean;
   tags: string[];
   /** Latest first. */
@@ -84,6 +85,7 @@ function entries(db: Db) {
       'e.date_read',
       'e.read_count',
       'e.current_page',
+      'e.current_percent',
       'e.owned',
       'e.tags',
       'b.id as book_id',
@@ -106,6 +108,9 @@ function entries(db: Db) {
 
 type EntryRow = Awaited<ReturnType<ReturnType<typeof entries>['executeTakeFirstOrThrow']>>;
 
+// Code from before percentages saves only pages, so where an entry has both, the page is the newer.
+const percentInForce = (page: number | null, percent: number | null) => (page === null ? percent : null);
+
 const toEntry = (row: EntryRow): Omit<ShelfEntry, 'reads'> => ({
   id: row.id,
   profileId: row.profile_id,
@@ -117,6 +122,7 @@ const toEntry = (row: EntryRow): Omit<ShelfEntry, 'reads'> => ({
   dateRead: row.date_read,
   readCount: row.read_count,
   currentPage: row.current_page,
+  currentPercent: percentInForce(row.current_page, row.current_percent),
   owned: row.owned,
   tags: row.tags,
   book: toBook({ ...row, id: row.book_id }),
@@ -409,6 +415,7 @@ interface EntryChanges {
   rating?: number | null;
   review?: string | null;
   current_page?: number | null;
+  current_percent?: number | null;
   date_started?: string | RawBuilder<string> | null;
   date_read?: string | RawBuilder<string> | null;
 }
@@ -420,6 +427,7 @@ interface EntryState {
   dateStarted: string | null;
   dateRead: string | null;
   currentPage: number | null;
+  currentPercent: number | null;
   /** The book's page count, when known. */
   bookPages: number | null;
 }
@@ -443,7 +451,7 @@ async function editEntry(
       .innerJoin('profiles as p', 'p.id', 'e.profile_id')
       .innerJoin('families as f', 'f.id', 'p.family_id')
       .innerJoin('books as b', 'b.id', 'e.book_id')
-      .select(['f.timezone', 'e.shelf', 'e.date_started', 'e.date_read', 'e.current_page', 'b.pages'])
+      .select(['f.timezone', 'e.shelf', 'e.date_started', 'e.date_read', 'e.current_page', 'e.current_percent', 'b.pages'])
       .where('e.id', '=', entryId)
       .where('p.family_id', '=', familyId)
       .where('e.removed_at', 'is', null)
@@ -456,6 +464,7 @@ async function editEntry(
       dateStarted: owned.date_started,
       dateRead: owned.date_read,
       currentPage: owned.current_page,
+      currentPercent: percentInForce(owned.current_page, owned.current_percent),
       bookPages: owned.pages,
     });
     if (!changes) return undefined;
@@ -572,7 +581,9 @@ export const readAgain = (db: Db, familyId: string, entryId: string) =>
   editReads(db, familyId, entryId, async (trx, state) => {
     if (state.shelf !== 'read') throw new NotFinishedError();
     await requireRoomForRead(trx, entryId);
-    return { shelf: 'currently-reading', date_started: localToday(state.timezone), current_page: 0 };
+    const fromStart =
+      state.currentPercent === null ? { current_page: 0, current_percent: null } : { current_page: null, current_percent: 0 };
+    return { shelf: 'currently-reading', date_started: localToday(state.timezone), ...fromStart };
   });
 
 export const stopReadingAgain = (db: Db, familyId: string, entryId: string) =>
@@ -629,7 +640,7 @@ export async function removeRead(db: Db, familyId: string, readId: string, seenD
   });
 }
 
-export type MoveState = Pick<ShelfEntry, 'shelf' | 'dateStarted' | 'dateRead' | 'currentPage' | 'reads'>;
+export type MoveState = Pick<ShelfEntry, 'shelf' | 'dateStarted' | 'dateRead' | 'currentPage' | 'currentPercent' | 'reads'>;
 
 export class UndoRejectedError extends Error {
   constructor() {
@@ -647,6 +658,7 @@ const isSameState = (one: MoveState, other: MoveState) =>
   one.shelf === other.shelf &&
   sameDates(one, other) &&
   one.currentPage === other.currentPage &&
+  one.currentPercent === other.currentPercent &&
   one.reads.length === other.reads.length &&
   one.reads.every((read) => other.reads.some((same) => same.id === read.id && sameDates(same, read)));
 
@@ -656,7 +668,9 @@ function refuseWhatNoMoveDoes(before: MoveState, after: MoveState): void {
   const repeatsARead = new Set(before.reads.map(({ id }) => id)).size < before.reads.length;
   const readWithoutAReading = before.shelf === 'read' && before.reads.length === 0;
   const malformedId = before.reads.some(({ id }) => !isUuid(id));
-  if (before.shelf === after.shelf || changedReads > 1 || editsARead || repeatsARead || readWithoutAReading || malformedId) {
+  const pageAndPercent = before.currentPage !== null && before.currentPercent !== null;
+  const impossibleState = repeatsARead || readWithoutAReading || malformedId || pageAndPercent;
+  if (before.shelf === after.shelf || changedReads > 1 || editsARead || impossibleState) {
     throw new UndoRejectedError();
   }
 }
@@ -691,7 +705,7 @@ export async function undoMove(db: Db, familyId: string, entryId: string, before
         await restoreRead(trx, entryId, read, state.timezone);
       }
 
-      const { shelf, dateStarted, currentPage } = before;
+      const { shelf, dateStarted, currentPage, currentPercent } = before;
       if (shelf !== 'read' && dateStarted !== state.dateStarted) {
         await refuseFutureDates(trx, { dateStarted }, state.timezone);
       }
@@ -699,7 +713,12 @@ export async function undoMove(db: Db, familyId: string, entryId: string, before
 
       await followReads(trx, entryId, shelf);
 
-      return { shelf, current_page: currentPage, ...(shelf !== 'read' && { date_started: dateStarted }) };
+      return {
+        shelf,
+        current_page: currentPage,
+        current_percent: currentPercent,
+        ...(shelf !== 'read' && { date_started: dateStarted }),
+      };
     });
   } catch (error) {
     // 23505: the id of the read to restore is in use.
@@ -713,8 +732,8 @@ export const MAX_PAGE = 100_000;
 
 export type ProgressSource = 'web' | 'alexa' | 'widget';
 
-/** Where the reader says they are: on a page, or that they read some pages. Exactly one. */
-export type ProgressInput = ({ page: number } | { pagesRead: number }) & { source: ProgressSource };
+/** Where the reader says they are: on a page, that they read some pages, or a percentage in. Exactly one. */
+export type ProgressInput = ({ page: number } | { pagesRead: number } | { percent: number }) & { source: ProgressSource };
 
 /** The entry's state makes this update impossible (a finished book, or past the last page). */
 export class ProgressRejectedError extends Error {
@@ -731,12 +750,26 @@ function refusePagePastEnd(page: number, bookPages: number | null): void {
   );
 }
 
+function progressAfter(input: ProgressInput, state: EntryState) {
+  if ('percent' in input) return { page: null, percent: input.percent, pagesRead: null };
+
+  const afterPercent = state.currentPercent !== null;
+  if ('pagesRead' in input && afterPercent) {
+    throw new ProgressRejectedError('The last save was a percentage, so say which page you are on');
+  }
+  const before = state.currentPage ?? 0;
+  const page = 'page' in input ? input.page : before + input.pagesRead;
+  refusePagePastEnd(page, state.bookPages);
+  const forward = 'pagesRead' in input ? input.pagesRead : Math.max(0, page - before);
+  return { page, percent: null, pagesRead: afterPercent ? null : forward };
+}
+
 /**
  * Records reading progress: appends to the progress log and moves the entry's
- * current page. Logging on a to-read book starts it (moves it to
- * currently-reading, stamping the start date once). A finished book refuses:
- * reading it again starts with `readAgain`, and "I read 20 pages" about a finished
- * book is more likely a mistake.
+ * current page or percentage, clearing the other. Logging on a to-read book
+ * starts it (moves it to currently-reading, stamping the start date once). A
+ * finished book refuses: reading it again starts with `readAgain`, and "I read
+ * 20 pages" about a finished book is more likely a mistake.
  *
  * With `page`, the logged `pages_read` is how far that moved forward (zero when
  * it moved back, a correction). With `pagesRead`, the new page is the current
@@ -747,17 +780,15 @@ export async function logProgress(db: Db, familyId: string, entryId: string, inp
   const eventId = randomUUID();
   return editEntry(db, familyId, entryId, async (trx, state) => {
     if (state.shelf === 'read') throw new ProgressRejectedError('This book is already finished');
-    const before = state.currentPage ?? 0;
-    const page = 'page' in input ? input.page : before + input.pagesRead;
-    refusePagePastEnd(page, state.bookPages);
-    const pagesRead = 'pagesRead' in input ? input.pagesRead : Math.max(0, page - before);
+    const { page, percent, pagesRead } = progressAfter(input, state);
 
     await trx
       .insertInto('progress_events')
-      .values({ id: eventId, shelf_entry_id: entryId, page, pages_read: pagesRead, source: input.source })
+      .values({ id: eventId, shelf_entry_id: entryId, page, percent, pages_read: pagesRead, source: input.source })
       .execute();
     return {
       current_page: page,
+      current_percent: percent,
       shelf: 'currently-reading',
       date_started: sql<string>`coalesce(date_started, ${localToday(state.timezone)})`,
     };
@@ -767,7 +798,8 @@ export async function logProgress(db: Db, familyId: string, entryId: string, inp
 export interface ProgressDay {
   /** `YYYY-MM-DD` in the family's zone. */
   day: string;
-  page: number;
+  page: number | null;
+  percent: number | null;
 }
 
 export const PROGRESS_DAYS = 10;
@@ -783,13 +815,14 @@ export async function listProgressDays(db: Db, familyId: string, entryId: string
     .select([
       day.as('day'),
       'pe.page',
+      'pe.percent',
       sql<string>`row_number() over (partition by ${day} order by pe.at desc)`.as('place_in_day'),
     ])
     .where('e.id', '=', entryId)
     .where('p.family_id', '=', familyId)
     .where('e.removed_at', 'is', null)
     .where('e.shelf', '=', 'currently-reading')
-    .where('pe.page', 'is not', null)
+    .where((eb) => eb.or([eb('pe.page', 'is not', null), eb('pe.percent', 'is not', null)]))
     // An event does not say which read it belongs to, so the dates have to.
     .where(
       sql<boolean>`${day} >= coalesce(
@@ -801,11 +834,10 @@ export async function listProgressDays(db: Db, familyId: string, entryId: string
   // Not `distinct on`, which DSQL does not list as supported.
   return db
     .selectFrom(saves.as('saves'))
-    .select(['day', 'page'])
+    .select(['day', 'page', 'percent'])
     .where('place_in_day', '=', '1')
     .orderBy('day', 'desc')
     .limit(PROGRESS_DAYS)
-    .$narrowType<{ page: number }>()
     .execute();
 }
 

@@ -35,6 +35,7 @@ const entryFields = (over: Record<string, unknown> = {}) => ({
   dateRead: null,
   readCount: 0,
   currentPage: 50,
+  currentPercent: null,
   reads: [],
   ...over,
 });

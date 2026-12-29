@@ -25,6 +25,7 @@ const entryFields = (reads: Read[]) => ({
   dateRead: reads.find((one) => one.dateRead)?.dateRead ?? null,
   readCount: reads.length,
   currentPage: null,
+  currentPercent: null,
   reads,
 });
 

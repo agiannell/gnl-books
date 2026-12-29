@@ -33,11 +33,11 @@ export default function ProgressHistory({ entryId, version }: { entryId: string;
         <ErrorAlert error={error} onRetry={refetch} />
       ) : (
         <ul className="progress-days" aria-labelledby={headingId}>
-          {days.map(({ day, page }) => (
+          {days.map(({ day, page, percent }) => (
             <li key={day}>
               <Text size="2">{formatDate(day)}</Text>
               <Text size="2" weight="medium">
-                Page {page}
+                {page !== null ? `Page ${page}` : `${percent}%`}
               </Text>
             </li>
           ))}

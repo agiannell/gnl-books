@@ -68,6 +68,7 @@ const entry = (id = 'e-1', over: Record<string, unknown> = {}) => ({
   readCount: 0,
   reads: [],
   currentPage: null,
+  currentPercent: null,
   book: book(),
   ...over,
 });

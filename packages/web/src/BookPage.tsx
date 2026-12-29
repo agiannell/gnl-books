@@ -1,6 +1,7 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Flex, Grid, Strong, Text, TextArea, TextField } from '@radix-ui/themes';
 import { type FocusEvent, type FormEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
 import BookNotFound from './BookNotFound.tsx';
 import Cover from './Cover.tsx';
@@ -234,58 +235,110 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
   );
 }
 
+const PROGRESS_KINDS = {
+  page: {
+    label: 'I’m on page',
+    switchTo: 'Use a percentage',
+    other: 'percent',
+    save: 'Save page',
+    saved: 'Page saved',
+    notWhole: 'The page must be a whole number',
+  },
+  percent: {
+    label: 'I’m at percent',
+    switchTo: 'Use a page number',
+    other: 'page',
+    save: 'Save percent',
+    saved: 'Percentage saved',
+    notWhole: 'The percentage must be a whole number from 0 to 100',
+  },
+} as const;
+
 function Progress({ entry, inTurn, headingRef }: {
   entry: BookPageEntry;
   inTurn: InTurn;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
-  const [text, setText] = useState('');
-  const [pagesSaved, setPagesSaved] = useState(0);
+  // No kind until the reader types or switches, so that a newer answer can still change what it opens on.
+  const [field, setField] = useState<{ kind: keyof typeof PROGRESS_KINDS | null; text: string }>({ kind: null, text: '' });
+  const [savesMade, setSavesMade] = useState(0);
+  const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const { sending, saved, problem, save, forget, refuse } = useSave<string>(inTurn);
-  const page = text.trim();
-  const unavailable = sending !== null && sending.value === page;
+  const fieldInput = useRef<HTMLInputElement>(null);
+  const problemPlace = useRef<HTMLDivElement>(null);
+  const kind = field.kind ?? (entry.currentPercent === null ? 'page' : 'percent');
+  const words = PROGRESS_KINDS[kind];
+  const entered = field.text.trim();
+  const sendingThis = `${kind} ${entered}`;
+  const unavailable = sending !== null && sending.value === sendingThis;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (unavailable) return;
-    if (!/^\d+$/.test(page)) return refuse('The page must be a whole number');
-    const change = { mutation: LOG_PROGRESS, variables: { shelfEntryId: entry.id, page: Number(page) } };
-    if (await save(page, 'Page saved', change)) {
-      setText((latest) => (latest.trim() === page ? '' : latest));
-      setPagesSaved((count) => count + 1);
+    setKeptHeight(null);
+    if (!/^\d+$/.test(entered)) return refuse(words.notWhole);
+    const change = { mutation: LOG_PROGRESS, variables: { shelfEntryId: entry.id, [kind]: Number(entered) } };
+    if (await save(sendingThis, words.saved, change)) {
+      setField((latest) => (latest.kind === kind && latest.text.trim() === entered ? { kind, text: '' } : latest));
+      setSavesMade((count) => count + 1);
     }
   }
 
-  const { currentPage } = entry;
+  function switchKind() {
+    // The message goes, but its room stays, so that nothing below moves up.
+    if (problemPlace.current) setKeptHeight(problemPlace.current.getBoundingClientRect().height);
+    forget();
+    // Drawn first, so that a screen reader announces the field by its new name.
+    flushSync(() => setField({ kind: words.other, text: '' }));
+    fieldInput.current!.focus();
+  }
+
   return (
     <Panel id="progress-heading" title="Progress" headingRef={headingRef}>
-      {currentPage !== null && <PageProgress page={currentPage} pageCount={entry.book.pages} as="p" size="3" />}
+      <PageProgress page={entry.currentPage} percent={entry.currentPercent} pageCount={entry.book.pages} as="p" size="3" />
       <form onSubmit={(event) => void submit(event)}>
-        <Flex gap="3" align="end" wrap="wrap">
-          <div style={{ flex: '1 1 10rem' }}>
-            <Field label="I’m on page">
-              <TextField.Root
-                size="3"
-                value={text}
-                inputMode="numeric"
-                onChange={(event) => {
-                  setText(event.target.value);
-                  forget();
-                }}
-              />
-            </Field>
-          </div>
-          <Button type="submit" size="3" aria-disabled={unavailable} data-disabled={unavailable || undefined} onClick={focusClicked}>
-            Save page
+        <Flex direction="column" gap="3" align="start">
+          <Flex gap="3" align="end" wrap="wrap" width="100%">
+            <div style={{ flex: '1 1 9rem' }}>
+              <Field label={words.label}>
+                <TextField.Root
+                  ref={fieldInput}
+                  size="3"
+                  value={field.text}
+                  inputMode="numeric"
+                  onChange={(event) => {
+                    setField({ kind, text: event.target.value });
+                    forget();
+                  }}
+                />
+              </Field>
+            </div>
+            <Button
+              type="submit"
+              size="3"
+              className="save-progress"
+              aria-disabled={unavailable}
+              data-disabled={unavailable || undefined}
+              onClick={focusClicked}
+            >
+              {words.save}
+            </Button>
+          </Flex>
+          <Button type="button" size="2" variant="soft" color="gray" onClick={switchKind}>
+            {words.switchTo}
           </Button>
         </Flex>
       </form>
       <Confirmation reserved>{saved}</Confirmation>
-      {problem && <Alert>{problem}</Alert>}
+      {(problem || keptHeight !== null) && (
+        <div ref={problemPlace} style={{ minHeight: keptHeight ?? undefined }}>
+          {problem && <Alert>{problem}</Alert>}
+        </div>
+      )}
       <ProgressHistory
         entryId={entry.id}
         // The dates decide which saves belong to this read.
-        version={JSON.stringify([pagesSaved, entry.dateStarted, entry.reads])}
+        version={JSON.stringify([savesMade, entry.dateStarted, entry.reads])}
       />
     </Panel>
   );
@@ -836,7 +889,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           key={`stop-${entry.id}`}
           stop={(reportFailure) => void stopReadingAgain(reportFailure)}
           busy={busy}
-          pageLogged={Boolean(entry.currentPage)}
+          progressLogged={Boolean(entry.currentPage || entry.currentPercent)}
           onAsk={dropSettledConfirmation}
         />
       )}

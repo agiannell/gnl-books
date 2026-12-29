@@ -260,7 +260,7 @@ beforeEach(() => {
 });
 
 describe('readingProgress', () => {
-  const ask = '{ readingProgress(shelfEntryId: "e-1") { day page } }';
+  const ask = '{ readingProgress(shelfEntryId: "e-1") { day page percent } }';
 
   it('is refused before the caller has a family, without reading anything', async () => {
     const result = await run(ask);
@@ -270,11 +270,15 @@ describe('readingProgress', () => {
   });
 
   it('lists the days of one entry, within the caller’s family', async () => {
-    listProgressDays.mockResolvedValue([{ day: '2026-03-05', page: 20 }]);
+    const days = [
+      { day: '2026-03-05', page: 20, percent: null },
+      { day: '2026-03-04', page: null, percent: 5 },
+    ];
+    listProgressDays.mockResolvedValue(days);
 
     const result = await run(ask, { familyId: 'family-1' });
 
-    expect(result.data).toEqual({ readingProgress: [{ day: '2026-03-05', page: 20 }] });
+    expect(result.data).toEqual({ readingProgress: days });
     expect(listProgressDays).toHaveBeenCalledExactlyOnceWith(db, 'family-1', 'e-1');
   });
 });
@@ -876,6 +880,7 @@ describe('addToShelf', () => {
     dateRead: null,
     readCount: 1,
     currentPage: null,
+    currentPercent: null,
     owned: false,
     tags: [],
     book: { id: 'b-1', sourceId: null, title: 'My Book', authors: ['A'], seriesPosition: 2.5 },
@@ -1196,10 +1201,19 @@ describe('undoMove', () => {
         dateStarted: null,
         dateRead: '2026-02-14',
         currentPage: 7,
+        currentPercent: null,
         reads: [{ id: readId, dateStarted: null, dateRead: '2026-02-14' }],
       },
-      { shelf: 'to-read', dateStarted: null, dateRead: null, currentPage: null, reads: [] },
+      { shelf: 'to-read', dateStarted: null, dateRead: null, currentPage: null, currentPercent: null, reads: [] },
     );
+  });
+
+  it('passes a percentage to core', async () => {
+    undoMove.mockResolvedValue({ id: entryId });
+
+    await run(undo({ before: '{ shelf: TO_READ, currentPercent: 40, reads: [] }' }), family);
+
+    expect(undoMove.mock.calls[0]![3]).toMatchObject({ currentPage: null, currentPercent: 40 });
   });
 
   it('is FORBIDDEN before there is a family, without touching the database', async () => {
@@ -1216,6 +1230,8 @@ describe('undoMove', () => {
     ['a page below zero', undo({ before: '{ shelf: TO_READ, currentPage: -1, reads: [] }' })],
     ['a page past the last one', undo({ before: '{ shelf: TO_READ, currentPage: 100001, reads: [] }' })],
     ['more reads than a book can have', undo({ before: `{ shelf: READ, reads: [${`{ id: "${readId}" }`.repeat(101)}] }` })],
+    ['a percentage below zero', undo({ before: '{ shelf: TO_READ, currentPercent: -1, reads: [] }' })],
+    ['a percentage over 100', undo({ before: '{ shelf: TO_READ, currentPercent: 101, reads: [] }' })],
   ])('refuses %s as BAD_USER_INPUT, without touching the database', async (_name, source) => {
     expect(await codeOf(source)).toBe('BAD_USER_INPUT');
     expect(undoMove).not.toHaveBeenCalled();
@@ -1385,6 +1401,7 @@ describe('rating, reviewing and finishing', () => {
     dateRead: '2026-11-09',
     readCount: 1,
     currentPage: null,
+    currentPercent: null,
     owned: false,
     tags: [],
     book: { id: 'b-1', sourceId: null, title: 'My Book', authors: [] },
@@ -1530,8 +1547,36 @@ describe('rating, reviewing and finishing', () => {
       expect(logProgress).toHaveBeenCalledWith(db, 'family-1', 'e-1', { page: 0, source: 'widget' });
     });
 
+    it.each([0, 100])('logs %i percent', async (percent) => {
+      logProgress.mockResolvedValue(moved);
+
+      await run(log(`percent: ${percent}, source: WEB`), family);
+
+      expect(logProgress).toHaveBeenCalledWith(db, 'family-1', 'e-1', { percent, source: 'web' });
+    });
+
+    it.each([-1, 101, 12.5])('refuses %d percent in the words the reader sees', async (percent) => {
+      const result = await run(log(`percent: ${percent}, source: WEB`), family);
+
+      expect(result.errors?.[0]).toMatchObject({
+        message: 'The percentage must be a whole number from 0 to 100',
+        extensions: { code: 'BAD_USER_INPUT' },
+      });
+      expect(logProgress).not.toHaveBeenCalled();
+    });
+
+    it('returns the percentage of an entry', async () => {
+      logProgress.mockResolvedValue({ ...moved, currentPage: null, currentPercent: 40 });
+
+      const result = await run('mutation { logProgress(shelfEntryId: "e-1", percent: 40, source: WEB) { currentPercent } }', family);
+
+      expect(result.data).toEqual({ logProgress: { currentPercent: 40 } });
+    });
+
     it.each([
       ['neither', 'source: WEB'],
+      ['a page and a percentage', 'page: 10, percent: 5, source: WEB'],
+      ['pages read and a percentage', 'pagesRead: 10, percent: 5, source: WEB'],
       ['both', 'page: 10, pagesRead: 5, source: WEB'],
       ['a negative page', 'page: -1, source: WEB'],
       ['a page beyond the cap', 'page: 100001, source: WEB'],

@@ -47,6 +47,7 @@ const entryFields = (over: Record<string, unknown> = {}) => ({
   dateRead: null,
   readCount: 0,
   currentPage: null,
+  currentPercent: null,
   // As the API does, a book on Read has at least the one read.
   reads: over.shelf === 'READ' ? [read('r-1', over.dateRead, over.dateStarted)] : [],
   ...over,
@@ -997,7 +998,7 @@ describe('BookPage', () => {
   describe('moving a book to Read', () => {
     const movedTo = (dateRead: string | null) => ({
       data: {
-        addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, readCount: 1, currentPage: null, reads: [read('r-1', dateRead)] },
+        addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, readCount: 1, currentPage: null, currentPercent: null, reads: [read('r-1', dateRead)] },
       },
     });
     const open = async (entry: Record<string, unknown> = {}) => {
@@ -1231,7 +1232,7 @@ describe('BookPage', () => {
     });
 
     it('shows as soon as a book is started', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, reads: [] };
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, currentPercent: null, reads: [] };
       renderAt(PATH, {
         BookPage: bookPage(),
         AddToShelf: { data: { addToShelf: { ...moved, dateStarted: '2026-02-01', dateRead: null } } },
@@ -1453,7 +1454,7 @@ describe('BookPage', () => {
     });
 
     it('forgets what was typed in a finish box once the book leaves Read', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, reads: [] };
+      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, currentPercent: null, reads: [] };
       renderAt(PATH, {
         BookPage: read(null, '2026-02-14'),
         AddToShelf: { data: { addToShelf: { ...moved, dateStarted: null, dateRead: null } } },
@@ -1597,6 +1598,7 @@ describe('BookPage', () => {
       dateRead: null,
       readCount: 0,
       currentPage: null,
+  currentPercent: null,
       book: { __typename: 'Book', id: 'b-1', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, coverUrl: null, seriesName: null, seriesPosition: null },
       ...over,
     });

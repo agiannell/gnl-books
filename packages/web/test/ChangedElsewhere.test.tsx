@@ -25,6 +25,7 @@ const entryFields = (shelf: string, reads: Read[], id = 'e-1') => ({
   dateRead: reads.find((one) => one.dateRead)?.dateRead ?? null,
   readCount: reads.length,
   currentPage: null,
+  currentPercent: null,
   reads,
 });
 

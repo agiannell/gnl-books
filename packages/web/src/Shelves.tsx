@@ -49,8 +49,8 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
                   Reading again
                 </Text>
               )}
-              {item.shelf === 'CURRENTLY_READING' && item.currentPage !== null && (
-                <PageProgress page={item.currentPage} pageCount={book.pages} as="div" size="2" />
+              {item.shelf === 'CURRENTLY_READING' && (
+                <PageProgress page={item.currentPage} percent={item.currentPercent} pageCount={book.pages} as="div" size="2" />
               )}
               {item.shelf === 'READ' && item.rating !== null && (
                 <div role="img" aria-label={`${item.rating} out of 5 stars`} className="stars">
