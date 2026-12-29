@@ -185,7 +185,7 @@ A failed or expired backup job sends an email too, for any backup job in the acc
 
 ## Sign-up cap
 
-At most 20 people can sign up in a clock hour. Cognito calls the function `infra/lambda/preSignUp.ts` before each new sign-up; signing in, staying signed in and resetting a password don't call it, and neither does a user made by hand.
+At most 20 people can sign up in a clock hour. Cognito calls the function `infra/lambda/preSignUp.ts` before each new sign-up; signing in, staying signed in and resetting a password don't call it. Making a user by hand (`admin-create-user`) does call it and passes uncounted, but can still fail if the function can't start or times out.
 
 **What people see** on the sign-up page: "Too many people are signing up right now. Please try again in an hour." If the count itself fails: "We couldn't sign you up just now. Please try again later." Cognito likely puts "PreSignUp failed with error " in front of these (_untried_ here).
 
@@ -193,7 +193,7 @@ At most 20 people can sign up in a clock hour. Cognito calls the function `infra
 
 **To disconnect it in a hurry**, without a deploy (_untried_): in the Cognito console, open the user pool `gnl-books`, then Extensions, and delete the pre sign-up trigger. Sign-ups then have no cap. Do not use `aws cognito-idp update-user-pool` for this: it sets every setting you don't pass back to its default.
 
-A later deploy that changes the user pool may connect it again (_untried_). To keep it off, also remove the `addTrigger` line from `infra/lib/gnl-books-stack.ts` in a PR.
+A later deploy that changes the user pool may connect it again (_untried_). To keep it off, also remove the `addTrigger` line from `infra/lib/gnl-books-stack.ts` in a PR, with the two tests in `infra/test/gnl-books.test.ts` that expect it ("is called before a sign-up, …" and "may be invoked by Cognito …").
 
 ## Email (SES)
 

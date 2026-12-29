@@ -636,7 +636,6 @@ export class GnlBooksStack extends cdk.Stack {
       evaluationPeriods: 1,
     });
 
-    // Lambda's error count can't serve: the function also throws to refuse a sign-up.
     const signUpFailureLines = preSignUpLogGroup.addMetricFilter('SignUpFailureLines', {
       filterPattern: logs.FilterPattern.anyTerm(...SIGN_UP_FAILURE_LINE_TERMS),
       metricNamespace: ALERT_METRIC_NAMESPACE,
