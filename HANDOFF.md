@@ -21,7 +21,7 @@ Unfinished: a tried database restore (#104), searchable logs (#101); some reliab
 
 ## Decisions already made (do not reopen without a reason)
 
-- **Alexa skill, voice-linking in Settings, and the Echo Show widget are shelved** (2026-11-10): voice does not work for kids' voices or kids' devices. Designs stay in `PLAN.md`. Remnants in the code and database (`alexa_devices`, `alexa_person_id`, `ProgressSource` ALEXA/WIDGET) are due for removal (#111). Do not list Alexa work as next steps.
+- **Alexa skill, voice-linking in Settings, and the Echo Show widget are shelved** (2026-11-10): voice does not work for kids' voices or kids' devices. Designs stay in `PLAN.md`. Remnants in the database (`alexa_devices`, `alexa_person_id`, the `alexa` and `widget` sources) are due for removal (#135). Do not list Alexa work as next steps.
 - **No Goodreads import acceptance test.** The CSV export is a pass-through of Goodreads' columns; if a future import fails, adjust then.
 - **The shared `github-deploy` IAM role's trust policy stays as is** (it is shared with other projects; the owner chose not to tighten it).
 - **Sign-up is open on purpose**, so the app can be shown to others. Joining a family needs a parent's approval behind the PIN. Safeguards: 20 new sign-ups an hour ("Sign-up cap"), `MAX_FAMILIES` = 100, 5 open requests per family, requests last 7 days, 5 asks per person in 24 hours, a 7-day wait after a denial, and asking never reveals whether an email belongs to a family.

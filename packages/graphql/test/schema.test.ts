@@ -1571,9 +1571,16 @@ describe('rating, reviewing and finishing', () => {
 
     it('logs pages read, with the source as the stored value', async () => {
       logProgress.mockResolvedValue(moved);
-      const result = await run(log('pagesRead: 30, source: ALEXA'), family);
+      const result = await run(log('pagesRead: 30, source: WEB'), family);
       expect(result.data).toEqual({ logProgress: { shelf: 'CURRENTLY_READING', currentPage: 50 } });
-      expect(logProgress).toHaveBeenCalledWith(db, 'family-1', 'e-1', { pagesRead: 30, source: 'alexa' });
+      expect(logProgress).toHaveBeenCalledWith(db, 'family-1', 'e-1', { pagesRead: 30, source: 'web' });
+    });
+
+    it.each(['ALEXA', 'WIDGET'])('refuses %s as a source', async (source) => {
+      const result = await run(log(`page: 10, source: ${source}`), family);
+
+      expect(result.errors?.[0]?.message).toContain(`"${source}" does not exist in "ProgressSource" enum`);
+      expect(logProgress).not.toHaveBeenCalled();
     });
 
     it('logs a page', async () => {
@@ -1584,8 +1591,8 @@ describe('rating, reviewing and finishing', () => {
 
     it('accepts page 0, a reset', async () => {
       logProgress.mockResolvedValue(moved);
-      expect((await run(log('page: 0, source: WIDGET'), family)).errors).toBeUndefined();
-      expect(logProgress).toHaveBeenCalledWith(db, 'family-1', 'e-1', { page: 0, source: 'widget' });
+      expect((await run(log('page: 0, source: WEB'), family)).errors).toBeUndefined();
+      expect(logProgress).toHaveBeenCalledWith(db, 'family-1', 'e-1', { page: 0, source: 'web' });
     });
 
     it.each([0, 100])('logs %i percent', async (percent) => {

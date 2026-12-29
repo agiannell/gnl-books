@@ -631,10 +631,10 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
 
     it('adds pages read to the current page and logs each one', async () => {
       const s = await start();
-      expect((await logProgress(db, s.familyId, s.entry.id, { pagesRead: 20, source: 'alexa' }))!.currentPage).toBe(20);
+      expect((await logProgress(db, s.familyId, s.entry.id, { pagesRead: 20, source: 'web' }))!.currentPage).toBe(20);
       expect((await logProgress(db, s.familyId, s.entry.id, { pagesRead: 30, source: 'web' }))!.currentPage).toBe(50);
       expect(await events(s.entry.id)).toEqual([
-        { page: 20, pages_read: 20, source: 'alexa' },
+        { page: 20, pages_read: 20, source: 'web' },
         { page: 50, pages_read: 30, source: 'web' },
       ]);
     });
@@ -651,7 +651,7 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
     it('starts a to-read book, stamping the start date in the family zone', async () => {
       const s = await start('to-read');
       await setZone(s.familyId, 'Pacific/Kiritimati');
-      const entry = await logProgress(db, s.familyId, s.entry.id, { pagesRead: 5, source: 'widget' });
+      const entry = await logProgress(db, s.familyId, s.entry.id, { pagesRead: 5, source: 'web' });
       expect(entry).toMatchObject({ shelf: 'currently-reading', currentPage: 5, dateStarted: await today('Pacific/Kiritimati') });
     });
 
@@ -691,7 +691,7 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       const s = await start();
       await Promise.all([
         logProgress(db, s.familyId, s.entry.id, { pagesRead: 10, source: 'web' }),
-        logProgress(db, s.familyId, s.entry.id, { pagesRead: 10, source: 'alexa' }),
+        logProgress(db, s.familyId, s.entry.id, { pagesRead: 10, source: 'web' }),
       ]);
       expect((await current(s)).currentPage).toBe(20);
       expect(await events(s.entry.id)).toHaveLength(2);

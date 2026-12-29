@@ -743,7 +743,7 @@ export async function undoMove(db: Db, familyId: string, entryId: string, before
 
 export { MAX_PAGE };
 
-export type ProgressSource = 'web' | 'alexa' | 'widget';
+export type ProgressSource = 'web';
 
 /** Where the reader says they are: on a page, that they read some pages, or a percentage in. Exactly one. */
 export type ProgressInput = ({ page: number } | { pagesRead: number } | { percent: number }) & { source: ProgressSource };

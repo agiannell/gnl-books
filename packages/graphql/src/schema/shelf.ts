@@ -51,8 +51,6 @@ export const ShelfEntryRef = builder.objectRef<ShelfEntry>('ShelfEntry');
 const ProgressSourceEnum = builder.enumType('ProgressSource', {
   values: {
     WEB: { value: 'web' },
-    ALEXA: { value: 'alexa' },
-    WIDGET: { value: 'widget' },
   } satisfies Record<string, { value: ProgressSource }>,
 });
 
