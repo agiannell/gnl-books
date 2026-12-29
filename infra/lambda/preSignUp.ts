@@ -1,5 +1,6 @@
 import type { PreSignUpTriggerEvent } from 'aws-lambda';
 import { createDb, takeSignUpPlace, type Db } from '@gnl-books/core';
+import { FAILED_LOG_LINE, HOUR_FULL_LOG_LINE } from './preSignUpLogLines';
 
 export const HOUR_FULL_MESSAGE = 'Too many people are signing up right now. Please try again in an hour.';
 export const UNAVAILABLE_MESSAGE = "We couldn't sign you up just now. Please try again later.";
@@ -48,9 +49,12 @@ export async function handler(event: PreSignUpTriggerEvent): Promise<PreSignUpTr
   try {
     hasPlace = await takePlaceInTime();
   } catch (error) {
-    console.error('could not count a sign-up', error);
+    console.error(FAILED_LOG_LINE, error);
     throw new Error(UNAVAILABLE_MESSAGE);
   }
-  if (!hasPlace) throw new Error(HOUR_FULL_MESSAGE);
+  if (!hasPlace) {
+    console.warn(HOUR_FULL_LOG_LINE);
+    throw new Error(HOUR_FULL_MESSAGE);
+  }
   return event;
 }

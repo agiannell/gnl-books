@@ -26,6 +26,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as triggers from 'aws-cdk-lib/triggers';
 import { Construct } from 'constructs';
+import { FAILED_LOG_LINE, HOUR_FULL_LOG_LINE } from '../lambda/preSignUpLogLines';
 import { signInBrandingAssets, signInBrandingSettings } from './sign-in-branding';
 
 const ZONE_NAME = 'gnlfamily.com';
@@ -76,6 +77,18 @@ const API_SLOW_PERIODS = 2;
 // CloudWatch's own low-sample setting would need 100 calls a period for p90, more than a family makes.
 const API_SLOW_MINIMUM_CALLS = 10;
 const MIGRATION_ERROR_LIMIT = 1;
+// Not "Runtime." alone: the stack trace Lambda logs for a full hour says "at Runtime.handler".
+const SIGN_UP_FAILURE_LINE_TERMS = [
+  FAILED_LOG_LINE,
+  'Task timed out',
+  'Status: timeout',
+  'Runtime exited',
+  'Runtime.OutOfMemory',
+  'Uncaught Exception',
+  'Unhandled Promise Rejection',
+];
+const SIGN_UP_FAILURE_LIMIT = 1;
+const SIGN_UP_CAP_LIMIT = 1;
 const DIFF_ROLE_NAME = 'gnl-books-infra-diff';
 // GitHub adds the owner and repository IDs to this repository's subject.
 const DIFF_ROLE_SUBJECT = 'repo:agiannell@75139702/gnl-books@1444770046:pull_request';
@@ -527,6 +540,7 @@ export class GnlBooksStack extends cdk.Stack {
     this.cluster.grantConnect(preSignUpFunction);
     migrationRunner.addEnvironment('DSQL_SIGN_UP_ROLE_ARN', preSignUpFunction.role!.roleArn);
     migrationTrigger.executeAfter(preSignUpFunction);
+    this.userPool.addTrigger(cognito.UserPoolOperation.PRE_SIGN_UP, preSignUpFunction);
 
     // Alerts
     const alertTopic = new sns.Topic(this, 'AlertTopic', { displayName: 'GNL Books alerts' });
@@ -618,6 +632,36 @@ export class GnlBooksStack extends cdk.Stack {
       alarmDescription: 'The database migration runner failed. Look in the log group /gnl-books/migrations.',
       metric: migrationRunner.metricErrors(fiveMinutes),
       threshold: MIGRATION_ERROR_LIMIT,
+      evaluationPeriods: 1,
+    });
+
+    // Lambda's error count can't serve: the function also throws to refuse a sign-up.
+    const signUpFailureLines = preSignUpLogGroup.addMetricFilter('SignUpFailureLines', {
+      filterPattern: logs.FilterPattern.anyTerm(...SIGN_UP_FAILURE_LINE_TERMS),
+      metricNamespace: ALERT_METRIC_NAMESPACE,
+      metricName: 'SignUpFailureLines',
+      metricValue: '1',
+    });
+    addAlarm('SignUpFailedAlarm', {
+      alarmName: 'gnl-books sign-up failing',
+      alarmDescription:
+        'The sign-up count is failing, so people may be unable to sign up. Look in the log group /gnl-books/pre-sign-up.',
+      metric: signUpFailureLines.metric(fiveMinutes),
+      threshold: SIGN_UP_FAILURE_LIMIT,
+      evaluationPeriods: 1,
+    });
+    const signUpCapLines = preSignUpLogGroup.addMetricFilter('SignUpCapLines', {
+      filterPattern: logs.FilterPattern.allTerms(HOUR_FULL_LOG_LINE),
+      metricNamespace: ALERT_METRIC_NAMESPACE,
+      metricName: 'SignUpCapLines',
+      metricValue: '1',
+    });
+    addAlarm('SignUpCapReachedAlarm', {
+      alarmName: 'gnl-books sign-up cap reached',
+      alarmDescription:
+        'Sign-ups are being refused because the hour is full. Look in the log group /gnl-books/pre-sign-up.',
+      metric: signUpCapLines.metric(fiveMinutes),
+      threshold: SIGN_UP_CAP_LIMIT,
       evaluationPeriods: 1,
     });
 

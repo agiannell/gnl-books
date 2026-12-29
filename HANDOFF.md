@@ -24,7 +24,7 @@ Unfinished: a tried database restore (#104), searchable logs (#101); some reliab
 - **Alexa skill, voice-linking in Settings, and the Echo Show widget are shelved** (2026-11-10): voice does not work for kids' voices or kids' devices. Designs stay in `PLAN.md`. Remnants in the code and database (`alexa_devices`, `alexa_person_id`, `ProgressSource` ALEXA/WIDGET) are due for removal (#111). Do not list Alexa work as next steps.
 - **No Goodreads import acceptance test.** The CSV export is a pass-through of Goodreads' columns; if a future import fails, adjust then.
 - **The shared `github-deploy` IAM role's trust policy stays as is** (it is shared with other projects; the owner chose not to tighten it).
-- **Sign-up is open on purpose**, so the app can be shown to others. Joining a family needs a parent's approval behind the PIN. Safeguards: `MAX_FAMILIES` = 100, 5 open requests per family, requests last 7 days, 5 asks per person in 24 hours, a 7-day wait after a denial, and asking never reveals whether an email belongs to a family.
+- **Sign-up is open on purpose**, so the app can be shown to others. Joining a family needs a parent's approval behind the PIN. Safeguards: 20 new sign-ups an hour ("Sign-up cap"), `MAX_FAMILIES` = 100, 5 open requests per family, requests last 7 days, 5 asks per person in 24 hours, a 7-day wait after a denial, and asking never reveals whether an email belongs to a family.
 - **The web UI is Radix Themes with plain CSS**, because the CSP forbids inline `<style>` and nonces are impossible on static CloudFront. No CSS-in-JS; avoid Radix portals/scroll-lock components.
 - **The API reads the caller's email from Cognito (`AdminGetUser`)**, because the access token it verifies has none. Never trust an email from the client.
 - **Latest major versions by default**, with a stated reason for any pin (TypeScript `~6.0.3`, `@types/node` 24, React Router 8.5.1).
@@ -130,7 +130,7 @@ Incident to know about: on 2026-11-11 a GitHub Actions outage left runs queued w
 
 ## Logs
 
-The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl-books/requests` (one line for each API request), `/gnl-books/migrations`, `/gnl-books/pre-sign-up` and `/gnl-books/site-deployment`. Nothing calls the pre sign-up function yet, so its group stays empty.
+The stack keeps these CloudWatch log groups for 90 days: `/gnl-books/api`, `/gnl-books/requests` (one line for each API request), `/gnl-books/migrations`, `/gnl-books/pre-sign-up` and `/gnl-books/site-deployment`. The pre sign-up function's group has its errors and refusals (see "Sign-up cap").
 
 If a deploy fails saying one of them already exists, a rolled-back deploy left it behind: delete it (`aws logs delete-log-group --log-group-name <NAME> --region us-west-2`) and run the workflow again.
 
@@ -178,8 +178,22 @@ If no email comes, the alarm's History tab in CloudWatch says whether sending it
 | `gnl-books many refused requests` | 100 or more HTTP 4xx in 5 minutes | A broken client, someone probing, or the API's rate limit (429). `/gnl-books/requests`. |
 | `gnl-books API slow` | the slowest tenth of calls took over 8 seconds, two 15-minute periods running (periods under 10 calls don't count) | `/gnl-books/requests` has each request's time. |
 | `gnl-books migration failed` | any error in the migration runner | The deploy failed. `/gnl-books/migrations`. |
+| `gnl-books sign-up failing` | the pre sign-up function logs a database error, a timeout or a crash, once | People may be unable to sign up. `/gnl-books/pre-sign-up`; to let them in meanwhile, see "Sign-up cap". |
+| `gnl-books sign-up cap reached` | a sign-up is refused because the hour is full, once | New sign-ups are refused until the next clock hour. The Cognito user pool lists who signed up. |
 
 A failed or expired backup job sends an email too, for any backup job in the account and region. It is not an alarm, so it has no `OK` email and `set-alarm-state` cannot test it.
+
+## Sign-up cap
+
+At most 20 people can sign up in a clock hour. Cognito calls the function `infra/lambda/preSignUp.ts` before each new sign-up; signing in, staying signed in and resetting a password don't call it, and neither does a user made by hand.
+
+**What people see** on the sign-up page: "Too many people are signing up right now. Please try again in an hour." If the count itself fails: "We couldn't sign you up just now. Please try again later." How Cognito presents these, including any words it adds around them, is _untried_.
+
+**To change the cap**, edit `SIGN_UPS_PER_HOUR` in `packages/core/src/signUps.ts`, and the tests that expect 20. Merging deploys it.
+
+**To disconnect it in a hurry**, without a deploy (_untried_): in the Cognito console, open the user pool `gnl-books`, then Extensions, and delete the pre sign-up trigger. Sign-ups then have no cap. Do not use `aws cognito-idp update-user-pool` for this: it sets every setting you don't pass back to its default.
+
+A later deploy that changes the user pool may connect it again (_untried_). To keep it off, also remove the `addTrigger` line from `infra/lib/gnl-books-stack.ts` in a PR.
 
 ## Email (SES)
 

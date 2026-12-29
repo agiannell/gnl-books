@@ -79,6 +79,21 @@ describe.skipIf(!localUrl)('takeSignUpPlace (live)', () => {
     expect((await rows()).map((row) => row.taken)).toEqual([SIGN_UPS_PER_HOUR - 3 + given]);
   });
 
+  it('counts a sign-up once when its first try ends in 23505', async () => {
+    let failed = false;
+    const failingOnce = db.withPlugin({
+      transformQuery: ({ node }) => node,
+      async transformResult({ result }) {
+        if (failed) return result;
+        failed = true;
+        throw Object.assign(new Error('duplicate key'), { code: '23505' });
+      },
+    });
+
+    expect(await takeSignUpPlace(failingOnce)).toBe(true);
+    expect((await rows()).map((row) => row.taken)).toEqual([1]);
+  });
+
   it('removes the hours more than a day old, and keeps the rest', async () => {
     await insertHour(25, 3);
     await insertHour(23, 4);

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import * as cdk from 'aws-cdk-lib/core';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import cdkJson from '../cdk.json';
+import { HOUR_FULL_MESSAGE } from '../lambda/preSignUp';
+import { FAILED_LOG_LINE, HOUR_FULL_LOG_LINE } from '../lambda/preSignUpLogLines';
 import { GnlBooksStack } from '../lib/gnl-books-stack';
 import { signInBrandingSettings } from '../lib/sign-in-branding';
 
@@ -121,6 +123,8 @@ describe('alerts', () => {
     'gnl-books many refused requests',
     'gnl-books API slow',
     'gnl-books migration failed',
+    'gnl-books sign-up failing',
+    'gnl-books sign-up cap reached',
   ];
 
   it('has one topic and these alarms, and no others', () => {
@@ -160,9 +164,20 @@ describe('alerts', () => {
     });
   });
 
+  const filterFor = (metricName: string) =>
+    Object.values(template.findResources('AWS::Logs::MetricFilter')).find(
+      (filter) => filter.Properties.MetricTransformations[0].MetricName === metricName,
+    )!;
+
+  it('has these metric filters and no others', () => {
+    const names = Object.values(template.findResources('AWS::Logs::MetricFilter')).map(
+      (filter) => filter.Properties.MetricTransformations[0].MetricName,
+    );
+    expect(names.sort()).toEqual(['ApiErrorLines', 'SignUpCapLines', 'SignUpFailureLines']);
+  });
+
   it('counts the plain and the JSON error lines of the API, publishing nothing for other lines', () => {
-    template.resourceCountIs('AWS::Logs::MetricFilter', 1);
-    const [filter] = Object.values(template.findResources('AWS::Logs::MetricFilter'));
+    const filter = filterFor('ApiErrorLines');
     expect(filter!.Properties.LogGroupName).toEqual({ Ref: expect.stringContaining('ApiLogGroup') });
     expect(filter!.Properties.FilterPattern).toBe('?"ERROR" ?"\\"level\\":\\"error\\""');
     // With no DefaultValue, a quiet period is missing data rather than a zero.
@@ -196,6 +211,50 @@ describe('alerts', () => {
       { Id: 'calls', Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Count', Dimensions: api() }, Period: 900, Stat: 'Sum' },
       { Id: 'latency', Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Latency', Dimensions: api() }, Period: 900, Stat: 'p90' },
     ]);
+  });
+
+  it.each([
+    ['gnl-books sign-up failing', 'SignUpFailureLines'],
+    ['gnl-books sign-up cap reached', 'SignUpCapLines'],
+  ])('fires "%s" at the first line', (name, metricName) => {
+    expect(filterFor(metricName).Properties.LogGroupName).toEqual({ Ref: expect.stringContaining('PreSignUpLogGroup') });
+    expect(alarmNamed(name)).toMatchObject({
+      Namespace: 'GnlBooks',
+      MetricName: metricName,
+      Statistic: 'Sum',
+      Threshold: 1,
+      Period: 300,
+      EvaluationPeriods: 1,
+      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
+    });
+  });
+
+  // Reads a pattern as "the line holds one of the quoted phrases", which is all these two use.
+  const matches = (metricName: string, line: string) =>
+    [...filterFor(metricName).Properties.FilterPattern.matchAll(/"([^"]*)"/g)].some(([, phrase]) => line.includes(phrase));
+  // What Lambda logs for anything the handler throws.
+  const thrown = (message: string) =>
+    `ERROR\tInvoke Error\t{"errorType":"Error","errorMessage":"${message}","stack":["    at Runtime.handler (/var/task/index.js:1:1)"]}`;
+
+  it.each([`WARN\t${HOUR_FULL_LOG_LINE}`, thrown(HOUR_FULL_MESSAGE)])('does not count %j as a failure', (line) => {
+    expect(matches('SignUpFailureLines', line)).toBe(false);
+  });
+
+  it.each([
+    `ERROR\t${FAILED_LOG_LINE} Error: connection refused`,
+    'Task timed out after 4.00 seconds',
+    'REPORT RequestId: 1\tDuration: 4000.00 ms\tStatus: timeout',
+    'RequestId: 1 Error: Runtime exited with error: signal: killed\nRuntime.ExitError',
+    'ERROR\tUncaught Exception \t{"errorType":"Runtime.ImportModuleError"}',
+    'ERROR\tUnhandled Promise Rejection \t{"errorType":"Runtime.UnhandledPromiseRejection"}',
+  ])('counts %j as a failure, and not as a full hour', (line) => {
+    expect(matches('SignUpFailureLines', line)).toBe(true);
+    expect(matches('SignUpCapLines', line)).toBe(false);
+  });
+
+  it('counts a full hour once, by its own line', () => {
+    expect(matches('SignUpCapLines', `WARN\t${HOUR_FULL_LOG_LINE}`)).toBe(true);
+    expect(matches('SignUpCapLines', thrown(HOUR_FULL_MESSAGE))).toBe(false);
   });
 
   it('emails when a backup job fails or expires', () => {
@@ -1083,11 +1142,25 @@ describe('sign-up count', () => {
     return resource.Properties;
   };
 
-  it('is not connected: the user pool has no trigger, and nothing lets Cognito invoke a function', () => {
+  const signUpFunctionArn = { 'Fn::GetAtt': [expect.stringContaining('PreSignUpFunction'), 'Arn'] };
+
+  it('is called before a sign-up, and at no other step of the user pool', () => {
     const [pool] = Object.values(template.findResources('AWS::Cognito::UserPool'));
-    expect(pool!.Properties.LambdaConfig).toBeUndefined();
-    const permissions = Object.values(template.findResources('AWS::Lambda::Permission'));
-    expect(permissions.map((permission) => permission.Properties.Principal)).not.toContain('cognito-idp.amazonaws.com');
+    expect(pool!.Properties.LambdaConfig).toEqual({ PreSignUp: signUpFunctionArn });
+  });
+
+  it('may be invoked by Cognito for this user pool alone', () => {
+    const permissions = Object.values(template.findResources('AWS::Lambda::Permission'))
+      .map((permission) => permission.Properties)
+      .filter((permission) => permission.Principal === 'cognito-idp.amazonaws.com');
+    expect(permissions).toEqual([
+      {
+        Action: 'lambda:InvokeFunction',
+        FunctionName: signUpFunctionArn,
+        Principal: 'cognito-idp.amazonaws.com',
+        SourceArn: { 'Fn::GetAtt': [expect.stringContaining('UserPool'), 'Arn'] },
+      },
+    ]);
   });
 
   it('gives up before Cognito’s 5 seconds', () => {

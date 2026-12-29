@@ -11,6 +11,7 @@ vi.mock('@gnl-books/core', () => ({
 }));
 
 import { handler, HOUR_FULL_MESSAGE, UNAVAILABLE_MESSAGE } from '../lambda/preSignUp';
+import { HOUR_FULL_LOG_LINE } from '../lambda/preSignUpLogLines';
 
 const EMAIL = 'someone@example.com';
 
@@ -27,6 +28,7 @@ describe('pre sign-up handler', () => {
     vi.stubEnv('DSQL_ENDPOINT', 'abc.dsql.us-west-2.on.aws');
     vi.stubEnv('DSQL_USER', 'sign_up_role');
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -54,7 +56,24 @@ describe('pre sign-up handler', () => {
     expect(HOUR_FULL_MESSAGE).toBe('Too many people are signing up right now. Please try again in an hour.');
   });
 
-  it.each(['PreSignUp_AdminCreateUser', 'PreSignUp_ExternalProvider'] as const)(
+  it('logs a full hour in fixed words, with nothing about the person', async () => {
+    takeSignUpPlace.mockResolvedValueOnce(false);
+
+    await expect(handler(eventFrom('PreSignUp_SignUp'))).rejects.toThrow();
+
+    expect(vi.mocked(console.warn).mock.calls).toEqual([[HOUR_FULL_LOG_LINE]]);
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('does not log a full hour when the database fails', async () => {
+    takeSignUpPlace.mockRejectedValueOnce(new Error('connection refused'));
+
+    await expect(handler(eventFrom('PreSignUp_SignUp'))).rejects.toThrow();
+
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['PreSignUp_AdminCreateUser','PreSignUp_ExternalProvider'] as const)(
     'passes %s uncounted, without touching the database',
     async (triggerSource) => {
       await expect(handler(eventFrom(triggerSource))).resolves.toEqual(eventFrom(triggerSource));
