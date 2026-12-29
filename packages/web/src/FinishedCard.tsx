@@ -186,6 +186,7 @@ function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn })
   const { data, error } = useQuery<NextBooksData>(NEXT_BOOKS, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
   // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
   const [shown, setShown] = useState<NextBook[] | null>(null);
+  // The shelf comes newest first.
   if (shown === null && data?.profile) setShown(data.profile.shelf.slice(0, 3).map((entry) => entry.book));
 
   useEffect(() => {

@@ -650,7 +650,6 @@ export const ADD_TO_SHELF = gql`
   }
 `;
 
-// The shelf comes newest first.
 export const NEXT_BOOKS = gql`
   query NextBooks($id: ID!) {
     profile(id: $id) {
