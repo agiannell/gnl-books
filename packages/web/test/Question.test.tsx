@@ -31,6 +31,28 @@ describe('a question asked in place', () => {
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
+  const scrollsAfterFocusing = (target: () => HTMLElement) => {
+    vi.useFakeTimers();
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    render(
+      <>
+        <button type="button">Elsewhere</button>
+        <Question question="Remove it?" yes="Yes" no="No" onYes={() => {}} onNo={() => {}} />
+      </>,
+    );
+    target().focus();
+    vi.advanceTimersByTime(500);
+    return scroll.mock.calls.length > 0;
+  };
+
+  it('does not scroll once the focus has left it', () => {
+    expect(scrollsAfterFocusing(() => screen.getByRole('button', { name: 'Elsewhere' }))).toBe(false);
+  });
+
+  it('scrolls while one of its buttons has the focus', () => {
+    expect(scrollsAfterFocusing(() => screen.getByRole('button', { name: 'No' }))).toBe(true);
+  });
+
   it('adds whom it is about to each button’s name', () => {
     render(<Question question="Let them in?" yes="Yes" no="Not yet" about="sam@example.test" onYes={() => {}} onNo={() => {}} />);
     expect(screen.getByRole('button', { name: 'Yes: sam@example.test' })).toBeTruthy();

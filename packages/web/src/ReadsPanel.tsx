@@ -158,6 +158,8 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     setSendingRemoval(null);
     if (!removed) return setFocusNext(`remove-${line}`);
 
+    // Any refusal still up would read as if this removal had failed.
+    setProblem(null);
     stopAsking(line);
     setAnnouncement(left > 0 ? `Read removed. ${timesRead(left)}` : 'Read removed');
     if (panelStays) setFocusNext('add');
