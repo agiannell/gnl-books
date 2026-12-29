@@ -33,6 +33,7 @@ export default function UndoLine({ message, undo, onPress = () => void undo?.und
             ref={button}
             type="button"
             variant="soft"
+            highContrast
             style={{ visibility: undo.available ? undefined : 'hidden' }}
             aria-disabled={undo.undoing}
             data-disabled={undo.undoing || undefined}

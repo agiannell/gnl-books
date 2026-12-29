@@ -19,7 +19,7 @@ const moveState = ({ shelf, dateStarted, dateRead, currentPage, reads }: MoveSta
   reads: reads.map((read) => ({ id: read.id, dateStarted: read.dateStarted, dateRead: read.dateRead })),
 });
 
-// A failed read answers null: it costs the Undo, and must never stop the move.
+// A failed read must not stop the move.
 const readEntry = (client: ApolloClient, profileId: string, bookId: string) =>
   client
     .query<EntryBeforeMoveData>({

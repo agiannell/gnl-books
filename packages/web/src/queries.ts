@@ -146,7 +146,7 @@ export const BOOK_PAGE = gql`
   }
 `;
 
-// Asked just before a move, so that undoing it puts back what was there then, not what the page last saw.
+// So that undoing a move puts back what was there then, not what the page last saw.
 export const ENTRY_BEFORE_MOVE = gql`
   query EntryBeforeMove($id: ID!) {
     profile(id: $id) {

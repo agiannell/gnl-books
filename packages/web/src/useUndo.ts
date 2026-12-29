@@ -29,7 +29,6 @@ export function useUndo(profileId: string, run: ReturnType<typeof useEdit>['run'
     setOffer(next);
   }
 
-  /** Answers null when the offer was replaced or forgotten while this was being sent. */
   async function undo(): Promise<boolean | null> {
     if (offer?.status !== 'offered') return false;
     const { made } = offer;

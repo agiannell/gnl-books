@@ -1,7 +1,7 @@
 import { useApolloClient } from '@apollo/client/react';
 import { useCallback, useSyncExternalStore } from 'react';
 
-// Numbers the changes the reader starts, so that an offer to undo can tell it is no longer the latest.
+// So that an offer to undo can tell it is no longer the latest change.
 const logs = new WeakMap<object, { latest: number; listeners: Set<() => void> }>();
 
 function logFor(client: object) {
