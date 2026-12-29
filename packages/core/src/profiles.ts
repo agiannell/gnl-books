@@ -82,9 +82,9 @@ async function requireAnotherProfile(db: Db, familyId: string, profileId: string
 
 /**
  * Deletes a profile and everything under it: its shelf with every read and progress log
- * (batched and children first, see `deleteProfileEntries`), its goals, and its
- * Alexa device labels (the devices stay, unassigned). The profile row goes last,
- * so an interrupted delete leaves the profile in place to be deleted again.
+ * (batched and children first, see `deleteProfileEntries`) and its goals. The
+ * profile row goes last, so an interrupted delete leaves the profile in place to
+ * be deleted again.
  *
  * Refuses to delete the family's last profile. The final transaction rechecks
  * that and touches the family row, so two simultaneous deletes of the last two
@@ -101,7 +101,6 @@ export async function deleteProfile(db: Db, familyId: string, profileId: string)
     await requireAnotherProfile(trx, familyId, profileId);
     await trx.updateTable('families').set({ name: sql<string>`name` }).where('id', '=', familyId).execute();
     await trx.deleteFrom('reading_goals').where('profile_id', '=', profileId).execute();
-    await trx.updateTable('alexa_devices').set({ profile_id: null }).where('profile_id', '=', profileId).execute();
     const result = await trx
       .deleteFrom('profiles')
       .where('id', '=', profileId)

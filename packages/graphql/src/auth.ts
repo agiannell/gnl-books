@@ -7,7 +7,7 @@ export interface TokenVerifier {
 
 // Access tokens, not ID tokens: the API only needs to know who the caller is,
 // and `clientId` makes the verifier reject tokens minted for any other client
-// of the pool (the Alexa client, later).
+// of the pool.
 export function createCognitoVerifier(options: { userPoolId: string; clientId: string[] }): TokenVerifier {
   const verifier = CognitoJwtVerifier.create({
     userPoolId: options.userPoolId,

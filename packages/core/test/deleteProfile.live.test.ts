@@ -5,7 +5,7 @@ import { addManualBook } from '../src/books/cache';
 import type { Db } from '../src/db';
 import { getGoal, setGoal } from '../src/goals';
 import { createProfile, deleteProfile, getProfile, LastProfileError, listProfiles } from '../src/profiles';
-import { addToShelf, listShelf, logProgress, PROFILE_DELETE_BATCH } from '../src/shelf';
+import { addToShelf, listProgressDays, listShelf, logProgress, PROFILE_DELETE_BATCH } from '../src/shelf';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
 describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
@@ -111,13 +111,25 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
     expect((await listProfiles(db, f.familyId)).map((p) => p.id)).toEqual([f.kidId]);
   });
 
-  it('unassigns the profile’s Alexa devices instead of deleting them', async () => {
+  it('deletes a profile an Alexa device still names, and the database unassigns the device', async () => {
     const f = await newFamily();
     const deviceId = `test-device-${randomUUID()}`;
     await db.insertInto('alexa_devices').values({ device_id: deviceId, family_id: f.familyId, profile_id: f.kidId, label: 'Kitchen' }).execute();
     await deleteProfile(db, f.familyId, f.kidId);
     const device = await db.selectFrom('alexa_devices').selectAll().where('device_id', '=', deviceId).executeTakeFirst();
     expect(device).toMatchObject({ family_id: f.familyId, profile_id: null, label: 'Kitchen' });
+  });
+
+  it('reads and deletes progress logged as alexa or widget', async () => {
+    const f = await newFamily();
+    const entry = (await addToShelf(db, f.familyId, f.kidId, await newBook(), 'currently-reading'))!;
+    const events = (['alexa', 'widget'] as const).map((source) => ({ id: randomUUID(), shelf_entry_id: entry.id, page: 10, source }));
+    await db.insertInto('progress_events').values(events).execute();
+    expect(await listProgressDays(db, f.familyId, entry.id)).toMatchObject([{ page: 10 }]);
+
+    expect(await deleteProfile(db, f.familyId, f.kidId)).toBe(true);
+
+    expect(await eventCount(entry.id)).toBe(0);
   });
 
   // Past the batch size, and with a log past the event batch, so neither the

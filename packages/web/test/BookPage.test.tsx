@@ -641,7 +641,6 @@ describe('BookPage', () => {
       await user.click(screen.getByRole('button', { name: 'Save page' }));
       expect(await screen.findByText('Page 120 of 240 (50%)')).toBeTruthy();
       expect(lastCall(api)).toEqual({ shelfEntryId: 'e-1', page: 120 });
-      // The log records where the page came from; this is the web app, not Alexa.
       expect(api.queries[callsButHistory(api).at(-1)!.index]).toContain('source: WEB');
       expect(box.value).toBe('');
     });

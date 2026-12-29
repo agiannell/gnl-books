@@ -138,9 +138,7 @@ type ProgressDay {
 }
 
 enum ProgressSource {
-  ALEXA
   WEB
-  WIDGET
 }
 
 type Query {

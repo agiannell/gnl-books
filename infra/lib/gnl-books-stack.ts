@@ -336,9 +336,7 @@ export class GnlBooksStack extends cdk.Stack {
       cognitoDomain: { domainPrefix: AUTH_DOMAIN_PREFIX },
     });
 
-    // The SPA is a public client: authorization code + PKCE, no secret. The
-    // Alexa account-linking client (build step 9) is a separate confidential
-    // client with Amazon's redirect URLs.
+    // The SPA is a public client: authorization code + PKCE, no secret.
     this.webClient = this.userPool.addClient('WebClient', {
       userPoolClientName: 'web',
       generateSecret: false,

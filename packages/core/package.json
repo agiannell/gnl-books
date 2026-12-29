@@ -2,7 +2,7 @@
   "name": "@gnl-books/core",
   "version": "0.1.0",
   "private": true,
-  "description": "Domain logic, Kysely queries and the DSQL connection, shared by the GraphQL and Alexa Lambdas.",
+  "description": "Domain logic, Kysely queries and the DSQL connection, shared by the GraphQL Lambda and the migration runner.",
   "main": "src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
