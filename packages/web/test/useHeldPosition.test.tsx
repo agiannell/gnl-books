@@ -68,6 +68,16 @@ describe('useHeldPosition', () => {
       expect(rowTop).toBe(300);
     });
 
+    it('does not move the page twice when it settles again', () => {
+      const hook = settle();
+      growAbove(220);
+
+      hook.rerender({ settled: false });
+      hook.rerender({ settled: true });
+
+      expect(rowTop).toBe(300);
+    });
+
     it('leaves the page where the reader has scrolled it', () => {
       settle();
       scrollY = 50;
@@ -78,7 +88,7 @@ describe('useHeldPosition', () => {
       expect(document.documentElement.style.overflowAnchor).toBe('');
     });
 
-    it.each(['scroll', 'pointerdown', 'keydown'])('lets go on %s', (type) => {
+    it.each(['scroll', 'pointerdown', 'keydown', 'resize'])('lets go on %s', (type) => {
       settle();
       if (type === 'scroll') scrollY = 50;
 
