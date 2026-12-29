@@ -32,6 +32,12 @@ export const focusBelowHeader = (element: HTMLElement | null) => {
   element?.scrollIntoView({ block: 'nearest' });
 };
 
+// The message must be drawn first, inside the field's `below-header` ancestor, to come into view with it.
+export function focusProblem(field: HTMLElement) {
+  focusWithoutScrolling(field);
+  field.closest('.below-header')!.scrollIntoView({ block: 'nearest' });
+}
+
 // For a button that has just been hidden, which keeps the focus until the browser next draws.
 export function focusIfLost(target: HTMLElement | null, hidden: Element | null) {
   if (document.activeElement === hidden || document.activeElement === document.body) focusBelowHeader(target);

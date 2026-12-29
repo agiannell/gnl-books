@@ -63,7 +63,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   const [focusRequest, setFocusRequest] = useState<{ button: string } | null>(null);
   const setFocusNext = (button: string) => setFocusRequest({ button });
   const buttons = useRef(new Map<string, HTMLButtonElement | null>());
-  const { row: addRow, hold } = useHeldPosition<HTMLDivElement>(!busy);
+  const { row: addRow, hold, release } = useHeldPosition<HTMLDivElement>(!busy);
 
   const { reads } = entry;
   const onRead = entry.shelf === 'READ';
@@ -131,7 +131,10 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
   function reportAddFailure(answer: FinishAnswer, message: string) {
     if (answer.choice !== 'pick-a-date' || !dateRefusedAsFuture(message)) return reportAt('add')(message);
     const parked = [document.body, addRow.current, buttons.current.get('add')];
-    setRefused({ dateRead: answer.dateRead, message, takeFocus: parked.includes(document.activeElement as HTMLElement) });
+    const takeFocus = parked.includes(document.activeElement as HTMLElement);
+    // Or the row stays put, with the reopened question off the screen.
+    if (takeFocus) release();
+    setRefused({ dateRead: answer.dateRead, message, takeFocus });
     setAsking(true);
   }
 

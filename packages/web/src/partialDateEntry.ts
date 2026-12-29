@@ -18,7 +18,11 @@ export function entryFor(date: string | null, emptyForm: DateForm): DateEntry {
   return { ...empty, form: 'month', year: date.slice(0, 4), month: date.slice(5, 7) };
 }
 
-export function entryDate({ form, year, month, day }: DateEntry): { date: string | null } | { problem: string } {
+type EnteredDate = { date: string | null } | { problem: string };
+
+/** `halfTyped` is the day field's `validity.badInput`: its value then reads as empty, so the entry cannot tell. */
+export function entryDate({ form, year, month, day }: DateEntry, halfTyped = false): EnteredDate {
+  if (halfTyped) return { problem: 'Finish the date, or empty it' };
   if (form === 'day') return { date: day || null };
   const written = year.trim();
   if (!written) return month ? { problem: 'Enter the year that goes with the month' } : { date: null };
@@ -31,6 +35,9 @@ export function otherForm(entry: DateEntry): DateEntry {
   if (!entry.day) return { ...entry, form: 'month' };
   return { form: 'month', year: entry.day.slice(0, 4), month: entry.day.slice(5, 7), day: '' };
 }
+
+/** A year or month was given, and then the exact day that was switched to was left empty. */
+export const dayMissing = ({ form, year, month, day }: DateEntry) => form === 'day' && !day && Boolean(year.trim() || month);
 
 // The API's refusal says which date only in its words.
 export function dateRefusedAsFuture(message: string): DateField | null {

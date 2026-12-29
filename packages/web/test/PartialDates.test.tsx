@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
@@ -441,6 +441,100 @@ describe('which form a date opens on', () => {
     await openBook(bookPage('READ', [read('r-1', '2025-02-14')]));
 
     expect(yearBox('Start date').value).toBe('');
+  });
+});
+
+// happy-dom never sets `badInput`, which is all a browser says about a half-typed date: its value stays empty.
+const halfType = (input: HTMLInputElement) => Object.defineProperty(input, 'validity', { value: { badInput: true } });
+const HALF_TYPED = 'Finish the date, or empty it';
+
+describe('a half-typed day', () => {
+  it.each([
+    ['“Finished?”', () => openBook(bookPage('CURRENTLY_READING'), { FinishBook: unanswered }), 'I finished it'],
+    ['the finish question', fromMoving, 'Save'],
+    ['“Edit dates”, with nothing else touched', () => openBook(bookPage('READ', [read('r-1')])), 'Save dates'],
+  ])('is said beside the field in %s, sending nothing', async (_place, open, button) => {
+    const { user, calls } = await open();
+    const input = await openDayBox(user, 'Finish date');
+    halfType(input);
+    const before = calls.length;
+
+    await user.click(screen.getByRole('button', { name: button }));
+
+    expect(screen.getByRole('alert').textContent).toBe(HALF_TYPED);
+    expect(document.activeElement).toBe(input);
+    expect(calls).toHaveLength(before);
+  });
+
+  it('stops the other date from being saved without it', async () => {
+    const { user, sent } = await openBook(bookPage('READ', [read('r-1')]), { SetReadDates: unanswered });
+    await user.type(yearBox('Start date'), '1998');
+    halfType(await openDayBox(user, 'Finish date'));
+
+    await user.click(screen.getByRole('button', { name: 'Save dates' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(HALF_TYPED);
+    expect(sent('SetReadDates')).toEqual([]);
+  });
+
+  it('is said in a read being corrected', async () => {
+    const { user, sent } = await openBook(bookPage('READ', [read('r-2', '2026-03-05'), read('r-1', '2025-02-14')]));
+    await user.click(screen.getByRole('button', { name: 'Change dates of the read finished Mar 5, 2026' }));
+    halfType(await openDayBox(user, 'Start date'));
+
+    await user.click(screen.getByRole('button', { name: 'Save dates' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(HALF_TYPED);
+    expect(sent('SetReadDates')).toEqual([]);
+  });
+});
+
+describe('“Finished?” switched to the exact day and left empty', () => {
+  it('asks for the day instead of saving today', async () => {
+    const { user, sent } = await fromFinishing();
+    await user.selectOptions(monthList('Finish date'), 'June');
+    await user.type(yearBox('Finish date'), '1998');
+    await user.click(switchButton('Finish date'));
+
+    await user.click(screen.getByRole('button', { name: 'I finished it' }));
+
+    expect(screen.getByRole('alert').textContent).toBe('Pick the day, or go back to the month and year');
+    expect(document.activeElement).toBe(dayBox('Finish date'));
+    expect(sent('FinishBook')).toEqual([]);
+  });
+});
+
+describe('a problem off the screen', () => {
+  const scrolledToShow = () => {
+    const shown: string[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      if (this.classList.contains('below-header')) shown.push(this.textContent!);
+    });
+    return shown;
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it.each([
+    ['“Edit dates”', fromEditDates, 'Save dates'],
+    ['“Finished?”', fromFinishing, 'I finished it'],
+    ['the finish question', fromMoving, 'Save'],
+  ])('is brought into view with its field in %s, when found before sending', async (_place, open, button) => {
+    const { user } = await open();
+    await user.type(yearBox('Finish date'), '98');
+    const shown = scrolledToShow();
+
+    await user.click(screen.getByRole('button', { name: button }));
+
+    expect(shown.at(-1)).toContain('The year needs four digits');
+  });
+
+  it.each(PLACES)('is brought into view with its field for %s, when the API refuses the date', async (_place, open) => {
+    const { user } = await open(refusal(FUTURE_FINISH));
+    const shown = scrolledToShow();
+
+    await user.type(yearBox('Finish date'), '2999{Enter}');
+
+    await waitFor(() => expect(shown.at(-1)).toContain(FUTURE_FINISH));
   });
 });
 

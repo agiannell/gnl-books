@@ -48,58 +48,60 @@ export default function PartialDateField({ title, name, entry, problem, onChange
 
   return (
     <Flex ref={container} direction="column" gap="2" role="group" aria-label={name} style={{ maxWidth: '22rem', ...style }}>
-      <Text size="2" weight="bold">
-        {title}
-      </Text>
-      {entry.form === 'month' ? (
-        <Flex gap="2">
-          <div style={{ flex: '1 1 4.5rem', minWidth: 0 }}>
-            <Field label="Year">
-              <TextField.Root
-                {...firstFieldProblem}
-                key="year"
-                ref={firstFieldRef}
-                autoFocus={autoFocus}
-                size="3"
-                inputMode="numeric"
-                autoComplete="off"
-                value={entry.year}
-                onChange={(event) => onChange({ ...entry, year: event.target.value })}
-              />
-            </Field>
+      <Flex direction="column" gap="2" className="below-header">
+        <Text size="2" weight="bold">
+          {title}
+        </Text>
+        {entry.form === 'month' ? (
+          <Flex gap="2">
+            <div style={{ flex: '1 1 4.5rem', minWidth: 0 }}>
+              <Field label="Year">
+                <TextField.Root
+                  {...firstFieldProblem}
+                  key="year"
+                  ref={firstFieldRef}
+                  autoFocus={autoFocus}
+                  size="3"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={entry.year}
+                  onChange={(event) => onChange({ ...entry, year: event.target.value })}
+                />
+              </Field>
+            </div>
+            <div style={{ flex: '2 1 7rem', minWidth: 0 }}>
+              <Field label="Month">
+                <select className="native" value={entry.month} onChange={(event) => onChange({ ...entry, month: event.target.value })}>
+                  <option value="">Not sure</option>
+                  {MONTHS.map((month, index) => (
+                    <option key={month} value={String(index + 1).padStart(2, '0')}>
+                      {month}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </Flex>
+        ) : (
+          <Field label="Exact day">
+            <TextField.Root
+              {...firstFieldProblem}
+              key="day"
+              ref={firstFieldRef}
+              autoFocus={autoFocus}
+              size="3"
+              type="date"
+              value={entry.day}
+              onChange={(event) => onChange({ ...entry, day: event.target.value })}
+            />
+          </Field>
+        )}
+        {(problem || keptHeight !== null) && (
+          <div ref={problemPlace} id={problemId} style={{ minHeight: keptHeight ?? undefined }}>
+            {problem && <Alert>{problem}</Alert>}
           </div>
-          <div style={{ flex: '2 1 7rem', minWidth: 0 }}>
-            <Field label="Month">
-              <select className="native" value={entry.month} onChange={(event) => onChange({ ...entry, month: event.target.value })}>
-                <option value="">Not sure</option>
-                {MONTHS.map((month, index) => (
-                  <option key={month} value={String(index + 1).padStart(2, '0')}>
-                    {month}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-        </Flex>
-      ) : (
-        <Field label="Exact day">
-          <TextField.Root
-            {...firstFieldProblem}
-            key="day"
-            ref={firstFieldRef}
-            autoFocus={autoFocus}
-            size="3"
-            type="date"
-            value={entry.day}
-            onChange={(event) => onChange({ ...entry, day: event.target.value })}
-          />
-        </Field>
-      )}
-      {(problem || keptHeight !== null) && (
-        <div ref={problemPlace} id={problemId} style={{ minHeight: keptHeight ?? undefined }}>
-          {problem && <Alert>{problem}</Alert>}
-        </div>
-      )}
+        )}
+      </Flex>
       <Button
         type="button"
         size="2"

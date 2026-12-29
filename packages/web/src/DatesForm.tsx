@@ -1,6 +1,7 @@
 import { Button, Flex } from '@radix-ui/themes';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { focusBelowHeader, focusClicked, refocus } from './focus.ts';
+import { flushSync } from 'react-dom';
+import { focusBelowHeader, focusClicked, focusProblem, refocus } from './focus.ts';
 import { formatDate } from './format.ts';
 import PartialDateField from './PartialDateField.tsx';
 import { type DateEntry, dateRefusedAsFuture, entryDate, entryFor } from './partialDateEntry.ts';
@@ -51,7 +52,7 @@ export default function DatesForm({ fields, savedDates, recentStart, busy, onSav
     // The button is hidden once there is no date to forget.
     return (saved(field) ? forgetButtons.current[field] : inputs.current[field]) ?? null;
   });
-  const { row: saveRow, hold } = useHeldPosition<HTMLDivElement>(!busy);
+  const { row: saveRow, hold, release } = useHeldPosition<HTMLDivElement>(!busy);
 
   useEffect(() => {
     if (focusOnOpen) focusBelowHeader(inputs.current[focusOnOpen] ?? null);
@@ -60,17 +61,24 @@ export default function DatesForm({ fields, savedDates, recentStart, busy, onSav
   function submit(pressed: Element | null) {
     const changes: DateChanges = {};
     const problems: Partial<Record<DateField, string>> = {};
-    for (const field of changed) {
-      const entered = entryDate(typed[field]!);
+    // Every field, as a half-typed day fires no change event.
+    for (const field of fields) {
+      const entered = entryDate(shown(field), inputs.current[field]!.validity.badInput);
       if ('problem' in entered) problems[field] = entered.problem;
-      else changes[field] = entered.date;
+      else if (changed.includes(field)) changes[field] = entered.date;
     }
-    setFieldProblems(problems);
+
     const wrong = fields.find((field) => problems[field]);
-    if (!wrong) return void save(changes, pressed);
+    if (!wrong) {
+      setFieldProblems({});
+      if (changed.length > 0) void save(changes, pressed);
+      return;
+    }
     setAnnouncement('');
     setProblem(null);
-    inputs.current[wrong]!.focus();
+    release();
+    flushSync(() => setFieldProblems(problems));
+    focusProblem(inputs.current[wrong]!);
   }
 
   async function save(changes: DateChanges, pressed: Element | null) {
@@ -86,9 +94,12 @@ export default function DatesForm({ fields, savedDates, recentStart, busy, onSav
     function reportFailure(message: string) {
       const field = dateRefusedAsFuture(message);
       if (!field || !changes[field]) return setProblem(message);
-      setFieldProblems({ [field]: message });
       // Enter in the other date's field leaves focus there, not on the button.
-      refocus(inputs.current[field] ?? null, document.activeElement === focusedAtPress ? focusedAtPress : pressed);
+      const readerWaits = [document.body, pressed, focusedAtPress].includes(document.activeElement as HTMLElement);
+      // Or the Save row stays put, with the field and its message off the screen.
+      if (readerWaits) release();
+      flushSync(() => setFieldProblems({ [field]: message }));
+      if (readerWaits) focusProblem(inputs.current[field]!);
     }
     if (!(await onSave(changes, reportFailure))) return;
     refocus(inputs.current[sent[0]!] ?? null, pressed);
@@ -125,7 +136,7 @@ export default function DatesForm({ fields, savedDates, recentStart, busy, onSav
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (unavailable) return;
+          if (busy) return;
           submit((event.nativeEvent as SubmitEvent).submitter);
         }}
       >

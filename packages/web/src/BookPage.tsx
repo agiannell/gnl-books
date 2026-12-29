@@ -9,14 +9,14 @@ import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
-import { focusBelowHeader, focusClicked, focusWithoutScrolling, refocus } from './focus.ts';
+import { focusBelowHeader, focusClicked, focusProblem, focusWithoutScrolling, refocus } from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
 import { makeMove } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import PageProgress from './PageProgress.tsx';
 import PartialDateField from './PartialDateField.tsx';
-import { dateRefusedAsFuture, entryDate, entryFor } from './partialDateEntry.ts';
+import { dateRefusedAsFuture, dayMissing, entryDate, entryFor } from './partialDateEntry.ts';
 import ProgressHistory from './ProgressHistory.tsx';
 import Question from './Question.tsx';
 import { StartButton, StopReadingAgain } from './ReadingButtons.tsx';
@@ -360,20 +360,25 @@ function Finish({ finish, busy }: {
     if (busy) return;
     setProblem(null);
     setFieldProblem(null);
-    const entered = entryDate(entry);
-    if ('problem' in entered) {
-      setFieldProblem(entered.problem);
-      return firstField.current!.focus();
-    }
+    const entered = entryDate(entry, firstField.current!.validity.badInput);
+    if ('problem' in entered) return showAtField(entered.problem);
+    // Or a date given as a month would be saved as today.
+    if (dayMissing(entry)) return showAtField('Pick the day, or go back to the month and year');
 
     const pressed = (event.nativeEvent as SubmitEvent).submitter;
     const focusedAtPress = document.activeElement;
     // No date means today, in the family's time zone: the API works that out.
     await finish(entered.date, (message) => {
       if (!dateRefusedAsFuture(message)) return setProblem(message);
+      const readerWaits = [document.body, pressed, focusedAtPress].includes(document.activeElement as HTMLElement);
+      if (readerWaits) return showAtField(message);
       setFieldProblem(message);
-      refocus(firstField.current, document.activeElement === focusedAtPress ? focusedAtPress : pressed);
     });
+  }
+
+  function showAtField(message: string) {
+    flushSync(() => setFieldProblem(message));
+    focusProblem(firstField.current!);
   }
 
   return (

@@ -1,6 +1,8 @@
 import { Button, Flex, Text } from '@radix-ui/themes';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { FinishAnswer, FinishChoice } from './finishAnswer.ts';
+import { focusProblem } from './focus.ts';
 import PartialDateField from './PartialDateField.tsx';
 import { entryDate, entryFor } from './partialDateEntry.ts';
 
@@ -28,12 +30,16 @@ function PickedDate({ refused, disabled, onPick, onCancel }: {
   const [problem, setProblem] = useState(refused?.message ?? null);
   const firstField = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (refused?.takeFocus) focusProblem(firstField.current!);
+  }, []);
+
   function save(event: FormEvent) {
     event.preventDefault();
-    const entered = entryDate(entry);
+    const entered = entryDate(entry, firstField.current!.validity.badInput);
     if ('date' in entered && entered.date) return onPick(entered.date);
-    setProblem('problem' in entered ? entered.problem : NOTHING_ENTERED[entry.form]);
-    firstField.current!.focus();
+    flushSync(() => setProblem('problem' in entered ? entered.problem : NOTHING_ENTERED[entry.form]));
+    focusProblem(firstField.current!);
   }
 
   return (
@@ -45,7 +51,7 @@ function PickedDate({ refused, disabled, onPick, onCancel }: {
           entry={entry}
           problem={problem}
           firstFieldRef={firstField}
-          autoFocus={refused?.takeFocus ?? true}
+          autoFocus={!refused}
           onChange={(changed) => {
             setEntry(changed);
             setProblem(null);
