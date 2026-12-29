@@ -30,6 +30,7 @@ The site and the API share one CloudFront distribution, so there is no CORS. Eve
 | [`packages/web`](packages/web) | The single-page app: React, Vite, Radix Themes, Apollo Client. |
 | [`packages/graphql`](packages/graphql) | The GraphQL API, served from one Lambda. |
 | [`packages/core`](packages/core) | Domain logic, Kysely queries, the database connection, the Hardcover client, CSV export. |
+| [`packages/limits`](packages/limits) | Validation limits shared by the web app, the API and `core`. |
 | [`packages/demo`](packages/demo) | The app on your machine with a made-up family. Never deployed. |
 | [`infra`](infra) | The AWS CDK app: database, migration runner, site, auth, API. |
 | [`db/migrations`](db/migrations) | SQL migrations, applied by the deploy. |

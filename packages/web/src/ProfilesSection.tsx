@@ -1,4 +1,5 @@
 import { useQuery } from '@apollo/client/react';
+import { MAX_NAME_CHARACTERS } from '@gnl-books/limits';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
@@ -18,8 +19,6 @@ import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 
-// Matches the API's limit on a name.
-const MAX_NAME_CHARACTERS = 60;
 const NAME_MISSING = 'Give the reader a name';
 
 function ParentCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {

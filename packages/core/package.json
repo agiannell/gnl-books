@@ -13,6 +13,7 @@
   "type": "commonjs",
   "dependencies": {
     "@aws/aurora-dsql-node-postgres-connector": "^0.1.9",
+    "@gnl-books/limits": "0.1.0",
     "@hardcover/sdk": "^0.1.1",
     "kysely": "^0.29.8",
     "pg": "^8.23.1",

@@ -1,4 +1,5 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
+import { MAX_EMAIL_CHARACTERS } from '@gnl-books/limits';
 import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
@@ -80,7 +81,7 @@ export default function JoinFamily({
               type="email"
               value={parentEmail}
               onChange={(e) => setParentEmail(e.target.value)}
-              maxLength={254}
+              maxLength={MAX_EMAIL_CHARACTERS}
               autoComplete="off"
             />
           </Field>

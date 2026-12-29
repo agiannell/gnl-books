@@ -1,0 +1,12 @@
+{
+  "name": "@gnl-books/limits",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Validation limits shared by the API, core and the web app.",
+  "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "type": "commonjs"
+}

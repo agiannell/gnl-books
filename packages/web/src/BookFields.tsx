@@ -1,3 +1,4 @@
+import { MAX_TITLE_CHARACTERS } from '@gnl-books/limits';
 import { Flex, Grid, TextArea, TextField } from '@radix-ui/themes';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import type { BookFieldValues, FieldProblem } from './bookFields.ts';
@@ -28,7 +29,13 @@ export default function BookFields({ values, onChange, problem, titleRef }: {
   return (
     <>
       <Field label="Title">
-        <TextField.Root ref={titleRef} size="3" value={values.title} maxLength={300} onChange={set('title')} />
+        <TextField.Root
+          ref={titleRef}
+          size="3"
+          value={values.title}
+          maxLength={MAX_TITLE_CHARACTERS}
+          onChange={set('title')}
+        />
       </Field>
       <Field label="Authors, separated by commas">
         <TextField.Root size="3" value={values.authors} onChange={set('authors')} />

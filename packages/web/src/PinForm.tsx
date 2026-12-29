@@ -1,13 +1,10 @@
+import { MAX_PIN_DIGITS, MIN_PIN_DIGITS, PIN_PATTERN } from '@gnl-books/limits';
 import { Button, Flex } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
 import { useParentSession } from './ParentSessionProvider.tsx';
 import PinBox from './PinBox.tsx';
 import { Alert, Field } from './ui.tsx';
 import { formatClockTime } from './format.ts';
-
-// The PIN is 4 to 8 digits (packages/core/src/pin.ts). The API does not count a malformed
-// PIN as a wrong guess, but checking here saves the round trip.
-const PIN_PATTERN = /^\d{4,8}$/;
 
 /** "Try again at 3:45 PM", "Try again tomorrow at 1:15 AM", or "Try again later" with no time. */
 function retryText(retryAt: Date | null) {
@@ -33,7 +30,8 @@ export default function PinForm() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (!PIN_PATTERN.test(pin)) return setMessage('The PIN is 4 to 8 digits');
+    // The API does not count a malformed PIN as a wrong guess, but checking here saves the round trip.
+    if (!PIN_PATTERN.test(pin)) return setMessage(`The PIN is ${MIN_PIN_DIGITS} to ${MAX_PIN_DIGITS} digits`);
     setMessage(null);
     setBusy(true);
     const result = await unlock(pin);

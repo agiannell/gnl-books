@@ -1,3 +1,4 @@
+import { MAX_GOAL_TARGET, MAX_GOAL_YEAR, MIN_GOAL_YEAR } from '@gnl-books/limits';
 import { withTransaction, type Db } from './db';
 import { isUuid } from './ids';
 import { countReadsFinished } from './reads';
@@ -10,9 +11,7 @@ export interface ReadingGoal {
   booksRead: number;
 }
 
-export const MIN_GOAL_YEAR = 2000;
-export const MAX_GOAL_YEAR = 2100;
-export const MAX_GOAL_TARGET = 1000;
+export { MAX_GOAL_TARGET, MAX_GOAL_YEAR, MIN_GOAL_YEAR };
 
 const booksRead = (db: Db, familyId: string, profileIds: string[], year: number) =>
   countReadsFinished(db, familyId, profileIds, `${year}-01-01`, `${year}-12-31`);

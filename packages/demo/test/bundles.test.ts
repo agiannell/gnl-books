@@ -18,6 +18,8 @@ const PRODUCTION_SOURCES = [
   'packages/graphql/package.json',
   'packages/core/src',
   'packages/core/package.json',
+  'packages/limits/src',
+  'packages/limits/package.json',
   'infra/lib',
   'infra/lambda',
   'infra/bin',
@@ -81,6 +83,15 @@ describe('nothing from the demo ships', () => {
 
     expect(files).toContain(path.join(ROOT, entry));
     expect(files.filter((file) => DEMO_ONLY.test(file))).toEqual([]);
+  });
+});
+
+describe('the web build', () => {
+  it('shares the limits without pulling in core', async () => {
+    const files = await viteFiles('web', 'vite.config.ts');
+
+    expect(files).toContain(path.join(ROOT, 'packages/limits/src/index.ts'));
+    expect(files.filter((file) => file.includes('/packages/core/'))).toEqual([]);
   });
 });
 

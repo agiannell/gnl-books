@@ -1,10 +1,13 @@
+import { MAX_RATING, MIN_RATING } from '@gnl-books/limits';
 import { Button } from '@radix-ui/themes';
+
+const RATINGS = Array.from({ length: MAX_RATING - MIN_RATING + 1 }, (_, index) => MIN_RATING + index);
 
 export default function StarButtons({ rating, onRate }: {
   rating: number | null;
   onRate: (rating: number) => void;
 }) {
-  return [1, 2, 3, 4, 5].map((n) => (
+  return RATINGS.map((n) => (
     <Button
       key={n}
       type="button"

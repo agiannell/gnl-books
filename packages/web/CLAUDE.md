@@ -41,6 +41,7 @@ The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` eleme
 - **Parent unlock** is held in memory only (`parentSession.ts`). `ParentSessionProvider` renews it on activity (at most every 30 s), and locks on expiry, a hidden tab, or the Lock button. `ParentGate` (Settings) shows `PinForm` until unlocked, and it is the only PIN box: a locked book page's "Remove from shelf" links to Settings instead, so children's most-used page invites no guesses toward the family lockout. The server enforces all of this; the client only hides things.
 - **A user with no family** sees `NoFamily` (`Home.tsx`): create a family, or ask to join one by a parent's email (`JoinFamily`). While a request is open they see `RequestSent`, which polls for the answer (only while it is on screen and the tab is visible); if a parent declined, the "Request declined" notice. One query, `JoinRequestStatus`, answers all three. A parent approves in Settings → Join requests.
 - **Mutations** mostly go through the `useEdit` hook (busy flag plus error string); a few places use `useMutation` or raw `client.mutate`. The book page sends its saves one at a time (`turns.ts`): its rating, review and page use `useSave`, which disables nothing, and the changes that move the book or change its reads share one `useEdit`. A new control there that saves takes the page's `inTurn` (the finished-book card, which other pages open too, gets the same queue from `turnsFor` itself), and confirms with `Confirmation` (`ui.tsx`) on a line that takes no new room, so that nothing moves. Settings sections are `Panel`s that read with `cache-and-network` and update with `refetchQueries`.
+- **A limit the API also checks** (a length, a range, the PIN's pattern) comes from `@gnl-books/limits`, never a copied number. The web app imports nothing from `core`.
 - **A start or finish date is asked for with `PartialDateField`**, never a bare date field: it takes a year, a month or a day. `partialDateEntry.ts` holds which form it opens on, what it sends and what it refuses.
 - **`Home` shows its spinner only while it has no data yet.** Refetching `me` must not swap the page for a spinner, or the screen the user is on resets.
 
@@ -54,4 +55,4 @@ The CSP (set in `infra/lib/gnl-books-stack.ts`) allows no inline `<style>` eleme
 
 ## Known rough edges
 
-Open work is in [GitHub issues](https://github.com/agiannell/gnl-books/issues). The edges that bite while working here: limits such as the PIN pattern and name lengths are duplicated from the server.
+Open work is in [GitHub issues](https://github.com/agiannell/gnl-books/issues).
