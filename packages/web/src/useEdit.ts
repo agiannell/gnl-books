@@ -1,4 +1,4 @@
-import type { ApolloCache } from '@apollo/client';
+import type { ApolloCache, ApolloClient, OperationVariables } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { useRef, useState } from 'react';
 import { mayReread } from './apollo.ts';
@@ -71,8 +71,10 @@ export function useEdit(inTurn: InTurn = atOnce) {
       setBusy(false);
     }
   }
-  const edit = (mutation: Parameters<typeof client.mutate>[0], reportFailure?: (message: string) => void) =>
-    run(() => client.mutate(mutation), reportFailure);
+  const edit = <Answer, Variables extends OperationVariables>(
+    mutation: ApolloClient.MutateOptions<Answer, Variables>,
+    reportFailure?: (message: string) => void,
+  ) => run(() => client.mutate(mutation), reportFailure);
   return { edit, run, busy, error };
 }
 
@@ -86,7 +88,11 @@ export function useSave<Value>(inTurn: InTurn = atOnce) {
   const presses = useRef(0);
   const refusals = useRef(0);
 
-  async function save(value: Value, confirmation: string, mutation: Parameters<typeof client.mutate>[0]) {
+  async function save<Answer, Variables extends OperationVariables>(
+    value: Value,
+    confirmation: string,
+    mutation: ApolloClient.MutateOptions<Answer, Variables>,
+  ) {
     const press = ++presses.current;
     const refusalsBefore = refusals.current;
     setSending({ value });

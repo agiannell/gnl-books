@@ -9,7 +9,6 @@ import {
   EDIT_PROFILE,
   SETTINGS_PROFILES,
   type SettingsProfile,
-  type SettingsProfilesData,
 } from './queries.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
 import Question from './Question.tsx';
@@ -295,7 +294,7 @@ function Reader({
 
 /** The family's readers: who is in the app, adding one, and removing one with all their books. */
 export default function ProfilesSection() {
-  const { data, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   const { edit, busy, error: editError } = useEdit();
   const heading = useRef<HTMLHeadingElement>(null);
   useFocusWhenFewer(data?.family.profiles.length, () => heading.current);

@@ -42,7 +42,7 @@ In the Lambda the environment comes from the stack: `DSQL_ENDPOINT`, `DSQL_USER`
 2. Add the field in its subject's file in `src/schema/` with the right scope, validation, and error codes. If it calls Hardcover or does slow work, give it `complexity: EXPENSIVE`; `test/limits.test.ts` fails if a web query no longer fits under half the limits. Then run `yarn update:schema`.
 3. **Update the three test files that mock `@gnl-books/core` by name:** `test/schema.test.ts` (the `vi.hoisted` list, the `vi.mock` return, and the `beforeEach` resets), `test/access.test.ts` (its mock list), and `test/context.test.ts` (its factory returns only what `context.ts` imports). A new core import that is not in the mock is `undefined` at runtime and fails confusingly.
 4. Add the unauthenticated case to the table in `test/access.test.ts` (a new field must answer 401 with no data), and a `schema.test.ts` block covering the scope (`FORBIDDEN` when it should be), validation, and the happy path.
-5. Add the query or mutation to `packages/web/src/queries.ts` and its fixtures (see `packages/web/CLAUDE.md`).
+5. Add the query or mutation to `packages/web/src/queries.graphql`, run `yarn update:types`, export it from `queries.ts`, and add its fixtures (see `packages/web/CLAUDE.md`).
 
 ## Tests
 

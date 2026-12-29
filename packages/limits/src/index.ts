@@ -19,7 +19,7 @@ export const MIN_DATE_YEAR = 1000;
 export const MIN_RATING = 1;
 export const MAX_RATING = 5;
 export const MAX_PERCENT = 100;
-/** A typo past this would overflow the integer column. */
+/** Longer than any book, so a bigger number is a typo. */
 export const MAX_PAGE = 100_000;
 /** More than anyone reads one book; it keeps a runaway client from filling the table. */
 export const MAX_READS = 100;

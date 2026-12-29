@@ -5,7 +5,7 @@ import { ErrorLink } from '@apollo/client/link/error';
 import { HttpLink } from '@apollo/client/link/http';
 import { OperationTypeNode } from 'graphql';
 import { concatMap, defer, of, tap } from 'rxjs';
-import { ME, type MeData } from './queries.ts';
+import { ME } from './queries.ts';
 
 export interface ClientOptions {
   /** The Cognito access token, or undefined when signed out. */
@@ -96,7 +96,7 @@ export function createApolloClient({ getAccessToken, getParentToken, onUnauthent
 
   async function checkStillInFamily(leave: () => void) {
     try {
-      const { data } = await client.query<MeData>({ query: ME, fetchPolicy: 'no-cache' });
+      const { data } = await client.query({ query: ME, fetchPolicy: 'no-cache' });
       if (data && !data.me.familyId) leave();
     } catch (error) {
       // The refused request is already on screen; the next refusal checks again.

@@ -18,21 +18,21 @@ import PageHeading from './PageHeading.tsx';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import {
   ADD_TO_SHELF,
+  idOfShelvedBook,
   IMPORT_BOOK,
-  type MoveState,
   SEARCH_BOOKS,
   SEARCH_SHELF,
   type SearchHit,
-  type SearchShelfData,
   type ShelfName,
 } from './queries.ts';
+import type { SearchShelfQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
 import { turnsFor } from './turns.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import UndoLine from './UndoLine.tsx';
-import { type SavedEntry, useCelebration } from './useCelebration.ts';
+import { useCelebration } from './useCelebration.ts';
 import { useEdit } from './useEdit.ts';
 import { undoneMessage, useUndo } from './useUndo.ts';
 import YearAndPages from './YearAndPages.tsx';
@@ -44,7 +44,7 @@ function searchedWords(param: string | null): string {
 
 // Going back shows the cached shelf first, and a mutation does not add a new entry to it.
 function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedShelfEntry) {
-  cache.updateQuery<SearchShelfData>({ query: SEARCH_SHELF, variables: { id: profileId } }, (cached) => {
+  cache.updateQuery({ query: SEARCH_SHELF, variables: { id: profileId } }, (cached) => {
     if (!cached?.profile) return;
     const others = cached.profile.shelf.filter((other) => other.id !== entry.id);
     // First, as the API lists the latest change first.
@@ -58,7 +58,7 @@ type Outcome =
   | { kind: 'added'; shelf: ShelfName; text: string }
   | { kind: 'failed'; message: string };
 
-type CachedShelfEntry = NonNullable<SearchShelfData['profile']>['shelf'][number];
+type CachedShelfEntry = NonNullable<SearchShelfQuery['profile']>['shelf'][number];
 
 type Pending =
   | { kind: 'move'; shelf: ShelfName; question: string }
@@ -126,7 +126,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       return setPending({ kind: 'finish' });
     }
     const notice = shelved ? keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) : null;
-    if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: shelved!.book.id });
+    if (notice) return setPending({ kind: 'kept', shelf, notice, bookId: idOfShelvedBook(shelved!.book) });
     const question = moveQuestionFor(shelf);
     if (question) setPending({ kind: 'move', shelf, question });
     else void add(shelf);
@@ -154,7 +154,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     const change = noteChange(client);
     try {
       // Importing the same book twice returns the same id, so retrying is safe.
-      const imported = await client.mutate<{ importBook: { id: string } }>({
+      const imported = await client.mutate({
         mutation: IMPORT_BOOK,
         variables: { sourceId: hit.sourceId },
       });
@@ -164,7 +164,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, () =>
         inTurn(async () => {
           const { saved, made } = await makeMove(client, profileId, bookId, async () => {
-            const { data } = await client.mutate<{ addToShelf: SavedEntry & CachedShelfEntry & MoveState }>({
+            const { data } = await client.mutate({
               mutation: ADD_TO_SHELF,
               variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
             });
@@ -361,7 +361,7 @@ export default function SearchPage() {
     setText(query);
   }
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
-  const searchQuery = useQuery<{ searchBooks: SearchHit[] }>(SEARCH_BOOKS, {
+  const searchQuery = useQuery(SEARCH_BOOKS, {
     variables: { query },
     skip: !query,
     context: NEVER_REREAD,
@@ -373,7 +373,7 @@ export default function SearchPage() {
   useEffect(() => {
     pushedWords.current = null;
   }, [query]);
-  const shelfQuery = useQuery<SearchShelfData>(SEARCH_SHELF, {
+  const shelfQuery = useQuery(SEARCH_SHELF, {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });

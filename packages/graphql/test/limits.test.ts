@@ -1,7 +1,16 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { complexityFromQuery } from '@pothos/plugin-complexity';
-import { graphql, parse, print, type OperationDefinitionNode } from 'graphql';
+import {
+  concatAST,
+  type DocumentNode,
+  getOperationAST,
+  graphql,
+  type OperationDefinitionNode,
+  parse,
+  print,
+  separateOperations,
+} from 'graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@gnl-books/core';
 
@@ -37,19 +46,13 @@ beforeEach(() => {
 });
 
 // Every operation the web app sends, read from its source so this package does not import web code.
-// The queries splice in plain string constants from the same file (`${ENTRY_FIELDS}`), so those are
-// substituted first.
-const webSource = readFileSync(join(__dirname, '../../web/src/queries.ts'), 'utf8');
-const constants = new Map([...webSource.matchAll(/^const (\w+) = `([^`]*)`;/gm)].map(([, name, text]) => [name!, text!]));
-const webOperations = [...webSource.matchAll(/gql`([\s\S]*?)`/g)].map(([, body]) =>
-  parse(
-    body!.replace(/\$\{(\w+)\}/g, (_, name: string) => {
-      const text = constants.get(name);
-      if (text === undefined) throw new Error(`A web query uses \${${name}}, which this test cannot resolve`);
-      return text;
-    }),
-  ),
-);
+const webSource = join(__dirname, '../../web/src');
+const webDocuments = readdirSync(webSource, { recursive: true, encoding: 'utf8' })
+  .filter((file) => file.endsWith('.graphql'))
+  .map((file) => parse(readFileSync(join(webSource, file), 'utf8')));
+// Each operation with the fragments it uses, wherever they are defined.
+const webOperations = Object.values(separateOperations(concatAST(webDocuments)));
+const operationName = (doc: DocumentNode) => getOperationAST(doc)!.name!.value;
 
 // The cost is worked out with the variables coerced, so each required one needs a value of its type.
 const SAMPLE_VALUES: Record<string, unknown> = {
@@ -79,10 +82,10 @@ describe('the web app’s own requests', () => {
     expect(webOperations.length).toBeGreaterThan(25);
   });
 
-  it.each(webOperations.map((doc) => [(doc.definitions[0] as OperationDefinitionNode).name?.value, doc] as const))(
+  it.each(webOperations.map((doc) => [operationName(doc), doc] as const))(
     '%s stays within half of every limit',
     (name, doc) => {
-      const operation = doc.definitions[0] as OperationDefinitionNode;
+      const operation = getOperationAST(doc)!;
       const cost = complexityFromQuery(doc, { schema, ctx: context(), variables: sampleVariables(operation) });
       expect(cost.depth).toBeLessThanOrEqual(QUERY_LIMITS.depth / 2);
       expect(cost.breadth).toBeLessThanOrEqual(QUERY_LIMITS.breadth / 2);
@@ -92,7 +95,7 @@ describe('the web app’s own requests', () => {
 });
 
 it('has room for the reads on the book page’s query', () => {
-  const bookPage = webOperations.find((doc) => (doc.definitions[0] as OperationDefinitionNode).name?.value === 'BookPage')!;
+  const bookPage = webOperations.find((doc) => operationName(doc) === 'BookPage')!;
   expect(print(bookPage)).toContain('reads {');
   const cost = complexityFromQuery(bookPage, { schema, ctx: context(), variables: { id: 'id-1', bookId: 'id-1' } });
   expect(cost.breadth).toBeLessThanOrEqual(QUERY_LIMITS.breadth / 2);

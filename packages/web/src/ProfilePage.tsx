@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import FamilyReading from './FamilyReading.tsx';
 import NotFound from './NotFound.tsx';
-import { PROFILE, type ProfileData } from './queries.ts';
+import { PROFILE } from './queries.ts';
 import ReaderGoal from './ReaderGoal.tsx';
 import ReaderHeader from './ReaderHeader.tsx';
 import RemovalUndo from './RemovalUndo.tsx';
@@ -35,7 +35,7 @@ export default function ProfilePage() {
 function Reader({ profileId }: { profileId: string }) {
   // Show what is cached at once but always ask again: books are added on the search page, where this
   // query is not active, so a refetch from there would not reach it.
-  const { data, error, refetch } = useQuery<ProfileData>(PROFILE, {
+  const { data, error, refetch } = useQuery(PROFILE, {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });

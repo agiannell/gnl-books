@@ -9,11 +9,11 @@ import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import PageHeading from './PageHeading.tsx';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
-import { ADD_MANUAL_BOOK, ADD_TO_SHELF, FAMILY, type FamilyData, type ShelfName } from './queries.ts';
+import { ADD_MANUAL_BOOK, ADD_TO_SHELF, FAMILY, type ShelfName } from './queries.ts';
 import { describeError } from './errors.ts';
 import { READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
-import { type SavedEntry, useCelebration } from './useCelebration.ts';
+import { useCelebration } from './useCelebration.ts';
 
 /** For a book the catalog does not have: type it in and put it on the reader's shelf. */
 export default function ManualAddPage() {
@@ -21,7 +21,7 @@ export default function ManualAddPage() {
   const client = useApolloClient();
   const { search: addressSearch } = useLocation();
   // Cache only: the header already asks for the family.
-  const family = useQuery<FamilyData>(FAMILY, { fetchPolicy: 'cache-only' });
+  const family = useQuery(FAMILY, { fetchPolicy: 'cache-only' });
   const reader = family.data?.family.profiles.find((profile) => profile.id === profileId);
   const [fields, setFields] = useState(EMPTY_BOOK_FIELDS);
   const [invalid, setInvalid] = useState<FieldProblem | null>(null);
@@ -85,17 +85,17 @@ export default function ManualAddPage() {
     try {
       let bookId = saved.current?.key === key ? saved.current.bookId : undefined;
       if (!bookId) {
-        const result = await client.mutate<{ addManualBook: { id: string } }>({
+        const result = await client.mutate({
           mutation: ADD_MANUAL_BOOK,
           variables: { input },
         });
-        bookId = result.data?.addManualBook.id;
+        bookId = result.data?.addManualBook.id ?? undefined;
         if (!bookId) throw new Error('The book could not be saved');
         saved.current = { key, bookId };
       }
       const variables = { profileId, bookId, shelf, ...finishedOn, seenRead: null };
       const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
-        const result = await client.mutate<{ addToShelf: SavedEntry }>({ mutation: ADD_TO_SHELF, variables });
+        const result = await client.mutate({ mutation: ADD_TO_SHELF, variables });
         return result.data!.addToShelf;
       });
       if (celebrating) setFinishedTitle(input.title);

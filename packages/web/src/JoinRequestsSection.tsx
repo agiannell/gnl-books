@@ -9,8 +9,8 @@ import {
   DENY_JOIN_REQUEST,
   SETTINGS_ADULTS,
   SETTINGS_JOIN_REQUESTS,
-  type SettingsJoinRequestsData,
 } from './queries.ts';
+import type { SettingsJoinRequestsQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { scrollWithinSight } from './scrollWithinSight.ts';
 import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';
@@ -18,7 +18,7 @@ import { dropFromCache, useEdit } from './useEdit.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 import { useHeldControl } from './useHeldControl.ts';
 
-type JoinRequest = SettingsJoinRequestsData['family']['joinRequests'][number];
+type JoinRequest = SettingsJoinRequestsQuery['family']['joinRequests'][number];
 type Choice = 'approve' | 'deny';
 
 const ANSWERS = {
@@ -128,7 +128,7 @@ function RequestRow({ request, asking, busy, problem, onAsk, onAnswer }: {
  * family, with the same access to every reader's books, so it says so.
  */
 export default function JoinRequestsSection() {
-  const { data, error, refetch } = useQuery<SettingsJoinRequestsData>(SETTINGS_JOIN_REQUESTS, {
+  const { data, error, refetch } = useQuery(SETTINGS_JOIN_REQUESTS, {
     fetchPolicy: 'cache-and-network',
   });
   const client = useApolloClient();

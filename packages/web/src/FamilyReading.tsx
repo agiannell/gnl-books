@@ -7,9 +7,8 @@ import {
   ADD_TO_SHELF,
   CURRENT_READS,
   type CurrentRead,
-  type CurrentReadsData,
+  idOfShelvedBook,
   PROFILE,
-  type ProfileData,
   type ShelfItem,
   type ShelfName,
 } from './queries.ts';
@@ -36,7 +35,7 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
   const titleId = useId();
 
   async function fetchShelfEntry() {
-    const result = await client.query<ProfileData>({
+    const result = await client.query({
       query: PROFILE,
       variables: { id: profileId },
       fetchPolicy: 'network-only',
@@ -54,8 +53,8 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
     const added = await run(async () => {
       // Adding a shelved book would move it, and this page may be older than the shelf.
       if (await fetchShelfEntry()) return;
-      const variables = { profileId, bookId: book.id, shelf: 'TO_READ', seenRead: null };
-      await client.mutate({ mutation: ADD_TO_SHELF, variables });
+      const bookId = idOfShelvedBook(book);
+      await client.mutate({ mutation: ADD_TO_SHELF, variables: { profileId, bookId, shelf: 'TO_READ', seenRead: null } });
       await fetchShelfEntry();
     });
     if (!added) release();
@@ -111,7 +110,7 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
 }
 
 export default function FamilyReading({ profileId, shelf }: { profileId: string; shelf: ShelfItem[] }) {
-  const { data } = useQuery<CurrentReadsData>(CURRENT_READS, { fetchPolicy: 'cache-and-network' });
+  const { data } = useQuery(CURRENT_READS, { fetchPolicy: 'cache-and-network' });
   const [adding, setAdding] = useState(false);
   const books = data ? othersReads(data.family.currentReads, data.family.profiles, profileId) : [];
   if (books.length === 0) return null;

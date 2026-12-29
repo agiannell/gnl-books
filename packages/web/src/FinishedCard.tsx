@@ -1,4 +1,3 @@
-import { gql } from '@apollo/client';
 import { useApolloClient, useFragment, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from 'react';
@@ -6,7 +5,7 @@ import { Link } from 'react-router';
 import { confettiColor, type GoalStep } from './celebration.ts';
 import { focusBelowHeader, focusClicked, focusIfLost } from './focus.ts';
 import { makeMove } from './moveMade.ts';
-import { ADD_TO_SHELF, type MoveState, NEXT_BOOKS, type NextBooksData, RATE_BOOK } from './queries.ts';
+import { ADD_TO_SHELF, FINISHED_CARD_RATING, idOfShelvedBook, type NextBook, NEXT_BOOKS, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation } from './ui.tsx';
@@ -20,12 +19,6 @@ const PIECES = Array.from({ length: 36 }, (_, index) => ({
   left: `${(index * 37) % 98}%`,
   animationDelay: `${(index % 9) * 60}ms`,
 }));
-
-const RATING = gql`
-  fragment FinishedCardRating on ShelfEntry {
-    rating
-  }
-`;
 
 function Confetti({ color }: { color: string | null }) {
   const dark = useDarkMode();
@@ -59,8 +52,8 @@ function GoalMove({ goal: { year, target, from, to, reached }, hidden }: { goal:
 }
 
 function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn }) {
-  const { data, complete } = useFragment<{ rating: number | null }>({
-    fragment: RATING,
+  const { data, complete } = useFragment({
+    fragment: FINISHED_CARD_RATING,
     from: { __typename: 'ShelfEntry', id: entryId },
   });
   const { sending, saved, problem, save } = useSave<number>(inTurn);
@@ -89,11 +82,6 @@ function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn }) {
   );
 }
 
-interface NextBook {
-  id: string;
-  title: string;
-}
-
 function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: string; inTurn: InTurn }) {
   const client = useApolloClient();
   const { run, error } = useEdit(inTurn);
@@ -116,9 +104,12 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
 
   async function start() {
     const worked = await run(async (change) => {
-      const { made } = await makeMove(client, profileId, book.id, async () => {
-        const variables = { profileId, bookId: book.id, shelf: 'CURRENTLY_READING', seenRead: null };
-        const { data } = await client.mutate<{ addToShelf: MoveState & { id: string } }>({ mutation: ADD_TO_SHELF, variables });
+      const bookId = idOfShelvedBook(book);
+      const { made } = await makeMove(client, profileId, bookId, async () => {
+        const { data } = await client.mutate({
+          mutation: ADD_TO_SHELF,
+          variables: { profileId, bookId, shelf: 'CURRENTLY_READING', seenRead: null },
+        });
         return data!.addToShelf;
       });
       undo.offerUndo(made, change);
@@ -183,7 +174,7 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
 }
 
 function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn }) {
-  const { data, error } = useQuery<NextBooksData>(NEXT_BOOKS, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
+  const { data, error } = useQuery(NEXT_BOOKS, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
   // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
   const [shown, setShown] = useState<NextBook[] | null>(null);
   // The shelf comes newest first.
