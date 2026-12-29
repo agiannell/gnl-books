@@ -47,9 +47,11 @@ const {
   addRead,
   updateRead,
   removeRead,
+  undoMove,
   listAccounts,
   removeAccount,
 } = vi.hoisted(() => ({
+  undoMove: vi.fn(),
   listProgressDays: vi.fn(),
   readAgain: vi.fn(),
   stopReadingAgain: vi.fn(),
@@ -147,6 +149,7 @@ vi.mock('@gnl-books/core', async () => {
     addRead,
     updateRead,
     removeRead,
+    undoMove,
     listAccounts,
     removeAccount,
   };
@@ -164,6 +167,7 @@ import {
   StartAfterFinishError,
   TooManyReadsError,
   ReadConflictError,
+  UndoRejectedError,
   LastProfileError,
   TooManyFamiliesError,
   TooManyJoinRequestsError,
@@ -242,6 +246,7 @@ beforeEach(() => {
   addRead.mockReset();
   updateRead.mockReset();
   removeRead.mockReset();
+  undoMove.mockReset();
   listAccounts.mockReset();
   removeAccount.mockReset();
   books.search.mockReset();
@@ -1159,6 +1164,82 @@ describe('reads', () => {
   it('does not dress an unexpected failure up as a user error', async () => {
     removeRead.mockRejectedValue(new Error('connection reset'));
     expect((await send('removeRead(readId: "r-1")')).errors?.[0]?.extensions?.code).toBeUndefined();
+  });
+});
+
+describe('undoMove', () => {
+  const family = { familyId: 'family-1' };
+  const entryId = '11111111-1111-4111-8111-111111111111';
+  const readId = '22222222-2222-4222-8222-222222222222';
+  const before = `{ shelf: READ, dateRead: "2026-02-14", currentPage: 7, reads: [{ id: "${readId}", dateRead: "2026-02-14" }] }`;
+  const after = '{ shelf: TO_READ, reads: [] }';
+  const undo = (args: { id?: string; before?: string; after?: string } = {}) =>
+    `mutation { undoMove(shelfEntryId: "${args.id ?? entryId}", before: ${args.before ?? before}, after: ${args.after ?? after}) { id } }`;
+  const codeOf = async (source: string, context: Partial<Context> = family) =>
+    (await run(source, context)).errors?.[0]?.extensions?.code;
+
+  it('passes both states to core, within the caller’s family, with what was left out as null', async () => {
+    undoMove.mockResolvedValue({ id: entryId });
+
+    expect((await run(undo(), family)).data).toEqual({ undoMove: { id: entryId } });
+    expect(undoMove).toHaveBeenCalledExactlyOnceWith(
+      db,
+      'family-1',
+      entryId,
+      {
+        shelf: 'read',
+        dateStarted: null,
+        dateRead: '2026-02-14',
+        currentPage: 7,
+        reads: [{ id: readId, dateStarted: null, dateRead: '2026-02-14' }],
+      },
+      { shelf: 'to-read', dateStarted: null, dateRead: null, currentPage: null, reads: [] },
+    );
+  });
+
+  it('is FORBIDDEN before there is a family, without touching the database', async () => {
+    expect(await codeOf(undo(), {})).toBe('FORBIDDEN');
+    expect(undoMove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an entry id that is not a UUID', undo({ id: 'e-1' })],
+    ['a read id that is not a UUID', undo({ before: '{ shelf: READ, reads: [{ id: "r-1" }] }' })],
+    ['a day that does not exist', undo({ before: '{ shelf: READ, dateStarted: "2026-02-30", reads: [] }' })],
+    ['a date that is not one', undo({ after: '{ shelf: READ, dateRead: "yesterday", reads: [] }' })],
+    ['a read with a date that is not one', undo({ before: `{ shelf: READ, reads: [{ id: "${readId}", dateRead: "" }] }` })],
+    ['a page below zero', undo({ before: '{ shelf: TO_READ, currentPage: -1, reads: [] }' })],
+    ['a page past the last one', undo({ before: '{ shelf: TO_READ, currentPage: 100001, reads: [] }' })],
+    ['more reads than a book can have', undo({ before: `{ shelf: READ, reads: [${`{ id: "${readId}" }`.repeat(101)}] }` })],
+  ])('refuses %s as BAD_USER_INPUT, without touching the database', async (_name, source) => {
+    expect(await codeOf(source)).toBe('BAD_USER_INPUT');
+    expect(undoMove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unknown shelf', undo({ before: '{ shelf: LENT, reads: [] }' })],
+    ['a page that is not whole', undo({ before: '{ shelf: TO_READ, currentPage: 1.5, reads: [] }' })],
+  ])('refuses %s before any resolver', async (_name, source) => {
+    expect((await run(source, family)).errors).toBeDefined();
+    expect(undoMove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a book changed since', new ReadConflictError('changed'), 'CONFLICT'],
+    ['what no move does', new UndoRejectedError(), 'BAD_USER_INPUT'],
+    ['a future date', new DateInFutureError(), 'BAD_USER_INPUT'],
+    ['a start after the finish', new StartAfterFinishError('2026-02-15', '2026-02-14', 'both'), 'BAD_USER_INPUT'],
+    ['a page past the end of the book', new ProgressRejectedError('This book has 10 pages'), 'BAD_USER_INPUT'],
+    ['too many reads', new TooManyReadsError(), 'LIMIT_REACHED'],
+  ])('reports %s with its message', async (_name, error, code) => {
+    undoMove.mockRejectedValue(error);
+    const result = await run(undo(), family);
+    expect(result.errors?.[0]).toMatchObject({ message: error.message, extensions: { code } });
+  });
+
+  it('is NOT_FOUND for what is not the family’s', async () => {
+    undoMove.mockResolvedValue(undefined);
+    expect(await codeOf(undo())).toBe('NOT_FOUND');
   });
 });
 

@@ -145,6 +145,14 @@ describe('SearchPage', () => {
     await waitFor(() => expect(api.calls.filter((c) => c.operationName === 'SearchBooks')).toHaveLength(2));
   });
 
+  it('shows that it is searching while the same words are asked again', async () => {
+    renderAt('/p/p-2/search', { SearchBooks: [results(hit('s-1')), () => new Promise(() => {})] });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('Searching…')).toBeTruthy();
+  });
+
   it('names the words that were searched, not what has been typed since', async () => {
     renderAt('/p/p-2/search', { SearchBooks: results() });
     const user = await search('  zzzz  ');

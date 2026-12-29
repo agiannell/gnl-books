@@ -23,7 +23,7 @@ export interface Celebration {
 
 const LONGEST_WAIT_MS = 1000;
 
-const giveUpAfter = <Answer>(milliseconds: number, read: Promise<Answer | null>) =>
+export const giveUpAfter = <Answer>(milliseconds: number, read: Promise<Answer | null>) =>
   Promise.race([read, new Promise<null>((resolve) => setTimeout(resolve, milliseconds, null))]);
 
 // A failed read answers null, so neither one may win the race with that while the other can still answer.

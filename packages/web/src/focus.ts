@@ -31,3 +31,8 @@ export const focusBelowHeader = (element: HTMLElement | null) => {
   element?.focus({ preventScroll: true });
   element?.scrollIntoView({ block: 'nearest' });
 };
+
+// For a button that has just been hidden, which keeps the focus until the browser next draws.
+export function focusIfLost(target: HTMLElement | null, hidden: Element | null) {
+  if (document.activeElement === hidden || document.activeElement === document.body) focusBelowHeader(target);
+}

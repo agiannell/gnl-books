@@ -209,7 +209,7 @@ describe('BookPage', () => {
       expect(finished.getAttribute('aria-disabled')).toBe('true');
       await user.click(finished);
       await user.click(screen.getByRole('button', { name: 'Want to read' }));
-      expect(names(api)).toEqual(['BookPage', 'AddToShelf']);
+      expect(names(api)).toEqual(['BookPage', 'EntryBeforeMove', 'AddToShelf']);
     });
 
     it.each(['Save page', 'I finished it', 'Want to read'])('leave “%s” on while a rating is saved', async (name) => {
@@ -808,7 +808,7 @@ describe('BookPage', () => {
     it('sends one move however often it is pressed while it saves', async () => {
       const { api, user, button } = await start(() => new Promise(() => {}));
       await user.click(button);
-      expect(names(api)).toEqual(['BookPage', 'AddToShelf']);
+      expect(names(api)).toEqual(['BookPage', 'EntryBeforeMove', 'AddToShelf']);
     });
 
     it('closes a finish question that was open', async () => {

@@ -5,16 +5,19 @@ import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { NEVER_REREAD } from './apollo.ts';
+import { noteChange } from './changes.ts';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion from './FinishQuestion.tsx';
 import { seriesLabel } from './format.ts';
+import { makeMove } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import {
   ADD_TO_SHELF,
   IMPORT_BOOK,
+  type MoveState,
   SEARCH_BOOKS,
   SEARCH_SHELF,
   type SearchHit,
@@ -24,8 +27,12 @@ import {
 import Question from './Question.tsx';
 import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
+import { turnsFor } from './turns.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
+import UndoLine from './UndoLine.tsx';
 import { type SavedEntry, useCelebration } from './useCelebration.ts';
+import { useEdit } from './useEdit.ts';
+import { undoneMessage, useUndo } from './useUndo.ts';
 import YearAndPages from './YearAndPages.tsx';
 
 // Matches the API's limit on a search.
@@ -47,7 +54,10 @@ function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedS
 }
 
 /** What happened the last time a button on this hit was pressed. */
-type Outcome = { kind: 'adding' } | { kind: 'added'; text: string } | { kind: 'failed'; message: string };
+type Outcome =
+  | { kind: 'adding' }
+  | { kind: 'added'; shelf: ShelfName; text: string }
+  | { kind: 'failed'; message: string };
 
 type CachedShelfEntry = NonNullable<SearchShelfData['profile']>['shelf'][number];
 
@@ -78,6 +88,11 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const title = useRef<HTMLDivElement>(null);
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const shelfButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
+  const inTurn = turnsFor(client);
+  const { run } = useEdit(inTurn);
+  const undo = useUndo(profileId, run);
+  const cardPlace = useRef<HTMLDivElement>(null);
+  const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const currentShelf = shelved?.shelf;
   const seriesText = seriesLabel(hit);
 
@@ -107,7 +122,8 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
 
   function choose(shelf: ShelfName) {
     if (shelf === 'READ' && currentShelf !== 'CURRENTLY_READING') {
-      setOutcome(null);
+      // Asking is not yet a change, so a message with an Undo, or with why it failed, stays.
+      if (!undo.available && !undo.problem) setOutcome(null);
       return setPending({ kind: 'finish' });
     }
     const notice = shelved ? keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) : null;
@@ -134,6 +150,9 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     card.current?.focus();
     setPending(null);
     setOutcome({ kind: 'adding' });
+    setKeptHeight(null);
+    undo.forget();
+    const change = noteChange(client);
     try {
       // Importing the same book twice returns the same id, so retrying is safe.
       const imported = await client.mutate<{ importBook: { id: string } }>({
@@ -142,21 +161,55 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
       });
       const bookId = imported.data?.importBook.id;
       if (!bookId) throw new Error('The book could not be saved');
-      const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
-        const saved = await client.mutate<{ addToShelf: SavedEntry & CachedShelfEntry }>({
-          mutation: ADD_TO_SHELF,
-          variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
-        });
-        keepOnCachedShelf(client.cache, profileId, saved.data!.addToShelf);
-        return saved.data!.addToShelf;
-      });
-      setOutcome(celebrating ? null : { kind: 'added', text: done });
+      let undoable = false;
+      const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, () =>
+        inTurn(async () => {
+          const { saved, made } = await makeMove(client, profileId, bookId, async () => {
+            const { data } = await client.mutate<{ addToShelf: SavedEntry & CachedShelfEntry & MoveState }>({
+              mutation: ADD_TO_SHELF,
+              variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
+            });
+            keepOnCachedShelf(client.cache, profileId, data!.addToShelf);
+            return data!.addToShelf;
+          });
+          undo.offerUndo(made, change);
+          undoable = made !== null;
+          return saved;
+        }),
+      );
+      setOutcome(celebrating && !undoable ? null : { kind: 'added', shelf, text: done });
     } catch (error) {
       setOutcome({ kind: 'failed', message: describeError(error) });
       // The save may have reached the server even though the reply did not.
       reloadShelf();
     }
   }
+
+  const added = outcome?.kind === 'added' ? outcome : null;
+  const moveMessage =
+    added && undo.offered && shelved?.shelf === (undo.undone ?? added.shelf)
+      ? undo.undone
+        ? undoneMessage(undo.undone)
+        : added.text
+      : null;
+
+  // The card goes as its move is undone, and nothing may slide into its place under a second press.
+  async function undoFromCard() {
+    setKeptHeight(cardPlace.current?.offsetHeight ?? null);
+    const worked = await undo.undo();
+    if (worked === null) return;
+    if (worked) closeCelebration();
+    else setKeptHeight(null);
+  }
+
+  const moveLine = (
+    <UndoLine
+      message={moveMessage}
+      undo={undo.offered ? undo : null}
+      onPress={celebration ? () => void undoFromCard() : undefined}
+    />
+  );
+  const showsCardPlace = celebration !== null || keptHeight !== null;
 
   return (
     <li>
@@ -202,7 +255,15 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     variant="soft"
                     disabled={!hit.sourceId || !shelfLoaded || outcome?.kind === 'adding' || shelf === currentShelf}
                     aria-expanded={moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined}
-                    onClick={() => (pending?.kind === 'move' && pending.shelf === shelf ? cancel() : choose(shelf))}
+                    // Not `disabled`, which would drop the focus of someone who goes to a button meanwhile.
+                    aria-disabled={undo.undoing || undefined}
+                    data-disabled={undo.undoing || undefined}
+                    onClick={() => {
+                      // The shelf on screen may be the one being undone.
+                      if (undo.undoing) return;
+                      if (pending?.kind === 'move' && pending.shelf === shelf) cancel();
+                      else choose(shelf);
+                    }}
                   >
                     {SHELF_NAMES[shelf]}
                   </Button>
@@ -215,6 +276,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     question={pending.question}
                     yes="Move it"
                     no="Cancel"
+                    yesUnavailable={undo.undoing}
                     onYes={() => void add(pending.shelf)}
                     onNo={cancel}
                   />
@@ -237,25 +299,33 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   </Flex>
                 </Flex>
               )}
-              {pending?.kind === 'finish' && <FinishQuestion firstChoice={firstChoice} onAnswer={finish} onCancel={cancel} />}
+              {pending?.kind === 'finish' && (
+                <FinishQuestion firstChoice={firstChoice} disabled={undo.undoing} onAnswer={finish} onCancel={cancel} />
+              )}
               {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
-              {outcome?.kind === 'added' && <Status>{outcome.text}</Status>}
+              {!showsCardPlace && undo.offered && moveLine}
+              {added && !undo.offered && !celebration && <Status>{added.text}</Status>}
               {outcome?.kind === 'failed' && <Alert>{outcome.message}</Alert>}
             </Flex>
           </div>
         </div>
         {/* Below the row, not beside the cover, where a phone leaves it too narrow. */}
-        {celebration && (
-          <Flex direction="column" mt="3">
-            <FinishedCard
-              title={hit.title}
-              celebration={celebration}
-              onClose={() => {
-                closeCelebration();
-                title.current?.focus({ preventScroll: true });
-                title.current?.scrollIntoView({ block: 'nearest' });
-              }}
-            />
+        {showsCardPlace && (
+          <Flex ref={cardPlace} className="kept-place" direction="column" mt="3" style={{ height: keptHeight ?? undefined }}>
+            {celebration ? (
+              <FinishedCard
+                title={hit.title}
+                celebration={celebration}
+                confirmation={undo.offered && moveLine}
+                onClose={() => {
+                  closeCelebration();
+                  title.current?.focus({ preventScroll: true });
+                  title.current?.scrollIntoView({ block: 'nearest' });
+                }}
+              />
+            ) : (
+              moveLine
+            )}
           </Flex>
         )}
       </Card>

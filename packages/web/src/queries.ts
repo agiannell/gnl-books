@@ -146,6 +146,38 @@ export const BOOK_PAGE = gql`
   }
 `;
 
+// So that undoing a move puts back what was there then, not what the page last saw.
+export const ENTRY_BEFORE_MOVE = gql`
+  query EntryBeforeMove($id: ID!) {
+    profile(id: $id) {
+      id
+      shelf {
+        id
+        shelf
+        dateStarted
+        dateRead
+        currentPage
+        reads {
+          id
+          dateStarted
+          dateRead
+        }
+        book {
+          id
+        }
+      }
+    }
+  }
+`;
+
+export const UNDO_MOVE = gql`
+  mutation UndoMove($shelfEntryId: ID!, $before: MoveStateInput!, $after: MoveStateInput!) {
+    undoMove(shelfEntryId: $shelfEntryId, before: $before, after: $after) {
+      ${ENTRY_FIELDS}
+    }
+  }
+`;
+
 export const READING_PROGRESS = gql`
   query ReadingProgress($shelfEntryId: ID!) {
     readingProgress(shelfEntryId: $shelfEntryId) {
@@ -722,6 +754,18 @@ export interface Read {
   id: string;
   dateStarted: string | null;
   dateRead: string | null;
+}
+
+export interface MoveState {
+  shelf: ShelfName;
+  dateStarted: string | null;
+  dateRead: string | null;
+  currentPage: number | null;
+  reads: Read[];
+}
+
+export interface EntryBeforeMoveData {
+  profile: { id: string; shelf: (MoveState & { id: string; book: { id: string } })[] } | null;
 }
 
 /** One entry on the book page: what can be edited, and the book it is about. */
