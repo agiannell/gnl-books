@@ -11,6 +11,7 @@ import { errorFields, writeLog } from './log';
 export const isRetryable = isOCCError;
 
 export interface RetryOptions {
+  alsoRetry?: (error: unknown) => boolean;
   /** Total attempts including the first. */
   maxAttempts?: number;
   baseDelayMs?: number;
@@ -30,6 +31,7 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
  */
 export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions = {}): Promise<T> {
   const {
+    alsoRetry = () => false,
     maxAttempts = 5,
     baseDelayMs = 50,
     maxDelayMs = 2000,
@@ -41,7 +43,7 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
     try {
       return await fn();
     } catch (err) {
-      if (!isRetryable(err)) throw err;
+      if (!isRetryable(err) && !alsoRetry(err)) throw err;
       const conflict = { attempt, error: { code: errorFields(err).code } };
       if (attempt >= maxAttempts) {
         writeLog('warn', 'db_retry_exhausted', conflict);
