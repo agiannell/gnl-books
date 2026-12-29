@@ -1,11 +1,7 @@
-/**
- * Start and finish dates can be known to the year, month or day. The database keeps the first
- * day with a precision beside it, and everything else uses `1998`, `1998-06` or `1998-06-14`.
- */
+// As text, a start or finish date is `1998`, `1998-06` or `1998-06-14`.
 import { sql, type RawBuilder } from 'kysely';
 import type { Reads } from './schema';
 
-// Null means a full date.
 type Precision = Reads['date_read_precision'];
 
 interface StoredDates {
@@ -35,7 +31,7 @@ const precisionOf = (date: string): Precision => {
   return date.length === 'YYYY'.length ? 'year' : 'month';
 };
 
-/** A date as text, or a SQL expression for a full one. */
+// A SQL expression must give a full date.
 type DateToStore = string | RawBuilder<string> | null;
 
 const toColumns = (date: DateToStore) =>
@@ -60,7 +56,6 @@ export const startedUnlessSet = (today: RawBuilder<string>) => ({
 
 type AllOrNone<Columns> = Columns | { [Column in keyof Columns]?: never };
 
-/** For an update that may leave a date alone: one it sets comes with its precision. */
 export type DateColumns = AllOrNone<ReturnType<typeof startColumns> | ReturnType<typeof startedUnlessSet>> &
   AllOrNone<ReturnType<typeof finishColumns>>;
 
