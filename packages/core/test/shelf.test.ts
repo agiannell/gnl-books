@@ -106,11 +106,12 @@ function fakeDb(...script: Attempt[]) {
       if (sql.includes('from "books"')) return rows({ id: bookId });
       if (sql.includes(' as later')) return rows({ later: current.dateIsLater ?? false });
       if (sql.startsWith('insert into "progress_events"')) return rows();
+      // The one query for a book's entry, removed or not.
+      if (sql.includes('"e"."removed_at" from')) {
+        return current.existing ? rows({ id: entryId, shelf: current.existing, removed_at: null, ...recorded }) : rows();
+      }
       if (sql.includes('from "shelf_entries" as "e"')) {
         return rows({ id: entryId, shelf: current.existing, series_position: null, pages: null, ...recorded });
-      }
-      if (sql.includes('from "shelf_entries"')) {
-        return current.existing ? rows({ id: entryId, shelf: current.existing, ...recorded }) : rows();
       }
       throw new Error(`unexpected query: ${sql}`);
     },

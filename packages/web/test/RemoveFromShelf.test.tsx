@@ -117,7 +117,7 @@ describe('removing a book from a shelf', () => {
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       expect(c.getByText(/Remove “Dog Man” from Sam’s shelf\?/)).toBeTruthy();
       expect(c.getByText(/rating, review and reading history go too/)).toBeTruthy();
-      expect(c.getByText(/cannot be undone/)).toBeTruthy();
+      expect(c.getByText(/but not later/)).toBeTruthy();
       expect(operations(r)).toEqual(['BookPage']);
     });
 
@@ -127,7 +127,7 @@ describe('removing a book from a shelf', () => {
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       await user.click(c.getByRole('button', { name: 'Keep it' }));
-      expect(c.queryByText(/cannot be undone/)).toBeNull();
+      expect(c.queryByText(/but not later/)).toBeNull();
       expect(c.getByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
       expect(operations(r)).toEqual(['BookPage']);
     });
@@ -151,7 +151,7 @@ describe('removing a book from a shelf', () => {
       const { r, c, opener, user } = await openUnlocked();
       opener.focus();
       await user.keyboard('{Enter}{Enter}');
-      expect(document.activeElement).toBe(c.getByRole('group', { name: /cannot be undone/ }));
+      expect(document.activeElement).toBe(c.getByRole('group', { name: /but not later/ }));
       expect(operations(r)).toEqual(['BookPage']);
     });
 
@@ -288,13 +288,13 @@ describe('removing a book from a shelf', () => {
       const user = userEvent.setup();
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
-      expect(c.getByText(/cannot be undone/)).toBeTruthy();
+      expect(c.getByText(/but not later/)).toBeTruthy();
       act(() => r.session.set(null));
       expect(await c.findByRole('link', { name: 'Go to Settings' })).toBeTruthy();
-      expect(c.queryByText(/cannot be undone/)).toBeNull();
+      expect(c.queryByText(/but not later/)).toBeNull();
       act(() => r.session.set({ token: 'parent', expiresAt: future() }));
       expect(await c.findByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
-      expect(c.queryByText(/cannot be undone/)).toBeNull();
+      expect(c.queryByText(/but not later/)).toBeNull();
     });
   });
 

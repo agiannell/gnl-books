@@ -48,10 +48,12 @@ const {
   updateRead,
   removeRead,
   undoMove,
+  undoRemoval,
   listAccounts,
   removeAccount,
 } = vi.hoisted(() => ({
   undoMove: vi.fn(),
+  undoRemoval: vi.fn(),
   listProgressDays: vi.fn(),
   readAgain: vi.fn(),
   stopReadingAgain: vi.fn(),
@@ -150,6 +152,7 @@ vi.mock('@gnl-books/core', async () => {
     updateRead,
     removeRead,
     undoMove,
+    undoRemoval,
     listAccounts,
     removeAccount,
   };
@@ -168,6 +171,7 @@ import {
   TooManyReadsError,
   ReadConflictError,
   UndoRejectedError,
+  UndoRemovalRejectedError,
   LastProfileError,
   TooManyFamiliesError,
   TooManyJoinRequestsError,
@@ -247,6 +251,7 @@ beforeEach(() => {
   updateRead.mockReset();
   removeRead.mockReset();
   undoMove.mockReset();
+  undoRemoval.mockReset();
   listAccounts.mockReset();
   removeAccount.mockReset();
   books.search.mockReset();
@@ -1240,6 +1245,32 @@ describe('undoMove', () => {
   it('is NOT_FOUND for what is not the family’s', async () => {
     undoMove.mockResolvedValue(undefined);
     expect(await codeOf(undo())).toBe('NOT_FOUND');
+  });
+});
+
+describe('undoRemoval', () => {
+  const family = { familyId: 'family-1' };
+  const undo = 'mutation { undoRemoval(profileId: "p-1", bookId: "b-1", shelfEntryId: "e-1") { id } }';
+
+  it('puts the entry back within the caller’s family, without the PIN', async () => {
+    undoRemoval.mockResolvedValue({ id: 'e-1' });
+
+    expect((await run(undo, family)).data).toEqual({ undoRemoval: { id: 'e-1' } });
+    expect(undoRemoval).toHaveBeenCalledExactlyOnceWith(db, 'family-1', 'p-1', 'b-1', 'e-1');
+  });
+
+  it('is FORBIDDEN before there is a family, without touching the database', async () => {
+    expect((await run(undo)).errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    expect(undoRemoval).not.toHaveBeenCalled();
+  });
+
+  it('reports a refusal as CONFLICT with its message', async () => {
+    undoRemoval.mockRejectedValue(new UndoRemovalRejectedError('This book can no longer be put back'));
+    const result = await run(undo, family);
+    expect(result.errors?.[0]).toMatchObject({
+      message: 'This book can no longer be put back',
+      extensions: { code: 'CONFLICT' },
+    });
   });
 });
 

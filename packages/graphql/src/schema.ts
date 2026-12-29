@@ -53,6 +53,8 @@ import {
   ReadConflictError,
   undoMove,
   UndoRejectedError,
+  undoRemoval,
+  UndoRemovalRejectedError,
   updateRead,
   isUuid,
   MAX_READS,
@@ -343,7 +345,7 @@ const MoveStateInput = builder.inputType('MoveStateInput', {
   }),
 });
 
-const conflict = (error: ReadConflictError) => new GraphQLError(error.message, { extensions: { code: 'CONFLICT' } });
+const conflict = (error: Error) => new GraphQLError(error.message, { extensions: { code: 'CONFLICT' } });
 
 ShelfEntryRef.implement({
   fields: (t) => ({
@@ -601,7 +603,7 @@ async function changedEntry(change: () => Promise<ShelfEntry | undefined>, missi
   try {
     entry = await change();
   } catch (error) {
-    if (error instanceof ReadConflictError) throw conflict(error);
+    if (error instanceof ReadConflictError || error instanceof UndoRemovalRejectedError) throw conflict(error);
     if (error instanceof TooManyReadsError) {
       throw new GraphQLError(error.message, { extensions: { code: 'LIMIT_REACHED' } });
     }
@@ -1171,7 +1173,7 @@ builder.mutationType({
     }),
 
     // Takes a book off a profile's shelf, with its reading history. Parent-only
-    // (deleting is behind the PIN, see PLAN.md); the book itself stays in the library.
+    // (removing is behind the PIN, see PLAN.md); the book itself stays in the library.
     removeFromShelf: t.boolean({
       authScopes: { isParent: true },
       args: { shelfEntryId: t.arg.id() },
@@ -1181,6 +1183,17 @@ builder.mutationType({
         }
         return true;
       },
+    }),
+
+    // No PIN, as it only puts back what was there.
+    undoRemoval: t.field({
+      type: ShelfEntryRef,
+      authScopes: { inFamily: true },
+      args: { profileId: t.arg.id(), bookId: t.arg.id(), shelfEntryId: t.arg.id() },
+      resolve: (_root, args, ctx) =>
+        changedEntry(() =>
+          undoRemoval(ctx.db, ctx.familyId!, String(args.profileId), String(args.bookId), String(args.shelfEntryId)),
+        ),
     }),
 
     // One profile's whole shelf as a Goodreads import file. Parent-only (see

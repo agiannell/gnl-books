@@ -454,21 +454,34 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       });
     });
 
-    it('leaves no read behind when a book is removed as one is added', async () => {
+    it('keeps a book off the shelf when it is removed as a read is added', async () => {
       await pairs(async () => {
         const f = await read();
-        await Promise.all([addRead(db, f.familyId, f.entry.id, {}), removeEntry(db, f.familyId, f.entry.id)]);
+        const [added] = await Promise.all([addRead(db, f.familyId, f.entry.id, {}), removeEntry(db, f.familyId, f.entry.id)]);
         expect(await listShelf(db, f.familyId, f.kidId)).toEqual([]);
-        expect(await rowsOf(f.entry.id)).toEqual([]);
+        expect(await rowsOf(f.entry.id)).toHaveLength(added ? 2 : 1);
       });
     });
   });
 
-  it('removes a book with more reads than one batch', async () => {
+  // Removed over a day ago, and so deleted by the family's next removal.
+  const removedLongAgo = async (f: Reader & { entry: { id: string } }) => {
+    await removeEntry(db, f.familyId, f.entry.id);
+    await db
+      .updateTable('shelf_entries')
+      .set({ removed_at: sql<Date>`now() - interval '2 days'` })
+      .where('id', '=', f.entry.id)
+      .execute();
+    const other = await shelve(f, 'to-read');
+    return () => removeEntry(db, f.familyId, other.id);
+  };
+
+  it('deletes a removed book with more reads than one batch', async () => {
     const f = await read();
     const rows = Array.from({ length: CHILD_DELETE_BATCH + 200 }, () => ({ id: randomUUID(), shelf_entry_id: f.entry.id }));
     await db.insertInto('reads').values(rows).execute();
-    expect(await removeEntry(db, f.familyId, f.entry.id)).toBe(true);
+    const removeNext = await removedLongAgo(f);
+    await removeNext();
     expect(await rowsOf(f.entry.id)).toEqual([]);
   });
 
@@ -531,11 +544,19 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       ['a finish with a new date', (f: Awaited<ReturnType<typeof legacy>>) => finishEntry(db, f.familyId, f.entry.id, { dateRead: '2025-02-02' }), 1],
       ['reading it again', (f: Awaited<ReturnType<typeof legacy>>) => readAgain(db, f.familyId, f.entry.id), 1],
       ['a move off Read', (f: Awaited<ReturnType<typeof legacy>>) => move(f, 'to-read'), 0],
-      ['the book’s removal', (f: Awaited<ReturnType<typeof legacy>>) => removeEntry(db, f.familyId, f.entry.id), 0],
+      // The one read stays for an undo.
+      ['the book’s removal', (f: Awaited<ReturnType<typeof legacy>>) => removeEntry(db, f.familyId, f.entry.id), 1],
     ])('never leave a second read after %s during the copy', async (_name, change, expected) => {
       const f = await legacy({ dateRead: '2025-01-05' });
       await duringCopy(() => change(f));
       expect(await rowsOf(f.entry.id)).toHaveLength(expected);
+    });
+
+    it('leave no read behind when a removed book is deleted during the copy', async () => {
+      const f = await legacy({ dateRead: '2025-01-05' });
+      const removeNext = await removedLongAgo(f);
+      await duringCopy(removeNext);
+      expect(await rowsOf(f.entry.id)).toEqual([]);
     });
 
     it('add one read when a book is finished as they run', async () => {

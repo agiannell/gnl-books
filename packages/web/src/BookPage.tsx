@@ -919,7 +919,9 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         readerName={data.profile.name}
         inTurn={inTurn}
         onLeavingCache={() => setRemoving(true)}
-        onRemoved={() => navigate(`/p/${profileId}`)}
+        onRemoved={() =>
+          navigate(`/p/${profileId}`, { state: { removed: { entryId: entry.id, bookId: book.id, title: book.title } } })
+        }
       />
 
       <Flex>
