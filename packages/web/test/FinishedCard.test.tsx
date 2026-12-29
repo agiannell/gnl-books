@@ -9,7 +9,7 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { routes } from '../src/routes.tsx';
 import { dayBox, findInPanel, openDayBox, region } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
-import { finishDay, finishGoal, finishReads, TODAY } from './finishReads.ts';
+import { finishDay, finishGoal, finishReads, nextBooks, TODAY } from './finishReads.ts';
 import { noProgress } from './noProgress.ts';
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
@@ -67,13 +67,13 @@ const onShelf = (id: string, title: string, over: Record<string, unknown>) => ({
 
 const waiting = (id: string, title: string) => onShelf(id, title, { shelf: 'TO_READ', dateRead: null });
 
-const bookPage = (entry: Record<string, unknown> = {}, others: unknown[] = []) => ({
+const bookPage = (entry: Record<string, unknown> = {}) => ({
   data: {
     profile: {
       __typename: 'Profile',
       id: 'p-2',
       name: 'Sam',
-      shelf: [onShelf('1', 'Dog Man', { shelf: 'CURRENTLY_READING', dateRead: null, ...entry }), ...others],
+      entry: onShelf('1', 'Dog Man', { shelf: 'CURRENTLY_READING', dateRead: null, ...entry }),
     },
   },
 });
@@ -106,7 +106,12 @@ const moveBack = async (user: ReturnType<typeof userEvent.setup>, shelf: string)
 };
 
 const finished = async (handlers: Parameters<typeof fakeApi>[0] = {}, entry: { rating?: number; shelf?: string } = {}, others: unknown[] = []) => {
-  const page = renderAt(PATH, { BookPage: bookPage(entry, others), FinishBook: finishing({ rating: entry.rating ?? null }), ...handlers });
+  const page = renderAt(PATH, {
+    BookPage: bookPage(entry),
+    NextBooks: nextBooks(...others),
+    FinishBook: finishing({ rating: entry.rating ?? null }),
+    ...handlers,
+  });
   await finishIt(page.user);
   await heading();
   return page;
@@ -515,7 +520,7 @@ describe('the card for a finished book', () => {
 
     it('offers the first three from Want to read, in the shelf’s order', async () => {
       await finished({}, {}, four);
-      const buttons = (await card()).getAllByRole('button', { name: /start reading/i });
+      const buttons = await (await card()).findAllByRole('button', { name: /start reading/i });
       expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
         'Start reading Second',
         'Start reading Third',
@@ -523,9 +528,45 @@ describe('the card for a finished book', () => {
       ]);
     });
 
+    it('asks for Want to read only once the card opens', async () => {
+      const page = renderAt(PATH, { BookPage: bookPage(), NextBooks: nextBooks(...four), FinishBook: finishing() });
+      await screen.findByRole('button', { name: 'I finished it' });
+      expect(sent(page.api, 'NextBooks')).toHaveLength(0);
+      await finishIt(page.user);
+      await screen.findByRole('button', { name: 'Start reading Second' });
+      expect(page.api.variables[page.api.calls.findIndex((call) => call.operationName === 'NextBooks')]).toEqual({ id: 'p-2' });
+    });
+
+    it('shows the card without waiting for the next books, and offers nothing meanwhile', async () => {
+      await finished({ NextBooks: never });
+      const shown = await card();
+      expect(shown.getByRole('button', { name: '1 star' })).toBeTruthy();
+      expect(shown.queryByRole('button', { name: /start reading/i })).toBeNull();
+      expect(shown.queryByRole('link', { name: 'Find a book' })).toBeNull();
+    });
+
+    it('keeps a place for them before they arrive', async () => {
+      await finished({ NextBooks: never });
+      const place = (await heading()).closest('section')!.querySelector('.next-books')!;
+      expect(place.childElementCount).toBe(0);
+    });
+
+    it('offers neither books nor “Find a book” when they cannot be read, and the card still works', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { user } = await finished({ NextBooks: refused, RateBook: { data: { rateBook: saved({ rating: 4 }) } } });
+      const shown = await card();
+      await waitFor(() => expect(logged).toHaveBeenCalled());
+      expect(shown.queryByRole('button', { name: /start reading/i })).toBeNull();
+      expect(shown.queryByRole('link', { name: 'Find a book' })).toBeNull();
+      expect(shown.queryByRole('alert')).toBeNull();
+      await user.click(shown.getByRole('button', { name: '4 stars' }));
+      await waitFor(() => expect(shown.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'));
+      logged.mockRestore();
+    });
+
     it('starts one, keeps its row and moves focus to its link', async () => {
       const { api, user } = await finished({ AddToShelf: started }, {}, four);
-      await user.click((await card()).getByRole('button', { name: 'Start reading Second' }));
+      await user.click(await (await card()).findByRole('button', { name: 'Start reading Second' }));
       const link = await screen.findByRole('link', { name: 'Open Second' });
       expect(link.getAttribute('href')).toBe('/p/p-2/book/b-2');
       expect(document.activeElement).toBe(link);
@@ -536,7 +577,7 @@ describe('the card for a finished book', () => {
     it('leaves focus on a star pressed after a book was started', async () => {
       const { user } = await finished({ AddToShelf: started, RateBook: { data: { rateBook: saved({ rating: 4 }) } } }, {}, four);
       const shown = await card();
-      await user.click(shown.getByRole('button', { name: 'Start reading Second' }));
+      await user.click(await shown.findByRole('button', { name: 'Start reading Second' }));
       await screen.findByRole('link', { name: 'Open Second' });
       await user.click(shown.getByRole('button', { name: '4 stars' }));
       await waitFor(() => expect(shown.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'));
@@ -545,14 +586,16 @@ describe('the card for a finished book', () => {
 
     it('says beside the book why starting it was refused', async () => {
       const { user } = await finished({ AddToShelf: refused }, {}, four);
-      const row = (await card()).getByRole('button', { name: 'Start reading Second' }).closest('li')!;
+      const row = (await (await card()).findByRole('button', { name: 'Start reading Second' })).closest('li')!;
       await user.click(within(row).getByRole('button'));
       expect((await within(row).findByRole('alert')).textContent).toContain('Not that day');
     });
 
     it('does not carry the card to the next book’s page', async () => {
-      const { user } = await finished({ AddToShelf: started }, {}, four);
-      await user.click((await card()).getByRole('button', { name: 'Start reading Second' }));
+      const secondPage = { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: four[0] } } };
+      const BookPage = ({ bookId }: Record<string, unknown>) => (bookId === 'b-2' ? secondPage : bookPage());
+      const { user } = await finished({ BookPage, AddToShelf: started }, {}, four);
+      await user.click(await (await card()).findByRole('button', { name: 'Start reading Second' }));
       await user.click(await screen.findByRole('link', { name: 'Open Second' }));
       await screen.findByRole('heading', { name: 'Second' });
       noCard();
@@ -560,7 +603,7 @@ describe('the card for a finished book', () => {
 
     it('offers “Find a book” when nothing is waiting', async () => {
       await finished();
-      expect((await card()).getByRole('link', { name: 'Find a book' }).getAttribute('href')).toBe('/p/p-2/search');
+      expect((await (await card()).findByRole('link', { name: 'Find a book' })).getAttribute('href')).toBe('/p/p-2/search');
     });
   });
 
@@ -606,8 +649,9 @@ describe('the card for a finished book', () => {
       ['search', fromSearch],
       ['manual add', fromManualAdd],
     ])('replaces the “Added to” message on %s, with no next book', async (_name, open) => {
-      await open();
+      const { api } = await open();
       const shown = await card();
+      expect(sent(api, 'NextBooks')).toHaveLength(0);
       expect(screen.queryByText('Added to Read')).toBeNull();
       expect(screen.queryByText(/^Added “/)).toBeNull();
       expect(shown.queryByRole('link', { name: 'Find a book' })).toBeNull();

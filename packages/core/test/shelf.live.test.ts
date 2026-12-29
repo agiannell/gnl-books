@@ -14,6 +14,7 @@ import {
   finishEntry,
   getBook,
   listCurrentReads,
+  listEntriesOfBook,
   listShelf,
   listShelves,
   logProgress,
@@ -214,6 +215,44 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
 
     await addToShelf(db, theirs.familyId, theirs.kidId, bookId, 'read');
     expect(await listShelf(db, mine.familyId, theirs.kidId)).toEqual([]);
+  });
+
+  it('finds each reader’s own entry for one book, with its reads', async () => {
+    const { familyId, kidId } = await newFamily();
+    const other = await createProfile(db, familyId, { name: 'Alex' });
+    const [asked, another] = [await newBook('A'), await newBook('B')];
+    await addToShelf(db, familyId, kidId, asked, 'read');
+    await addToShelf(db, familyId, other.id, asked, 'to-read');
+    await addToShelf(db, familyId, kidId, another, 'to-read');
+
+    const found = await listEntriesOfBook(db, familyId, [kidId, other.id], asked);
+
+    const alone = async (profileId: string) =>
+      (await listShelf(db, familyId, profileId)).find((entry) => entry.book.id === asked);
+    expect(found).toHaveLength(2);
+    expect(found.find((entry) => entry.profileId === kidId)).toEqual(await alone(kidId));
+    expect(found.find((entry) => entry.profileId === other.id)).toEqual(await alone(other.id));
+  });
+
+  it('finds no entry for another family’s reader, a malformed id or a book not on the shelf', async () => {
+    const mine = await newFamily();
+    const theirs = await newFamily();
+    const [shelved, unshelved] = [await newBook(), await newBook()];
+    await addToShelf(db, theirs.familyId, theirs.kidId, shelved, 'read');
+
+    expect(await listEntriesOfBook(db, mine.familyId, [theirs.kidId], shelved)).toEqual([]);
+    expect(await listEntriesOfBook(db, theirs.familyId, [theirs.kidId], 'nope')).toEqual([]);
+    expect(await listEntriesOfBook(db, theirs.familyId, ['nope'], shelved)).toEqual([]);
+    expect(await listEntriesOfBook(db, theirs.familyId, [theirs.kidId], unshelved)).toEqual([]);
+  });
+
+  it('finds no entry for a book that was removed', async () => {
+    const { familyId, kidId } = await newFamily();
+    const bookId = await newBook();
+    const entry = await addToShelf(db, familyId, kidId, bookId, 'read');
+    await removeEntry(db, familyId, entry!.id);
+
+    expect(await listEntriesOfBook(db, familyId, [kidId], bookId)).toEqual([]);
   });
 
   it('is undefined for a book that does not exist', async () => {

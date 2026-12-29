@@ -60,6 +60,7 @@ const shelves = (shelf: unknown[], booksRead = 0) => ({
     },
   },
 });
+const bookPage = { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry } } };
 const reading = (...readers: string[]) => ({
   data: {
     family: {
@@ -80,7 +81,7 @@ const refusal = (message: string) => ({ errors: [{ message, extensions: { code: 
 async function removeBook(handlers: Parameters<typeof fakeApi>[0] = {}) {
   const api = fakeApi({
     RenewParentUnlock: renewed,
-    BookPage: shelves([entry]),
+    BookPage: bookPage,
     ProfilePage: shelves([]),
     CurrentReads: reading(),
     RemoveFromShelf: { data: { removeFromShelf: true } },
@@ -179,6 +180,21 @@ describe('the shelves after a removal', () => {
     await screen.findByRole('button', { name: 'Undo' });
     act(() => void noteChange(client));
     expect(undoButton()).toBeTruthy();
+  });
+
+  it('lead to the book’s page again, with no “Book not found” on the way', async () => {
+    const { router, user } = await removeBook({ ProfilePage: [shelves([]), shelves([entry])] });
+    await press(user);
+    await screen.findByRole('link', { name: 'Dog Man' });
+    const seen: string[] = [];
+    const watcher = new MutationObserver(() => {
+      if (screen.queryByText('Book not found')) seen.push('Book not found');
+    });
+    watcher.observe(document.body, { childList: true, subtree: true });
+    await act(() => router.navigate('/p/p-2/book/b-1'));
+    expect(await screen.findByRole('heading', { name: 'Dog Man' })).toBeTruthy();
+    watcher.disconnect();
+    expect(seen).toEqual([]);
   });
 
   it('say nothing of it once another page has been opened', async () => {

@@ -26,35 +26,33 @@ const bookPage = (shelf: string, reads: ReturnType<typeof read>[] = [], dateStar
       __typename: 'Profile',
       id: 'p-2',
       name: 'Sam',
-      shelf: [
-        {
-          __typename: 'ShelfEntry',
-          id: 'e-1',
-          shelf,
-          rating: null,
-          review: null,
-          dateStarted: dateStarted ?? reads[0]?.dateStarted ?? null,
-          dateRead: reads[0]?.dateRead ?? null,
-          readCount: reads.length,
-          currentPage: null,
-          currentPercent: null,
-          reads,
-          book: {
-            __typename: 'Book',
-            id: 'b-1',
-            sourceId: 's-1',
-            title: 'Dog Man',
-            subtitle: null,
-            authors: ['Dav Pilkey'],
-            pages: 240,
-            releaseYear: 2016,
-            coverUrl: null,
-            seriesName: null,
-            seriesPosition: null,
-            description: null,
-          },
+      entry: {
+        __typename: 'ShelfEntry',
+        id: 'e-1',
+        shelf,
+        rating: null,
+        review: null,
+        dateStarted: dateStarted ?? reads[0]?.dateStarted ?? null,
+        dateRead: reads[0]?.dateRead ?? null,
+        readCount: reads.length,
+        currentPage: null,
+        currentPercent: null,
+        reads,
+        book: {
+          __typename: 'Book',
+          id: 'b-1',
+          sourceId: 's-1',
+          title: 'Dog Man',
+          subtitle: null,
+          authors: ['Dav Pilkey'],
+          pages: 240,
+          releaseYear: 2016,
+          coverUrl: null,
+          seriesName: null,
+          seriesPosition: null,
+          description: null,
         },
-      ],
+      },
     },
   },
 });
@@ -398,7 +396,7 @@ describe('a saved date', () => {
   it('that changed elsewhere shows in the form that fits it', async () => {
     const api = await openBook([bookPage('READ', [read('r-1', '1998')]), bookPage('READ', [read('r-1', '1998-06-14')])]);
 
-    await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+    await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
 
     await waitFor(() => expect(dayBox('Finish date').value).toBe('1998-06-14'));
   });

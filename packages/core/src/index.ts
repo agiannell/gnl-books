@@ -60,6 +60,7 @@ export {
   getBook,
   getFamilyToday,
   listCurrentReads,
+  listEntriesOfBook,
   listProgressDays,
   listShelf,
   listShelves,

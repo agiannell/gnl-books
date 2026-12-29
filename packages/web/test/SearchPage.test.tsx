@@ -781,7 +781,7 @@ describe('SearchPage', () => {
 
       it('still shows another book’s page of that reader', async () => {
         const { api } = await addFromSearch('/p/p-2/book/book-0', [older], {
-          BookPage: [{ data: { profile: profile(older) } }, never],
+          BookPage: [{ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: older } } }, never],
         });
         await act(() => api.router.navigate('/p/p-2/book/book-0'));
         expect(screen.getByRole('heading', { level: 1, name: 'Old book' })).toBeTruthy();

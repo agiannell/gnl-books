@@ -14,6 +14,14 @@ export const dropFromCache = (__typename: string, id: string) => (cache: ApolloC
   cache.gc();
 };
 
+// Apollo drops an evicted entry from lists, but a single field left pointing at it counts as missing.
+export const clearCachedEntry = (profileId: string, entryId: string) => (cache: ApolloCache) => {
+  cache.modify({
+    id: cache.identify({ __typename: 'Profile', id: profileId })!,
+    fields: { entry: (cached, { readField }) => (readField('id', cached) === entryId ? null : cached) },
+  });
+};
+
 // Every year's goal, as a finish date can leave one year for another.
 export const dropCachedGoals = (profileId: string) => (cache: ApolloCache) => {
   cache.evict({ id: cache.identify({ __typename: 'Profile', id: profileId })!, fieldName: 'goal' });

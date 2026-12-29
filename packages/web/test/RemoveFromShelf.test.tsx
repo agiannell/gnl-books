@@ -78,6 +78,9 @@ const profile = (shelf: unknown[]) => ({
     profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null, goal: null, shelf },
   },
 });
+const bookPage = (onShelf: ReturnType<typeof entry> | null) => ({
+  data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: onShelf } },
+});
 const removed = { data: { removeFromShelf: true } };
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const unlockReply = { data: { unlockParent: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() } } };
@@ -89,7 +92,7 @@ const operations = (r: ReturnType<typeof renderAt>) => r.api.calls.map((c) => c.
 describe('removing a book from a shelf', () => {
   describe('while the app is locked', () => {
     it('has no PIN box, says a parent can unlock in Settings, and offers nothing to remove', async () => {
-      renderAt(PATH, { BookPage: profile([entry()]) });
+      renderAt(PATH, { BookPage: bookPage(entry()) });
       const c = await card();
       expect(c.queryByLabelText('Parent PIN')).toBeNull();
       expect(c.getByText(/Only a parent can take a book off a shelf/)).toBeTruthy();
@@ -98,7 +101,7 @@ describe('removing a book from a shelf', () => {
     });
 
     it('lets a parent unlock in Settings and come back to remove the book', async () => {
-      const r = renderAt(PATH, { BookPage: profile([entry()]), UnlockParent: unlockReply });
+      const r = renderAt(PATH, { BookPage: bookPage(entry()), UnlockParent: unlockReply });
       const user = userEvent.setup();
       await user.click((await card()).getByRole('link', { name: 'Go to Settings' }));
       await user.type(await screen.findByLabelText('Parent PIN'), '1234');
@@ -112,7 +115,7 @@ describe('removing a book from a shelf', () => {
 
   describe('once unlocked', () => {
     it('asks before it removes anything, naming the book and the reader, and sends nothing yet', async () => {
-      const r = renderAt(PATH, { BookPage: profile([entry()]) }, { unlocked: true });
+      const r = renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
       const user = userEvent.setup();
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
@@ -123,7 +126,7 @@ describe('removing a book from a shelf', () => {
     });
 
     it('leaves the book alone when the parent keeps it', async () => {
-      const r = renderAt(PATH, { BookPage: profile([entry()]) }, { unlocked: true });
+      const r = renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
       const user = userEvent.setup();
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
@@ -134,7 +137,7 @@ describe('removing a book from a shelf', () => {
     });
 
     const openUnlocked = async () => {
-      const r = renderAt(PATH, { BookPage: profile([entry()]) }, { unlocked: true });
+      const r = renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
       const c = await card();
       const opener = await c.findByRole('button', { name: 'Remove from shelf' });
       return { r, c, opener, user: userEvent.setup() };
@@ -166,7 +169,7 @@ describe('removing a book from a shelf', () => {
     it('removes that entry with the parent token, and goes back to the reader’s shelves without the book', async () => {
       const r = renderAt(
         PATH,
-        { BookPage: profile([entry()]), ProfilePage: profile([]), RemoveFromShelf: removed },
+        { BookPage: bookPage(entry()), ProfilePage: profile([]), RemoveFromShelf: removed },
         { unlocked: true },
       );
       const user = userEvent.setup();
@@ -185,7 +188,7 @@ describe('removing a book from a shelf', () => {
       const r = renderAt(
         '/p/p-2/book/b-2',
         {
-          BookPage: profile([entry('e-1'), entry('e-2', { book: book({ id: 'b-2', title: 'Cat Kid' }) })]),
+          BookPage: bookPage(entry('e-2', { book: book({ id: 'b-2', title: 'Cat Kid' }) })),
           ProfilePage: profile([entry('e-1')]),
           RemoveFromShelf: removed,
         },
@@ -208,7 +211,7 @@ describe('removing a book from a shelf', () => {
       const held = new Promise((resolve) => (release = resolve));
       renderAt(
         '/p/p-2',
-        { ProfilePage: [profile([entry()]), () => held], BookPage: profile([entry()]), RemoveFromShelf: removed },
+        { ProfilePage: [profile([entry()]), () => held], BookPage: bookPage(entry()), RemoveFromShelf: removed },
         { unlocked: true },
       );
       const user = userEvent.setup();
@@ -227,7 +230,7 @@ describe('removing a book from a shelf', () => {
     it('does not flash "Book not found" on the way out', async () => {
       renderAt(
         PATH,
-        { BookPage: profile([entry()]), ProfilePage: profile([]), RemoveFromShelf: removed },
+        { BookPage: bookPage(entry()), ProfilePage: profile([]), RemoveFromShelf: removed },
         { unlocked: true },
       );
       const user = userEvent.setup();
@@ -244,10 +247,44 @@ describe('removing a book from a shelf', () => {
       expect(seen).toEqual([]);
     });
 
+    it('does not ask for the book again on the way out', async () => {
+      const r = renderAt(
+        PATH,
+        { BookPage: [bookPage(entry()), bookPage(null)], ProfilePage: profile([]), RemoveFromShelf: removed },
+        { unlocked: true },
+      );
+      const user = userEvent.setup();
+      const c = await card();
+      await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
+      await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
+      await screen.findByRole('heading', { name: 'Sam' });
+      expect(operations(r).filter((name) => name === 'BookPage')).toHaveLength(1);
+    });
+
+    it('asks about the book afresh when its page is opened again, and does not show the saved absence', async () => {
+      let answer: (value: unknown) => void = () => {};
+      const held = () => new Promise((resolve) => (answer = resolve));
+      const r = renderAt(
+        PATH,
+        { BookPage: [bookPage(entry()), held], ProfilePage: profile([]), RemoveFromShelf: removed },
+        { unlocked: true },
+      );
+      const user = userEvent.setup();
+      const c = await card();
+      await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
+      await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
+      await screen.findByRole('heading', { name: 'Sam' });
+      await act(() => r.router.navigate(PATH));
+      expect(screen.queryByText('Book not found')).toBeNull();
+      expect(screen.getByText('Loading…')).toBeTruthy();
+      await act(async () => answer(bookPage(entry())));
+      expect(await screen.findByRole('heading', { name: 'Dog Man' })).toBeTruthy();
+    });
+
     it('shows the API’s reason and stays on the book, with the question still open to try again', async () => {
       const r = renderAt(
         PATH,
-        { BookPage: profile([entry()]), ProfilePage: profile([]), RemoveFromShelf: [failure('Shelf entry not found'), removed] },
+        { BookPage: bookPage(entry()), ProfilePage: profile([]), RemoveFromShelf: [failure('Shelf entry not found'), removed] },
         { unlocked: true },
       );
       const user = userEvent.setup();
@@ -266,7 +303,7 @@ describe('removing a book from a shelf', () => {
       const held = new Promise((resolve) => (release = resolve));
       const r = renderAt(
         PATH,
-        { BookPage: profile([entry()]), ProfilePage: profile([]), RemoveFromShelf: () => held },
+        { BookPage: bookPage(entry()), ProfilePage: profile([]), RemoveFromShelf: () => held },
         { unlocked: true },
       );
       const user = userEvent.setup();
@@ -285,7 +322,7 @@ describe('removing a book from a shelf', () => {
     });
 
     it('forgets the question if the unlock runs out, so it is not waiting after the PIN is entered again', async () => {
-      const r = renderAt(PATH, { BookPage: profile([entry()]) }, { unlocked: true });
+      const r = renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
       const user = userEvent.setup();
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
@@ -300,7 +337,7 @@ describe('removing a book from a shelf', () => {
   });
 
   it('is on the page for a book on any shelf', async () => {
-    renderAt(PATH, { BookPage: profile([entry('e-1', { shelf: 'READ', dateRead: '2026-02-14' })]) });
+    renderAt(PATH, { BookPage: bookPage(entry('e-1', { shelf: 'READ', dateRead: '2026-02-14' })) });
     expect(await (await card()).findByText(/Only a parent can take a book off a shelf/)).toBeTruthy();
   });
 });

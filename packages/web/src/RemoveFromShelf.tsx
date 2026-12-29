@@ -7,7 +7,7 @@ import { REMOVE_FROM_SHELF } from './queries.ts';
 import Question from './Question.tsx';
 import type { InTurn } from './turns.ts';
 import { Alert, Panel } from './ui.tsx';
-import { dropFromCache, useEdit } from './useEdit.ts';
+import { clearCachedEntry, dropFromCache, useEdit } from './useEdit.ts';
 
 /**
  * Takes a book off a reader's shelf, which is parent-only because it takes away their rating, review and
@@ -16,6 +16,7 @@ import { dropFromCache, useEdit } from './useEdit.ts';
  * unlock as well. Asks once more before it removes, and calls `onRemoved` when it has.
  */
 export default function RemoveFromShelf({
+  profileId,
   entryId,
   title,
   readerName,
@@ -23,6 +24,7 @@ export default function RemoveFromShelf({
   onLeavingCache,
   onRemoved,
 }: {
+  profileId: string;
   entryId: string;
   title: string;
   readerName: string;
@@ -55,6 +57,7 @@ export default function RemoveFromShelf({
       variables: { shelfEntryId: entryId },
       update: (cache) => {
         onLeavingCache();
+        clearCachedEntry(profileId, entryId)(cache);
         dropFromCache('ShelfEntry', entryId)(cache);
       },
     });

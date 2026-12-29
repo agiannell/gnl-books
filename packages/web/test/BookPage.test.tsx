@@ -60,29 +60,29 @@ const bookPage = (entry: Record<string, unknown> = {}, bookOver: Record<string, 
       __typename: 'Profile',
       id: 'p-2',
       name: 'Sam',
-      shelf: [
-        {
-          ...entryFields(entry),
-          book: {
-            __typename: 'Book',
-            id: 'b-1',
-            sourceId: 's-1',
-            title: 'Dog Man',
-            subtitle: null,
-            authors: ['Dav Pilkey'],
-            pages: 240,
-            releaseYear: 2016,
-            coverUrl: null,
-            seriesName: 'Dog Man',
-            seriesPosition: 1,
-            description: 'A hero with a dog’s head.',
-            ...bookOver,
-          },
+      entry: {
+        ...entryFields(entry),
+        book: {
+          __typename: 'Book',
+          id: 'b-1',
+          sourceId: 's-1',
+          title: 'Dog Man',
+          subtitle: null,
+          authors: ['Dav Pilkey'],
+          pages: 240,
+          releaseYear: 2016,
+          coverUrl: null,
+          seriesName: 'Dog Man',
+          seriesPosition: 1,
+          description: 'A hero with a dog’s head.',
+          ...bookOver,
         },
-      ],
+      },
     },
   },
 });
+
+const notOnShelf = { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: null } } };
 
 const reply = (name: string, over: Record<string, unknown> = {}) => ({ data: { [name]: entryFields(over) } });
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
@@ -103,7 +103,7 @@ describe('BookPage', () => {
     expect(screen.getByText('2016 · 240 pages')).toBeTruthy();
     expect(screen.getByText('A hero with a dog’s head.')).toBeTruthy();
     expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Want to read');
-    expect(api.variables[0]).toEqual({ id: 'p-2' });
+    expect(api.variables[0]).toEqual({ id: 'p-2', bookId: 'b-1' });
   });
 
   it('shows the book’s cover, or a plain tile when it has none', async () => {
@@ -121,8 +121,9 @@ describe('BookPage', () => {
   });
 
   it('says so when the book is not on that reader’s shelves', async () => {
-    renderAt('/p/p-2/book/other', { BookPage: bookPage() });
+    const api = renderAt('/p/p-2/book/other', { BookPage: notOnShelf });
     expect(await screen.findByRole('heading', { name: 'Book not found' })).toBeTruthy();
+    expect(api.variables[0]).toEqual({ id: 'p-2', bookId: 'other' });
     expect(screen.getByText('This book is not on Sam’s shelves.')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to the shelves' }).getAttribute('href')).toBe('/p/p-2');
   });
@@ -343,7 +344,7 @@ describe('BookPage', () => {
       return { ...page, release: () => saving.release(savedAs(first.trim())) };
     };
     const refresh = async (api: ReturnType<typeof renderAt>) => {
-      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
       // The cache has the new page before React has rendered it.
       await screen.findByText('3 out of 5 stars');
     };
@@ -619,8 +620,8 @@ describe('BookPage', () => {
     });
 
     it('shows the other book’s review when going straight to another book', async () => {
-      const page = bookPage({ review: 'Fun' });
-      page.data.profile.shelf.push(...bookPage({ id: 'e-2', review: 'Scary' }, { id: 'b-2' }).data.profile.shelf);
+      const page = ({ bookId }: Record<string, unknown>) =>
+        bookId === 'b-2' ? bookPage({ id: 'e-2', review: 'Scary' }, { id: 'b-2' }) : bookPage({ review: 'Fun' });
       const { api, user, box } = await open({ BookPage: page });
       await user.type(box, ' unsaved');
       await act(() => api.router.navigate('/p/p-2/book/b-2'));
@@ -802,7 +803,7 @@ describe('BookPage', () => {
       await user.click(button);
       await screen.findByRole('alert');
       button.blur();
-      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
       await progressHeading();
       expect(document.activeElement).toBe(document.body);
     });
@@ -1431,7 +1432,7 @@ describe('BookPage', () => {
         const user = userEvent.setup();
         const group = within(await screen.findByRole('group', { name: 'Start date' }));
         await user.click(group.getByRole('button', { name: 'I don’t remember' }));
-        await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' }));
+        await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
         await waitFor(() => expect(question()).toBeNull());
         expect(document.activeElement).toBe(group.getByRole('button', { name: 'I don’t remember' }));
       });

@@ -74,6 +74,7 @@ describe.each([
   ['the goal for a given year', 'goal(year: 2025) { booksRead }'],
   ['the whole shelf', 'shelf { id }'],
   ['one shelf', 'shelf(shelf: READ) { id }'],
+  ['one book', `entry(bookId: "${uuid(3, 0)}") { id }`],
 ])('asking every reader for %s', (_name, field) => {
   it('takes as many queries for 6 readers as for 1', async () => {
     const one = await familyOf(1)(field);
