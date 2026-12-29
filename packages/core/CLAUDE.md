@@ -45,7 +45,7 @@ Rules every function follows, all because of Aurora DSQL:
 - **DSQL only detects conflicting writes**, so "count, then insert" caps (profiles, families, pending join requests) can overshoot slightly. That is accepted for guards, and documented where it applies.
 - **Everything is scoped by `familyId` in the query**, never trusted from the client. A row outside the caller's family returns `undefined`/`false`, the same as a missing one, so callers cannot probe. Ids from a client go through `isUuid` first (`ids.ts`), because Postgres raises on a malformed uuid.
 - **Primary keys are random UUIDv4 made in app code.** `jsonb` columns are written as `JSON.stringify(...)` text; reads come back parsed.
-- **Dates are plain `YYYY-MM-DD` strings** (`typeParsers` in `db.ts`), and every "today" goes through `localToday(timezone)` so a late-evening finish lands on the family's day, not UTC's.
+- **Dates are plain `YYYY-MM-DD` strings** (`typeParsers` in `db.ts`). A start or finish can also be `YYYY` or `YYYY-MM`, stored as its first day with a precision column beside it: build the pair with `partialDate.ts`, or copy both columns together. Every "today" goes through `localToday(timezone)` so a late-evening finish lands on the family's day, not UTC's.
 - **`src/schema.ts` is generated** from the database (overrides in `.kysely-codegenrc.json`). Never edit it; regenerate after every migration.
 
 ### Migrations and the database role
