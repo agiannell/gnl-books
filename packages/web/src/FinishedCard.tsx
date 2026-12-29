@@ -1,12 +1,12 @@
 import { gql } from '@apollo/client';
-import { useApolloClient, useFragment } from '@apollo/client/react';
+import { useApolloClient, useFragment, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { confettiColor, type GoalStep } from './celebration.ts';
 import { focusBelowHeader, focusClicked, focusIfLost } from './focus.ts';
 import { makeMove } from './moveMade.ts';
-import { ADD_TO_SHELF, type MoveState, RATE_BOOK } from './queries.ts';
+import { ADD_TO_SHELF, type MoveState, NEXT_BOOKS, type NextBooksData, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation } from './ui.tsx';
@@ -89,7 +89,7 @@ function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn }) {
   );
 }
 
-export interface NextBook {
+interface NextBook {
   id: string;
   title: string;
 }
@@ -128,8 +128,8 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
 
   return (
     <li>
-      <Flex gap="3" align="center" justify="between" wrap="wrap">
-        <Text size="3" className="finished-title">
+      <Flex gap="3" align="center" justify="between" wrap={started ? 'wrap' : 'nowrap'} className="next-book">
+        <Text size="3" className="finished-title next-book-title">
           {book.title}
         </Text>
         {started ? (
@@ -182,12 +182,24 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
   );
 }
 
-function NextBooks({ profileId, books, inTurn }: { profileId: string; books: NextBook[]; inTurn: InTurn }) {
+function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn }) {
+  const { data, error } = useQuery<NextBooksData>(NEXT_BOOKS, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
   // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
-  const [shown] = useState(books);
+  const [shown, setShown] = useState<NextBook[] | null>(null);
+  if (shown === null && data?.profile) setShown(data.profile.shelf.slice(0, 3).map((entry) => entry.book));
+
+  useEffect(() => {
+    if (error) console.error('Could not read Want to read, so the card suggests no next book', error);
+  }, [error]);
+
+  // The room is there before the answer, so that “Undo” and all below the card stay put when it comes.
+  return <div className="next-books">{shown && <Suggestions profileId={profileId} books={shown} inTurn={inTurn} />}</div>;
+}
+
+function Suggestions({ profileId, books, inTurn }: { profileId: string; books: NextBook[]; inTurn: InTurn }) {
   const headingId = useId();
 
-  if (shown.length === 0) {
+  if (books.length === 0) {
     return (
       <Flex>
         <Button asChild variant="soft" highContrast>
@@ -202,7 +214,7 @@ function NextBooks({ profileId, books, inTurn }: { profileId: string; books: Nex
         Next from {SHELF_NAMES.TO_READ}
       </Text>
       <ul className="card-list" aria-labelledby={headingId}>
-        {shown.map((book) => (
+        {books.map((book) => (
           <NextBookRow key={book.id} book={book} profileId={profileId} inTurn={inTurn} />
         ))}
       </ul>
@@ -210,11 +222,11 @@ function NextBooks({ profileId, books, inTurn }: { profileId: string; books: Nex
   );
 }
 
-export default function FinishedCard({ title, celebration, confirmation, next, onClose }: {
+export default function FinishedCard({ title, celebration, confirmation, suggestNextFor, onClose }: {
   title: string;
   celebration: Celebration;
   confirmation?: ReactNode;
-  next?: { profileId: string; books: NextBook[] };
+  suggestNextFor?: string;
   onClose: () => void;
 }) {
   const inTurn = turnsFor(useApolloClient());
@@ -246,7 +258,7 @@ export default function FinishedCard({ title, celebration, confirmation, next, o
             <GoalMove key={String(celebration.goalArrived)} goal={celebration.goal} hidden={!celebration.goalArrived} />
           )}
           {celebration.offerStars && <CardStars entryId={celebration.entryId} inTurn={inTurn} />}
-          {next && <NextBooks profileId={next.profileId} books={next.books} inTurn={inTurn} />}
+          {suggestNextFor && <NextBooks profileId={suggestNextFor} inTurn={inTurn} />}
           {/* Last, so that it pushes no other button under a second press on “I finished it”. */}
           {confirmation}
         </Flex>

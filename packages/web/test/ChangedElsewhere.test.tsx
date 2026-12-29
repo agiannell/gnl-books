@@ -9,7 +9,7 @@ import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
 import { BOOK_PAGE } from '../src/queries.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
-import { finishReads, TODAY } from './finishReads.ts';
+import { finishReads, nextBooks, TODAY } from './finishReads.ts';
 import { noProgress } from './noProgress.ts';
 
 const read = (id: string, dateRead: string | null = null) => ({ __typename: 'Read', id, dateStarted: null, dateRead });
@@ -47,7 +47,7 @@ const onShelf = (shelf: string, reads: Read[], id = 'e-1', bookId = 'b-1', title
   },
 });
 
-const profile = (...shelf: ReturnType<typeof onShelf>[]) => ({ __typename: 'Profile', id: 'p-2', name: 'Sam', shelf });
+const profile = (entry: ReturnType<typeof onShelf>) => ({ __typename: 'Profile', id: 'p-2', name: 'Sam', entry });
 const bookPage = (shelf: string, reads: Read[]) => ({ data: { profile: profile(onShelf(shelf, reads)) } });
 
 const refusal = (message: string) => ({ errors: [{ message, extensions: { code: 'CONFLICT' } }] });
@@ -93,7 +93,7 @@ describe('a book finished since the page was drawn', () => {
       AddToShelf: refusal(MOVE_REFUSED),
     });
     const saved = profile(onShelf('CURRENTLY_READING', []));
-    client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2' }, data: { profile: saved } });
+    client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: saved } });
     show();
 
     await user.click(await screen.findByRole('button', { name: 'Want to read' }));
@@ -177,10 +177,10 @@ describe('a removal of a read that is refused', () => {
 describe('“Start reading” on a next book that is refused', () => {
   it('loads the page again and keeps the message and focus in its row', async () => {
     const next = onShelf('TO_READ', [], 'e-2', 'b-2', 'Cat Kid');
-    const page = (shelf: string, reads: Read[]) => ({ data: { profile: profile(onShelf(shelf, reads), next) } });
     const finished = [read('r-1', TODAY)];
     const { api, user } = await open({
-      BookPage: [page('CURRENTLY_READING', []), page('READ', finished)],
+      BookPage: [bookPage('CURRENTLY_READING', []), bookPage('READ', finished)],
+      NextBooks: nextBooks(next),
       FinishBook: { data: { finishBook: entryFields('READ', finished) } },
       AddToShelf: refusal(MOVE_REFUSED),
     });

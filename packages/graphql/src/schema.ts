@@ -97,7 +97,7 @@ import SchemaBuilder from '@pothos/core';
 import ComplexityPlugin from '@pothos/plugin-complexity';
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth';
 import { GraphQLError } from 'graphql';
-import { loadGoal, loadShelf } from './batches';
+import { loadEntry, loadGoal, loadShelf } from './batches';
 import type { Context } from './context';
 
 // All API logic lives here. `lambda.ts` and `dev.ts` only wire it up.
@@ -202,6 +202,13 @@ ProfileRef.implement({
       authScopes: { inFamily: true },
       args: { shelf: t.arg({ type: ShelfEnum, required: false }) },
       resolve: (profile, args, ctx) => loadShelf(ctx, args.shelf ?? undefined, profile.id),
+    }),
+    entry: t.field({
+      type: ShelfEntryRef,
+      nullable: true,
+      authScopes: { inFamily: true },
+      args: { bookId: t.arg.id() },
+      resolve: (profile, args, ctx) => loadEntry(ctx, String(args.bookId), profile.id),
     }),
   }),
 });

@@ -91,11 +91,10 @@ describe('the web app’s own requests', () => {
   );
 });
 
-// The book page finds its entry in the whole shelf, so showing one book's reads asks for them all.
 it('has room for the reads on the book page’s query', () => {
   const bookPage = webOperations.find((doc) => (doc.definitions[0] as OperationDefinitionNode).name?.value === 'BookPage')!;
   expect(print(bookPage)).toContain('reads {');
-  const cost = complexityFromQuery(bookPage, { schema, ctx: context(), variables: { id: 'id-1' } });
+  const cost = complexityFromQuery(bookPage, { schema, ctx: context(), variables: { id: 'id-1', bookId: 'id-1' } });
   expect(cost.breadth).toBeLessThanOrEqual(QUERY_LIMITS.breadth / 2);
   expect(cost.complexity).toBeLessThanOrEqual(QUERY_LIMITS.complexity / 2);
 });

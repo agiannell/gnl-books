@@ -54,14 +54,14 @@ const entry = {
 const sam = { __typename: 'Profile', id: 'p-2', name: 'Sam', emoji: null, color: null };
 const family = { __typename: 'Family', id: 'f-1', name: 'The Gnls', today: '2026-12-15', profiles: [sam] };
 const shelves = { data: { family, profile: { ...sam, goal: null, shelf: [entry] } } };
-const bookPage = { data: { profile: { ...sam, shelf: [entry] } } };
+const bookPage = { data: { profile: { ...sam, entry } } };
 
 const answers = {
   Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
   Family: { data: { family } },
   CurrentReads: { data: { family: { __typename: 'Family', id: 'f-1', profiles: [], currentReads: [] } } },
   ProfilePage: shelves,
-  BookPage: bookPage,
+  BookPage: ({ bookId }: Record<string, unknown>) => (bookId === 'gone' ? { data: { profile: { ...sam, entry: null } } } : bookPage),
   SearchShelf: { data: { profile: { ...sam, shelf: [] } } },
   RenewParentUnlock: () => ({
     data: {

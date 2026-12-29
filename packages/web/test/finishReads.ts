@@ -17,4 +17,6 @@ export const finishGoal = (booksRead: number | null = null, target = 10) => ({
   },
 });
 
-export const finishReads = { FinishDay: finishDay(), FinishGoal: finishGoal() };
+export const nextBooks = (...shelf: unknown[]) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', shelf } } });
+
+export const finishReads = { FinishDay: finishDay(), FinishGoal: finishGoal(), NextBooks: nextBooks() };

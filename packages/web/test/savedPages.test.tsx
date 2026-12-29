@@ -81,7 +81,7 @@ const family = { __typename: 'Family', id: 'f-1', today: '2026-12-15' };
 const shelves = (id: string, name: string, shelf: unknown[] = [], goal: unknown = null) => ({
   data: { family, profile: { __typename: 'Profile', id, name, emoji: null, color: null, goal, shelf } },
 });
-const bookPage = (shelf: unknown[]) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', shelf } } });
+const bookPage = (onShelf: unknown) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: onShelf } } });
 const goal = (target: number) => ({ __typename: 'ReadingGoal', year: 2026, target, booksRead: 1 });
 const sam = shelves('p-2', 'Sam', [entry], goal(5));
 const pat = shelves('p-1', 'Pat', [], goal(9));
@@ -206,7 +206,7 @@ describe('a form opened while the reader’s page is asked for again', () => {
 
 describe('a book page seen before', () => {
   it('shows at once while it is asked for again', async () => {
-    const { go } = renderAt('/p/p-2/book/b-1', { BookPage: [bookPage([entry]), never] });
+    const { go } = renderAt('/p/p-2/book/b-1', { BookPage: [bookPage(entry), never] });
     await screen.findByRole('heading', { name: 'Dog Man' });
     await go('/elsewhere');
     await go('/p/p-2/book/b-1');
@@ -215,7 +215,7 @@ describe('a book page seen before', () => {
   });
 
   it('stays, with the error and a way to try again, when the refresh fails', async () => {
-    const { go } = renderAt('/p/p-2/book/b-1', { BookPage: [bookPage([entry]), offline] });
+    const { go } = renderAt('/p/p-2/book/b-1', { BookPage: [bookPage(entry), offline] });
     await screen.findByRole('heading', { name: 'Dog Man' });
     await go('/elsewhere');
     await go('/p/p-2/book/b-1');
@@ -225,7 +225,7 @@ describe('a book page seen before', () => {
   });
 
   it('waits for the answer before saying that a book is not on the shelf', async () => {
-    const { go } = renderAt('/p/p-2/book/b-9', { BookPage: [bookPage([entry]), never] });
+    const { go } = renderAt('/p/p-2/book/b-9', { BookPage: [bookPage(null), never] });
     await screen.findByRole('heading', { name: 'Book not found' });
     await go('/elsewhere');
     await go('/p/p-2/book/b-9');
@@ -237,7 +237,7 @@ describe('a book page seen before', () => {
     const stale = later(shelves('p-2', 'Sam', [entry]));
     const { go, user } = renderAt('/p/p-2', {
       ProfilePage: [shelves('p-2', 'Sam', [entry]), stale.handler, shelves('p-2', 'Sam')],
-      BookPage: bookPage([entry]),
+      BookPage: bookPage(entry),
       RemoveFromShelf: { data: { removeFromShelf: true } },
     });
     await user.click(await screen.findByRole('link', { name: 'Dog Man' }));

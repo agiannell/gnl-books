@@ -653,7 +653,7 @@ export default function BookPage() {
 function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   // Always ask again, so a change made elsewhere (or by someone else in the family) shows.
   const { data, loading, error, refetch } = useQuery<BookPageData>(BOOK_PAGE, {
-    variables: { id: profileId },
+    variables: { id: profileId, bookId },
     fetchPolicy: 'cache-and-network',
   });
   const answered = useAnswered(loading, error);
@@ -684,10 +684,10 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
   if (!data.profile) return <NotFound />;
 
-  const entry = data.profile.shelf.find((e) => e.book.id === bookId);
+  const { entry } = data.profile;
   if (!entry) {
     if (removing) return null;
-    // A saved shelf can be older than the book, so only an answer can say it is not there.
+    // A saved answer can be older than the book, so only a new one can say it is not there.
     if (error) return <ErrorAlert error={error} onRetry={refetch} />;
     if (loading) return <Loading />;
     return <BookNotFound profileId={profileId} readerName={data.profile.name} />;
@@ -936,14 +936,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
                 title={book.title}
                 celebration={celebration}
                 confirmation={cardLine}
-                next={{
-                  profileId,
-                  // The shelf comes newest first.
-                  books: data.profile.shelf
-                    .filter((other) => other.shelf === 'TO_READ')
-                    .slice(0, 3)
-                    .map((other) => other.book),
-                }}
+                suggestNextFor={profileId}
                 onClose={closeCard}
               />
             ) : (
@@ -999,6 +992,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       </Grid>
 
       <RemoveFromShelf
+        profileId={profileId}
         entryId={entry.id}
         title={book.title}
         readerName={data.profile.name}

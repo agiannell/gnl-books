@@ -74,14 +74,14 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
 function EditBook({ profileId, bookId }: { profileId: string; bookId: string }) {
   // Not from the cache: old details in the boxes would be saved back over newer ones.
   const { data, error, refetch } = useQuery<EditBookPageData>(EDIT_BOOK_PAGE, {
-    variables: { id: profileId },
+    variables: { id: profileId, bookId },
     fetchPolicy: 'network-only',
   });
 
   if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
   if (!data.profile) return <NotFound />;
 
-  const book = data.profile.shelf.find((entry) => entry.book.id === bookId)?.book;
+  const book = data.profile.entry?.book;
   if (!book || book.sourceId !== null) return <BookNotFound profileId={profileId} readerName={data.profile.name} />;
   return <EditForm book={book} bookPath={`/p/${profileId}/book/${bookId}`} readerName={data.profile.name} />;
 }

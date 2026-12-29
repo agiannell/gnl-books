@@ -104,7 +104,7 @@ export const LAST_YEAR_GOAL = gql`
 
 // The fields of a shelf entry that the book page edits. Every edit returns these, and since
 // Apollo stores an entry by its id, the page and the shelves both update from the reply.
-// `readCount` is only the shelves', so the edits add it: the page's query has no room for it in its cost.
+// `readCount` is only the shelves', so the edits add it.
 const ENTRY_FIELDS = `
   id
   shelf
@@ -121,14 +121,12 @@ const ENTRY_FIELDS = `
   }
 `;
 
-// The book page finds its entry in the reader's shelf by book id: a family's shelf is small,
-// and the API has no lookup of one entry by book.
 export const BOOK_PAGE = gql`
-  query BookPage($id: ID!) {
+  query BookPage($id: ID!, $bookId: ID!) {
     profile(id: $id) {
       id
       name
-      shelf {
+      entry(bookId: $bookId) {
         ${ENTRY_FIELDS}
         book {
           id
@@ -150,10 +148,10 @@ export const BOOK_PAGE = gql`
 
 // So that undoing a move puts back what was there then, not what the page last saw.
 export const ENTRY_BEFORE_MOVE = gql`
-  query EntryBeforeMove($id: ID!) {
+  query EntryBeforeMove($id: ID!, $bookId: ID!) {
     profile(id: $id) {
       id
-      shelf {
+      entry(bookId: $bookId) {
         id
         shelf
         dateStarted
@@ -164,9 +162,6 @@ export const ENTRY_BEFORE_MOVE = gql`
           id
           dateStarted
           dateRead
-        }
-        book {
-          id
         }
       }
     }
@@ -193,11 +188,11 @@ export const READING_PROGRESS = gql`
 `;
 
 export const EDIT_BOOK_PAGE = gql`
-  query EditBookPage($id: ID!) {
+  query EditBookPage($id: ID!, $bookId: ID!) {
     profile(id: $id) {
       id
       name
-      shelf {
+      entry(bookId: $bookId) {
         id
         book {
           id
@@ -655,6 +650,26 @@ export const ADD_TO_SHELF = gql`
   }
 `;
 
+// The shelf comes newest first.
+export const NEXT_BOOKS = gql`
+  query NextBooks($id: ID!) {
+    profile(id: $id) {
+      id
+      shelf(shelf: TO_READ) {
+        id
+        book {
+          id
+          title
+        }
+      }
+    }
+  }
+`;
+
+export interface NextBooksData {
+  profile: { id: string; shelf: { id: string; book: { id: string; title: string } }[] } | null;
+}
+
 // Apart from the goal, so that a goal that cannot be read does not take the day with it.
 export const FINISH_DAY = gql`
   query FinishDay($profileId: ID!) {
@@ -792,7 +807,7 @@ export interface MoveState {
 }
 
 export interface EntryBeforeMoveData {
-  profile: { id: string; shelf: (MoveState & { id: string; book: { id: string } })[] } | null;
+  profile: { id: string; entry: (MoveState & { id: string }) | null } | null;
 }
 
 /** One entry on the book page: what can be edited, and the book it is about. */
@@ -823,7 +838,7 @@ export interface BookPageEntry {
 }
 
 export interface BookPageData {
-  profile: { id: string; name: string; shelf: BookPageEntry[] } | null;
+  profile: { id: string; name: string; entry: BookPageEntry | null } | null;
 }
 
 export interface ReadingProgressData {
@@ -835,7 +850,7 @@ export type EditableBook = Omit<BookPageEntry['book'], 'coverUrl' | 'seriesName'
 };
 
 export interface EditBookPageData {
-  profile: { id: string; name: string; shelf: { id: string; book: EditableBook }[] } | null;
+  profile: { id: string; name: string; entry: { id: string; book: EditableBook } | null } | null;
 }
 
 /** A catalog hit from the search. `sourceId` is the catalog's id, not ours. */

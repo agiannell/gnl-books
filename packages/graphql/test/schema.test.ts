@@ -18,6 +18,7 @@ const {
   editProfile,
   addToShelf,
   listCurrentReads,
+  listEntriesOfBook,
   listProgressDays,
   listShelves,
   rateEntry,
@@ -52,6 +53,7 @@ const {
   listAccounts,
   removeAccount,
 } = vi.hoisted(() => ({
+  listEntriesOfBook: vi.fn(),
   undoMove: vi.fn(),
   undoRemoval: vi.fn(),
   listProgressDays: vi.fn(),
@@ -122,6 +124,7 @@ vi.mock('@gnl-books/core', async () => {
     editProfile,
     addToShelf,
     listCurrentReads,
+    listEntriesOfBook,
     listProgressDays,
     listShelves,
     rateEntry,
@@ -223,6 +226,7 @@ beforeEach(() => {
   listCurrentReads.mockReset();
   listProgressDays.mockReset();
   listShelves.mockReset();
+  listEntriesOfBook.mockReset();
   rateEntry.mockReset();
   reviewEntry.mockReset();
   finishEntry.mockReset();
@@ -1317,6 +1321,42 @@ describe('Profile.shelf', () => {
 
     await run(q('(shelf: TO_READ)'), { familyId: 'family-1' });
     expect(listShelves).toHaveBeenLastCalledWith(db, 'family-1', ['p-1'], 'to-read');
+  });
+});
+
+describe('Profile.entry', () => {
+  const query = '{ profile(id: "p-1") { entry(bookId: "b-1") { id } } }';
+
+  beforeEach(() => {
+    getProfile.mockResolvedValue({ id: 'p-1', name: 'Sam', emoji: null, color: null, isParent: false });
+  });
+
+  it('gives the profile’s entry for the book, looked up within the caller’s family', async () => {
+    listEntriesOfBook.mockResolvedValue([{ id: 'e-1', profileId: 'p-1' }]);
+    const result = await run(query, { familyId: 'family-1' });
+    expect(result.data).toEqual({ profile: { entry: { id: 'e-1' } } });
+    expect(listEntriesOfBook.mock.calls).toEqual([[db, 'family-1', ['p-1'], 'b-1']]);
+  });
+
+  it('is null for a book that is not on the shelf', async () => {
+    listEntriesOfBook.mockResolvedValue([]);
+    const result = await run(query, { familyId: 'family-1' });
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({ profile: { entry: null } });
+  });
+
+  it('gives each of several readers their own', async () => {
+    getFamily.mockResolvedValue({ id: 'family-1', name: 'Test' });
+    listProfiles.mockResolvedValue(['p-1', 'p-2', 'p-3'].map((id) => ({ id, name: id, isParent: false })));
+    listEntriesOfBook.mockResolvedValue([
+      { id: 'e-3', profileId: 'p-3' },
+      { id: 'e-1', profileId: 'p-1' },
+    ]);
+    const result = await run('{ family { profiles { entry(bookId: "b-1") { id } } } }', { familyId: 'family-1' });
+    expect(result.data).toEqual({
+      family: { profiles: [{ entry: { id: 'e-1' } }, { entry: null }, { entry: { id: 'e-3' } }] },
+    });
+    expect(listEntriesOfBook).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -55,7 +55,9 @@ const waiting = {
 };
 
 const shelfReply = (...shelf: unknown[]) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', shelf } } });
-const bookPage = (over: Fields = {}, ...others: unknown[]) => shelfReply({ ...entryFields(over), book }, ...others);
+const pageReply = (entry: unknown) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry } } });
+const bookPage = (over: Fields = {}) => pageReply({ ...entryFields(over), book });
+const nextBooks = { data: { profile: { __typename: 'Profile', id: 'p-2', shelf: [waiting] } } };
 const reply = (name: string, over: Fields = {}) => ({ data: { [name]: entryFields(over) } });
 const added = (over: Fields) => ({ data: { addToShelf: { ...entryFields(over), dateAdded: TODAY, book } } });
 const refusal = (message: string, code: string) => ({ errors: [{ message, extensions: { code } }] });
@@ -398,7 +400,8 @@ describe('undoing from the finished-book card', () => {
   });
 
   it('has Undo after the next books, so that none of them moves down', async () => {
-    await finish({ BookPage: bookPage(reading, waiting) });
+    await finish({ NextBooks: nextBooks });
+    await screen.findByRole('button', { name: 'Start reading Cat Kid' });
 
     const after = button('Start reading Cat Kid').compareDocumentPosition(button('Undo'));
     expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -425,8 +428,8 @@ describe('undoing from the finished-book card', () => {
     const started = entryFields({ id: 'e-2', shelf: 'CURRENTLY_READING', dateStarted: TODAY });
     const start = async () => {
       const api = await openMove(reading, 'FinishBook', 'finishBook', { ...justFinished, currentPage: 40 }, {
-        BookPage: bookPage(reading, waiting),
-        EntryBeforeMove: [bookPage(reading, waiting), bookPage(justFinished, waiting)],
+        NextBooks: nextBooks,
+        EntryBeforeMove: [bookPage(reading), pageReply(waiting)],
         AddToShelf: { data: { addToShelf: { ...started, dateAdded: TODAY, book: waiting.book } } },
         UndoMove: reply('undoMove', { id: 'e-2' }),
       });
@@ -462,7 +465,7 @@ describe('undoing in the search results', () => {
     const api = openAt('/p/p-2/search?q=dog', {
       SearchBooks: { data: { searchBooks: [hit] } },
       SearchShelf: onTheShelf,
-      EntryBeforeMove: onTheShelf,
+      EntryBeforeMove: before ? bookPage(before) : pageReply(null),
       ImportBook: { data: { importBook: { __typename: 'Book', id: 'b-1' } } },
       AddToShelf: added(after),
       UndoMove: undoReply ?? reply('undoMove', before ?? {}),
@@ -549,7 +552,7 @@ describe('undoing in the search results', () => {
       const api = openAt('/p/p-2/search?q=dog', {
         SearchBooks: { data: { searchBooks: [hit, { ...hit, sourceId: 's-2', title: 'Cat Kid' }] } },
         SearchShelf: [toRead, shelfReply({ ...entryFields(onRead), book })],
-        EntryBeforeMove: toRead,
+        EntryBeforeMove: bookPage(),
         ImportBook: { data: { importBook: { __typename: 'Book', id: 'b-1' } } },
         AddToShelf: added({ shelf: 'CURRENTLY_READING' }),
         UndoMove: refusal('This book has changed since it was moved', 'CONFLICT'),

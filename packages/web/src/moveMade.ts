@@ -25,11 +25,11 @@ const readEntry = (client: ApolloClient, profileId: string, bookId: string) =>
   client
     .query<EntryBeforeMoveData>({
       query: ENTRY_BEFORE_MOVE,
-      variables: { id: profileId },
+      variables: { id: profileId, bookId },
       fetchPolicy: 'no-cache',
       context: { queryDeduplication: false },
     })
-    .then(({ data }) => data?.profile?.shelf.find((entry) => entry.book.id === bookId) ?? null)
+    .then(({ data }) => data?.profile?.entry ?? null)
     .catch((error: unknown) => {
       console.error('Could not read the book before moving it, so the move has no Undo', error);
       return null;

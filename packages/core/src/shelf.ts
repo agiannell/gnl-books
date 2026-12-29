@@ -1058,3 +1058,15 @@ export async function listShelves(
 
 export const listShelf = (db: Db, familyId: string, profileId: string, shelf?: Shelf) =>
   listShelves(db, familyId, [profileId], shelf);
+
+export async function listEntriesOfBook(
+  db: Db,
+  familyId: string,
+  profileIds: readonly string[],
+  bookId: string,
+): Promise<ShelfEntry[]> {
+  const ids = profileIds.filter(isUuid);
+  if (ids.length === 0 || !isUuid(bookId)) return [];
+  const query = entries(db).where('e.profile_id', 'in', ids).where('p.family_id', '=', familyId).where('e.book_id', '=', bookId);
+  return withReads(db, familyId, await query.execute());
+}

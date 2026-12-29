@@ -47,25 +47,23 @@ const bookPage = (over: Record<string, unknown> = {}) => ({
       __typename: 'Profile',
       id: 'p-2',
       name: 'Sam',
-      shelf: [
-        {
-          ...entryFields(over),
-          book: {
-            __typename: 'Book',
-            id: 'b-1',
-            sourceId: 's-1',
-            title: 'Dog Man',
-            subtitle: null,
-            authors: ['Dav Pilkey'],
-            pages: 240,
-            releaseYear: 2016,
-            coverUrl: null,
-            seriesName: null,
-            seriesPosition: null,
-            description: null,
-          },
+      entry: {
+        ...entryFields(over),
+        book: {
+          __typename: 'Book',
+          id: 'b-1',
+          sourceId: 's-1',
+          title: 'Dog Man',
+          subtitle: null,
+          authors: ['Dav Pilkey'],
+          pages: 240,
+          releaseYear: 2016,
+          coverUrl: null,
+          seriesName: null,
+          seriesPosition: null,
+          description: null,
         },
-      ],
+      },
     },
   },
 });
@@ -171,7 +169,7 @@ describe('the progress history on the book page', () => {
 
   it('shows nothing from before when the book comes back to Reading now', async () => {
     const moved = (shelf: string) => ({
-      data: { addToShelf: { ...bookPage({ shelf }).data.profile.shelf[0], dateAdded: '2026-02-01' } },
+      data: { addToShelf: { ...bookPage({ shelf }).data.profile.entry, dateAdded: '2026-02-01' } },
     });
     const { api, user } = open({
       BookPage: bookPage(),

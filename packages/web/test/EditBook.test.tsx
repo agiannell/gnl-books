@@ -65,6 +65,10 @@ const shelfOf = (book: Book, profileId = 'p-2', name = 'Sam') => ({
   },
 });
 
+const pageOf = (book: Book, profileId = 'p-2', name = 'Sam') => ({
+  data: { profile: { __typename: 'Profile', id: profileId, name, entry: entry(book, `e-${profileId}`) } },
+});
+
 const { coverUrl: _coverUrl, seriesName: _seriesName, seriesPosition: _seriesPosition, ...edited } = zine;
 const saved = (over: Partial<Book> = {}) => ({ data: { editManualBook: { ...edited, ...over } } });
 const never = () => new Promise(() => {});
@@ -82,27 +86,27 @@ const retype = async (user: ReturnType<typeof userEvent.setup>, label: RegExp, t
 
 describe('the book page of a book added by hand', () => {
   it('leads to the form for editing it', async () => {
-    const { user, router } = renderAt(BOOK_PATH, { BookPage: shelfOf(zine), EditBookPage: shelfOf(zine) });
+    const { user, router } = renderAt(BOOK_PATH, { BookPage: pageOf(zine), EditBookPage: pageOf(zine) });
     await user.click(await screen.findByRole('link', { name: 'Edit this book' }));
     expect(router.state.location.pathname).toBe(EDIT_PATH);
     expect(await screen.findByRole('heading', { name: 'Edit this book' })).toBeTruthy();
   });
 
   it('offers no editing for a book from the catalog', async () => {
-    renderAt(BOOK_PATH, { BookPage: shelfOf({ ...zine, sourceId: 's-1' }) });
+    renderAt(BOOK_PATH, { BookPage: pageOf({ ...zine, sourceId: 's-1' }) });
     await screen.findByRole('heading', { name: 'Our Zine' });
     expect(screen.queryByRole('link', { name: 'Edit this book' })).toBeNull();
   });
 
   it('shows the subtitle', async () => {
-    renderAt(BOOK_PATH, { BookPage: shelfOf(zine) });
+    renderAt(BOOK_PATH, { BookPage: pageOf(zine) });
     expect(await screen.findByText('Issue one')).toBeTruthy();
   });
 });
 
 describe('EditBookPage', () => {
   it('opens with the book filled in, its details in view, and no shelf to pick', async () => {
-    renderAt(EDIT_PATH, { EditBookPage: shelfOf(zine) });
+    renderAt(EDIT_PATH, { EditBookPage: pageOf(zine) });
     await formShown();
     const labels = [/^title/i, /^authors/i, /^pages/i, /^year/i, /^subtitle/i, /^publisher/i, /^description/i];
     expect(labels.map((label) => field(label).value)).toEqual(['Our Zine', 'Sam, Ann', '40', '2020', 'Issue one', 'Home', 'Drawings.']);
@@ -111,13 +115,13 @@ describe('EditBookPage', () => {
   });
 
   it('keeps "More details" closed for a book that has none', async () => {
-    renderAt(EDIT_PATH, { EditBookPage: shelfOf({ ...zine, subtitle: null, publisher: null, description: null }) });
+    renderAt(EDIT_PATH, { EditBookPage: pageOf({ ...zine, subtitle: null, publisher: null, description: null }) });
     await formShown();
     expect(document.querySelector('details')!.open).toBe(false);
   });
 
   it('sends what is left in the form, so that an emptied field is not sent', async () => {
-    const api = renderAt(EDIT_PATH, { EditBookPage: shelfOf(zine), EditManualBook: saved(), BookPage: shelfOf(zine) });
+    const api = renderAt(EDIT_PATH, { EditBookPage: pageOf(zine), EditManualBook: saved(), BookPage: pageOf(zine) });
     await formShown();
     for (const label of [/^pages/i, /^year/i, /^subtitle/i, /^publisher/i, /^description/i]) await retype(api.user, label, '  ');
     await retype(api.user, /^title/i, 'Our Magazine');
@@ -135,8 +139,8 @@ describe('EditBookPage', () => {
     const renamed = { title: 'Our Magazine', pages: 12 };
     const api = renderAt('/p/p-1', {
       ProfilePage: [shelfOf(zine, 'p-1', 'Ann'), shelfOf(zine), never],
-      BookPage: [shelfOf(zine), never],
-      EditBookPage: shelfOf(zine),
+      BookPage: [pageOf(zine), never],
+      EditBookPage: pageOf(zine),
       EditManualBook: saved(renamed),
     });
     await screen.findByRole('link', { name: 'Our Zine' });
@@ -158,8 +162,8 @@ describe('EditBookPage', () => {
   it('goes back to the book page it came from, so the next Back leaves the book', async () => {
     const api = renderAt('/p/p-2', {
       ProfilePage: shelfOf(zine),
-      BookPage: shelfOf(zine),
-      EditBookPage: shelfOf(zine),
+      BookPage: pageOf(zine),
+      EditBookPage: pageOf(zine),
       EditManualBook: saved(),
     });
     await api.user.click(await screen.findByRole('link', { name: 'Our Zine' }));
@@ -173,7 +177,7 @@ describe('EditBookPage', () => {
   it('leaves whoever has moved on while it was saving where they are', async () => {
     let answer: (reply: unknown) => void = () => {};
     const api = renderAt(EDIT_PATH, {
-      EditBookPage: shelfOf(zine),
+      EditBookPage: pageOf(zine),
       EditManualBook: () => new Promise((resolve) => (answer = resolve)),
       ProfilePage: shelfOf(zine),
     });
@@ -184,7 +188,7 @@ describe('EditBookPage', () => {
   });
 
   it('shows no form until the API has answered, even when it was open before', async () => {
-    const api = renderAt(EDIT_PATH, { BookPage: shelfOf(zine), EditBookPage: [shelfOf(zine), never] });
+    const api = renderAt(EDIT_PATH, { BookPage: pageOf(zine), EditBookPage: [pageOf(zine), never] });
     await formShown();
     await api.user.click(screen.getByRole('link', { name: 'Back to the book' }));
     await api.user.click(await screen.findByRole('link', { name: 'Edit this book' }));
@@ -193,7 +197,7 @@ describe('EditBookPage', () => {
   });
 
   it('shows the failure and no form when the book cannot be loaded, and tries again', async () => {
-    const api = renderAt(EDIT_PATH, { EditBookPage: [refusal('boom', 'BAD_USER_INPUT'), shelfOf(zine)] });
+    const api = renderAt(EDIT_PATH, { EditBookPage: [refusal('boom', 'BAD_USER_INPUT'), pageOf(zine)] });
     expect((await screen.findByRole('alert')).textContent).toContain('boom');
     expect(screen.queryByRole('textbox')).toBeNull();
     await api.user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -201,10 +205,10 @@ describe('EditBookPage', () => {
   });
 
   it.each([
-    ['a book from the catalog', EDIT_PATH, { ...zine, sourceId: 's-1' }],
-    ['an id that is not on the shelves', '/p/p-2/book/other/edit', zine],
-  ])('says it cannot find %s', async (_name, path, book) => {
-    renderAt(path, { EditBookPage: shelfOf(book) });
+    ['a book from the catalog', EDIT_PATH, pageOf({ ...zine, sourceId: 's-1' })],
+    ['an id that is not on the shelves', '/p/p-2/book/other/edit', { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: null } } }],
+  ])('says it cannot find %s', async (_name, path, answer) => {
+    renderAt(path, { EditBookPage: answer });
     expect(await screen.findByRole('heading', { name: 'Book not found' })).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
@@ -215,7 +219,7 @@ describe('EditBookPage', () => {
   });
 
   it('refuses a form without a title, sending nothing', async () => {
-    const api = renderAt(EDIT_PATH, { EditBookPage: shelfOf(zine) });
+    const api = renderAt(EDIT_PATH, { EditBookPage: pageOf(zine) });
     await formShown();
     await retype(api.user, /^title/i, '');
     await save(api.user);
@@ -224,7 +228,7 @@ describe('EditBookPage', () => {
   });
 
   it('keeps what was typed and says why when the API refuses it', async () => {
-    const api = renderAt(EDIT_PATH, { EditBookPage: shelfOf(zine), EditManualBook: refusal('Book not found', 'NOT_FOUND') });
+    const api = renderAt(EDIT_PATH, { EditBookPage: pageOf(zine), EditManualBook: refusal('Book not found', 'NOT_FOUND') });
     await formShown();
     await retype(api.user, /^title/i, 'Mine');
     await save(api.user);

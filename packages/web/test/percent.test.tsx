@@ -52,7 +52,7 @@ async function openBook(entry: object = {}, handlers: Parameters<typeof fakeApi>
   const api = fakeApi({
     Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
     Family: { data: { family } },
-    BookPage: { data: { profile: { ...sam, shelf: [{ ...entryFields(entry), book }] } } },
+    BookPage: { data: { profile: { ...sam, entry: { ...entryFields(entry), book } } } },
     ReadingProgress: { data: { readingProgress: [] } },
     ...handlers,
   });

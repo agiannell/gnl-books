@@ -33,25 +33,23 @@ const profile = (reads: Read[]) => ({
   __typename: 'Profile',
   id: 'p-2',
   name: 'Sam',
-  shelf: [
-    {
-      ...entryFields(reads),
-      book: {
-        __typename: 'Book',
-        id: 'b-1',
-        sourceId: 's-1',
-        title: 'Dog Man',
-        subtitle: null,
-        authors: ['Dav Pilkey'],
-        pages: 240,
-        releaseYear: 2016,
-        coverUrl: null,
-        seriesName: null,
-        seriesPosition: null,
-        description: null,
-      },
+  entry: {
+    ...entryFields(reads),
+    book: {
+      __typename: 'Book',
+      id: 'b-1',
+      sourceId: 's-1',
+      title: 'Dog Man',
+      subtitle: null,
+      authors: ['Dav Pilkey'],
+      pages: 240,
+      releaseYear: 2016,
+      coverUrl: null,
+      seriesName: null,
+      seriesPosition: null,
+      description: null,
     },
-  ],
+  },
 });
 const bookPage = (reads: Read[]) => ({ data: { profile: profile(reads) } });
 const reply = (name: string, reads: Read[]) => ({ data: { [name]: entryFields(reads) } });
@@ -62,7 +60,7 @@ const twice = [read('r-2', '2026-03-05'), ...once];
 const renderAt = (handlers: Parameters<typeof fakeApi>[0], saved?: Read[], path = '/p/p-2/book/b-1') => {
   const api = fakeApi({ ...finishReads, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
-  if (saved) client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2' }, data: { profile: profile(saved) } });
+  if (saved) client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(saved) } });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>
@@ -75,7 +73,7 @@ const renderAt = (handlers: Parameters<typeof fakeApi>[0], saved?: Read[], path 
 };
 
 const changedElsewhere = (client: ReturnType<typeof renderAt>['client'], reads: Read[]) =>
-  act(async () => client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2' }, data: { profile: profile(reads) } }));
+  act(async () => client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(reads) } }));
 
 const held = () => {
   let release: (value: unknown) => void = () => {};

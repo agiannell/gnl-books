@@ -5,6 +5,8 @@ import {
   ADD_TO_SHELF,
   BOOK_PAGE,
   CURRENT_READS,
+  EDIT_BOOK_PAGE,
+  ENTRY_BEFORE_MOVE,
   FAMILY,
   FINISH_DAY,
   JOIN_REQUEST_COUNT,
@@ -73,12 +75,23 @@ const pathsUnder = (doc: DocumentNode, ...path: string[]) => {
 // An entry the mutation adds to a cached shelf that lacks a field leaves that query with nothing to show.
 describe('the reply to adding a book to a shelf', () => {
   it.each([
-    ['ProfilePage', PROFILE],
-    ['BookPage', BOOK_PAGE],
-    ['SearchShelf', SEARCH_SHELF],
-  ])('has every field of an entry that %s reads', (_name, doc) => {
+    ['ProfilePage', PROFILE, 'shelf'],
+    ['BookPage', BOOK_PAGE, 'entry'],
+    ['SearchShelf', SEARCH_SHELF, 'shelf'],
+  ])('has every field of an entry that %s reads', (_name, doc, field) => {
     const returned = new Set(pathsUnder(ADD_TO_SHELF, 'addToShelf'));
-    expect(pathsUnder(doc, 'profile', 'shelf').filter((path) => !returned.has(path))).toEqual([]);
+    expect(pathsUnder(doc, 'profile', field).filter((path) => !returned.has(path))).toEqual([]);
+  });
+});
+
+describe('the queries about one book', () => {
+  it.each([
+    ['BookPage', BOOK_PAGE],
+    ['EntryBeforeMove', ENTRY_BEFORE_MOVE],
+    ['EditBookPage', EDIT_BOOK_PAGE],
+  ])('%s does not ask for the shelf', (_name, doc) => {
+    expect(pathsUnder(doc, 'profile')).not.toContain('shelf');
+    expect(pathsUnder(doc, 'profile')).toContain('entry');
   });
 });
 
