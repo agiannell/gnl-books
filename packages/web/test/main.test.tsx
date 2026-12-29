@@ -7,7 +7,6 @@ vi.mock('../src/Home.tsx', () => ({ default: () => <p>picker page</p> }));
 
 const idToken = `header.${btoa(JSON.stringify({ sub: 'reader' }))}.signature`;
 
-// Answers for the site and for Cognito; `config` stands for whatever /config.json gives.
 function fakeSite(config: () => Response) {
   const fetch = vi.fn(async (url: string) => {
     if (url === '/config.json') return config();
@@ -78,6 +77,22 @@ describe('opening the app', () => {
     expect(fetch.mock.calls.map(([url]) => url)).toContain('https://books-auth.gnlfamily.com/oauth2/token');
   });
 
+  it('gives up on a config.json that never answers after 10 seconds, and says it couldn’t start', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    const fetch = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))),
+    );
+    vi.stubGlobal('fetch', fetch);
+
+    await loadPage('/');
+    limit.abort(new DOMException('signal timed out', 'TimeoutError'));
+
+    expect(await screen.findByRole('heading', { name: 'Couldn’t start Family Library' })).toBeTruthy();
+    expect(timeout).toHaveBeenCalledWith(10_000);
+  });
+
   it.each([
     ['is missing', () => new Response('<Error />', { status: 403 })],
     ['isn’t JSON', () => new Response('<!doctype html>')],
@@ -93,7 +108,6 @@ describe('opening the app', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(reload).toHaveBeenCalled();
-    // The code from the sign-in page is still there for the next try.
     expect(address).toBe('?code=abc&state=xyz');
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/config.json']);
   });

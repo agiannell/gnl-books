@@ -591,7 +591,6 @@ describe('web hosting', () => {
   describe('sign-in settings', () => {
     const logicalId = (type: string) => Object.keys(template.findResources(type))[0]!;
 
-    // The file as the deploy writes it, with each value CloudFormation fills in shown as the reference it comes from.
     const publishedSettings = (): unknown => {
       const { SourceObjectKeys, SourceMarkers } = settingsDeployment().properties;
       const asset = `asset.${path.basename(SourceObjectKeys[0], '.zip')}`;

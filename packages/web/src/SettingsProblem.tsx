@@ -1,7 +1,6 @@
 import { Button, Card, Container, Flex, Heading, Text } from '@radix-ui/themes';
 import { AppTheme } from './theme.tsx';
 
-/** Stands in for the whole app when config.json can't be read, so it needs no router, API or sign-in. */
 export default function SettingsProblem() {
   return (
     <AppTheme>

@@ -412,7 +412,6 @@ export class GnlBooksStack extends cdk.Stack {
       assets: signInBrandingAssets(),
     });
 
-    // The web app reads this before it starts sign-in; the names are `SignInSettings` in its config.ts.
     const signInSettingsDeployment = new s3deploy.BucketDeployment(this, 'SignInSettingsDeployment', {
       sources: [
         s3deploy.Source.jsonData('config.json', {
@@ -430,7 +429,6 @@ export class GnlBooksStack extends cdk.Stack {
       distributionPaths: ['/config.json'],
       logGroup: siteDeploymentLogGroup,
     });
-    // An index.html goes live only after the settings it reads.
     siteDeployment.node.addDependency(signInSettingsDeployment);
 
     // API

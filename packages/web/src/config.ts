@@ -1,4 +1,4 @@
-// The deploy writes config.json from the stack's resources. Every page load exposes it, so nothing in it is secret.
+// Public values: every page load exposes them.
 export type SignInSettings = {
   region: string;
   userPoolId: string;

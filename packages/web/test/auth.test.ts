@@ -2,7 +2,6 @@ import { ErrorResponse, type UserManager } from 'oidc-client-ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testSettings } from './signInSettings.ts';
 
-// The module's functions, with the one manager they all share.
 type Auth = Omit<typeof import('../src/auth.ts'), 'userManager'> & { userManager: UserManager };
 
 // A fresh module per test, so the expired flag starts clear.
