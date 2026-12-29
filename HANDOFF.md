@@ -187,7 +187,7 @@ A failed or expired backup job sends an email too, for any backup job in the acc
 
 At most 20 people can sign up in a clock hour. Cognito calls the function `infra/lambda/preSignUp.ts` before each new sign-up; signing in, staying signed in and resetting a password don't call it, and neither does a user made by hand.
 
-**What people see** on the sign-up page: "Too many people are signing up right now. Please try again in an hour." If the count itself fails: "We couldn't sign you up just now. Please try again later." How Cognito presents these, including any words it adds around them, is _untried_.
+**What people see** on the sign-up page: "Too many people are signing up right now. Please try again in an hour." If the count itself fails: "We couldn't sign you up just now. Please try again later." Cognito likely puts "PreSignUp failed with error " in front of these (_untried_ here).
 
 **To change the cap**, edit `SIGN_UPS_PER_HOUR` in `packages/core/src/signUps.ts`, and the tests that expect 20. Merging deploys it.
 

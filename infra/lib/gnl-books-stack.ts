@@ -83,6 +83,7 @@ const SIGN_UP_FAILURE_LINE_TERMS = [
   'Task timed out',
   'Status: timeout',
   'Runtime exited',
+  'Runtime.ExitError',
   'Runtime.OutOfMemory',
   'Uncaught Exception',
   'Unhandled Promise Rejection',

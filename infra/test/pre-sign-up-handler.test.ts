@@ -73,7 +73,7 @@ describe('pre sign-up handler', () => {
     expect(console.warn).not.toHaveBeenCalled();
   });
 
-  it.each(['PreSignUp_AdminCreateUser','PreSignUp_ExternalProvider'] as const)(
+  it.each(['PreSignUp_AdminCreateUser', 'PreSignUp_ExternalProvider'] as const)(
     'passes %s uncounted, without touching the database',
     async (triggerSource) => {
       await expect(handler(eventFrom(triggerSource))).resolves.toEqual(eventFrom(triggerSource));

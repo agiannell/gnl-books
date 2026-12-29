@@ -245,6 +245,8 @@ describe('alerts', () => {
     'Task timed out after 4.00 seconds',
     'REPORT RequestId: 1\tDuration: 4000.00 ms\tStatus: timeout',
     'RequestId: 1 Error: Runtime exited with error: signal: killed\nRuntime.ExitError',
+    'REPORT RequestId: 1\tDuration: 30.00 ms\tStatus: error\tError Type: Runtime.ExitError',
+    'INIT_REPORT Init Duration: 10000.00 ms\tPhase: init\tStatus: timeout',
     'ERROR\tUncaught Exception \t{"errorType":"Runtime.ImportModuleError"}',
     'ERROR\tUnhandled Promise Rejection \t{"errorType":"Runtime.UnhandledPromiseRejection"}',
   ])('counts %j as a failure, and not as a full hour', (line) => {
