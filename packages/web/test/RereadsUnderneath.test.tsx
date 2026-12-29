@@ -18,7 +18,7 @@ type Read = ReturnType<typeof read>;
 const entryFields = (reads: Read[]) => ({
   __typename: 'ShelfEntry',
   id: 'e-1',
-  shelf: 'READ',
+  shelf: 'READ' as const,
   rating: null,
   review: null,
   dateStarted: null,

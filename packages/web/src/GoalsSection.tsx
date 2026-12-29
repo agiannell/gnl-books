@@ -5,14 +5,15 @@ import { Button, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
-import { type GoalSummary, REMOVE_GOAL, SET_GOAL, SETTINGS_GOALS, type SettingsGoalsData } from './queries.ts';
+import { type GoalSummary, REMOVE_GOAL, SET_GOAL, SETTINGS_GOALS } from './queries.ts';
+import type { SettingsGoalsQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 
-type Reader = SettingsGoalsData['family']['profiles'][number];
+type Reader = SettingsGoalsQuery['family']['profiles'][number];
 
 const books = (count: number) => `${count} ${count === 1 ? 'book' : 'books'}`;
 
@@ -148,7 +149,7 @@ function Goal({ reader, year, edit, busy, problem, onClearProblem, onRemove }: {
 /** Each reader's reading goal for one year at a time: set it, change it, or take it away. */
 export default function GoalsSection() {
   const [pickedYear, setPickedYear] = useState<number | null>(null);
-  const { data, error, refetch } = useQuery<SettingsGoalsData>(SETTINGS_GOALS, {
+  const { data, error, refetch } = useQuery(SETTINGS_GOALS, {
     variables: { year: pickedYear },
     fetchPolicy: 'cache-and-network',
   });
@@ -167,7 +168,7 @@ export default function GoalsSection() {
     setProblemOf(profileId);
     // The saved copy loses the goal at once, so it cannot be asked about again before the reload answers.
     const update = (cache: ApolloCache) =>
-      cache.updateQuery<SettingsGoalsData>({ query: SETTINGS_GOALS, variables: { year: pickedYear } }, (saved) =>
+      cache.updateQuery({ query: SETTINGS_GOALS, variables: { year: pickedYear } }, (saved) =>
         saved
           ? {
               family: {

@@ -1,0 +1,16 @@
+schema: ../graphql/schema.graphql
+documents: src/**/*.graphql
+generates:
+  src/queries.generated.ts:
+    plugins:
+      - typescript-operations
+      - typed-document-node
+    config:
+      documentMode: graphQLTag
+      gqlImport: '@apollo/client#gql'
+      documentNodeImport: '@apollo/client#TypedDocumentNode'
+      useTypeImports: true
+      skipTypename: true
+      enumType: string-literal
+      scalars:
+        ID: string

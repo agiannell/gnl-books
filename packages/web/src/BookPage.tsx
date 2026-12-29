@@ -1,3 +1,4 @@
+import type { ApolloCache } from '@apollo/client';
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { MAX_PERCENT, MAX_RATING, MAX_REVIEW_CHARACTERS } from '@gnl-books/limits';
 import { Button, Flex, Grid, Strong, Text, TextArea, TextField } from '@radix-ui/themes';
@@ -26,7 +27,6 @@ import RemoveFromShelf from './RemoveFromShelf.tsx';
 import {
   ADD_TO_SHELF,
   BOOK_PAGE,
-  type BookPageData,
   type BookPageEntry,
   FINISH_BOOK,
   LOG_PROGRESS,
@@ -34,6 +34,7 @@ import {
   RATE_BOOK,
   READ_AGAIN,
   REVIEW_BOOK,
+  type SavedEntry,
   SET_READ_DATES,
   SET_READING_DATES,
   type ShelfName,
@@ -46,7 +47,7 @@ import { Alert, Confirmation, ErrorAlert, Field, Loading, Panel } from './ui.tsx
 import UndoLine from './UndoLine.tsx';
 import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
-import { type SavedEntry, useCelebration } from './useCelebration.ts';
+import { useCelebration } from './useCelebration.ts';
 import { dropCachedGoals, type Edit, useEdit, useSave } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
@@ -418,21 +419,16 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
   const read = entry.shelf === 'READ' ? entry.reads[0] : undefined;
 
   function save(changes: DateChanges, reportFailure: (message: string) => void) {
-    return edit(
-      {
-        ...(read
-          ? { mutation: SET_READ_DATES, variables: { readId: read.id, ...changes } }
-          : { mutation: SET_READING_DATES, variables: { shelfEntryId: entry.id, ...changes } }),
-        ...('dateRead' in changes && {
-          update: (cache) => {
-            dropCachedGoals(profileId)(cache);
-            // Not after the await: the card must be gone before `useHeldPosition` measures how far the row moved.
-            onFinishDateSaved();
-          },
-        }),
+    const onSaved = 'dateRead' in changes && {
+      update: (cache: ApolloCache) => {
+        dropCachedGoals(profileId)(cache);
+        // Not after the await: the card must be gone before `useHeldPosition` measures how far the row moved.
+        onFinishDateSaved();
       },
-      reportFailure,
-    );
+    };
+    return read
+      ? edit({ mutation: SET_READ_DATES, variables: { readId: read.id, ...changes }, ...onSaved }, reportFailure)
+      : edit({ mutation: SET_READING_DATES, variables: { shelfEntryId: entry.id, ...changes }, ...onSaved }, reportFailure);
   }
 
   return (
@@ -651,7 +647,7 @@ export default function BookPage() {
 
 function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   // Always ask again, so a change made elsewhere (or by someone else in the family) shows.
-  const { data, loading, error, refetch } = useQuery<BookPageData>(BOOK_PAGE, {
+  const { data, loading, error, refetch } = useQuery(BOOK_PAGE, {
     variables: { id: profileId, bookId },
     fetchPolicy: 'cache-and-network',
   });
@@ -693,6 +689,8 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   }
 
   const { book } = entry;
+  // `Book.id` is null only for a search hit, never for a book on a shelf.
+  const shelvedBookId = book.id!;
   const seriesText = seriesLabel(book);
   const readSeveralTimes = entry.shelf === 'READ' && entry.reads.length > 1;
   const readingAgain = entry.shelf === 'CURRENTLY_READING' && entry.reads.length > 0;
@@ -703,8 +701,8 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     const worked = await run(async (change) => {
       cardShown = await celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, () =>
         moveWithUndo(change, async () => {
-          const variables = { profileId, bookId: book.id, shelf, ...finishedOn, seenRead: seenRead(entry) };
-          const { data } = await client.mutate<{ addToShelf: SavedMove }>({ mutation: ADD_TO_SHELF, variables });
+          const variables = { profileId, bookId: shelvedBookId, shelf, ...finishedOn, seenRead: seenRead(entry) };
+          const { data } = await client.mutate({ mutation: ADD_TO_SHELF, variables });
           return data!.addToShelf;
         }),
       );
@@ -719,7 +717,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   }
 
   async function moveWithUndo(change: number, save: () => Promise<SavedMove>) {
-    const { saved, made } = await makeMove(client, profileId, book.id, save);
+    const { saved, made } = await makeMove(client, profileId, shelvedBookId, save);
     undo.offerUndo(made, change);
     return saved;
   }
@@ -763,7 +761,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       (change) =>
         moveWithUndo(change, async () => {
           const variables = { shelfEntryId: entry!.id };
-          const { data } = await client.mutate<{ readAgain: SavedMove }>({ mutation: READ_AGAIN, variables });
+          const { data } = await client.mutate({ mutation: READ_AGAIN, variables });
           return data!.readAgain;
         }),
       reportFailure,
@@ -784,7 +782,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       (change) =>
         moveWithUndo(change, async () => {
           const variables = { shelfEntryId: entry!.id };
-          const { data } = await client.mutate<{ stopReadingAgain: SavedMove }>({ mutation: STOP_READING_AGAIN, variables });
+          const { data } = await client.mutate({ mutation: STOP_READING_AGAIN, variables });
           return data!.stopReadingAgain;
         }),
       reportFailure,
@@ -806,7 +804,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       cardShown = await celebrate({ shelf: 'READ' }, () =>
         moveWithUndo(change, async () => {
           const variables = { shelfEntryId: entry.id, dateRead };
-          const { data } = await client.mutate<{ finishBook: SavedMove }>({ mutation: FINISH_BOOK, variables });
+          const { data } = await client.mutate({ mutation: FINISH_BOOK, variables });
           return data!.finishBook;
         }),
       );

@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { confettiColor, type GoalStep } from './celebration.ts';
 import { focusBelowHeader, focusClicked, focusIfLost } from './focus.ts';
 import { makeMove } from './moveMade.ts';
-import { ADD_TO_SHELF, type MoveState, NEXT_BOOKS, type NextBooksData, RATE_BOOK } from './queries.ts';
+import { ADD_TO_SHELF, NEXT_BOOKS, RATE_BOOK } from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation } from './ui.tsx';
@@ -117,8 +117,10 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
   async function start() {
     const worked = await run(async (change) => {
       const { made } = await makeMove(client, profileId, book.id, async () => {
-        const variables = { profileId, bookId: book.id, shelf: 'CURRENTLY_READING', seenRead: null };
-        const { data } = await client.mutate<{ addToShelf: MoveState & { id: string } }>({ mutation: ADD_TO_SHELF, variables });
+        const { data } = await client.mutate({
+          mutation: ADD_TO_SHELF,
+          variables: { profileId, bookId: book.id, shelf: 'CURRENTLY_READING', seenRead: null },
+        });
         return data!.addToShelf;
       });
       undo.offerUndo(made, change);
@@ -183,11 +185,12 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
 }
 
 function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn }) {
-  const { data, error } = useQuery<NextBooksData>(NEXT_BOOKS, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
+  const { data, error } = useQuery(NEXT_BOOKS, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
   // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
   const [shown, setShown] = useState<NextBook[] | null>(null);
   // The shelf comes newest first.
-  if (shown === null && data?.profile) setShown(data.profile.shelf.slice(0, 3).map((entry) => entry.book));
+  // `Book.id` is null only for a search hit, never for a book on a shelf.
+  if (shown === null && data?.profile) setShown(data.profile.shelf.slice(0, 3).map(({ book }) => ({ ...book, id: book.id! })));
 
   useEffect(() => {
     if (error) console.error('Could not read Want to read, so the card suggests no next book', error);

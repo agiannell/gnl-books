@@ -21,7 +21,7 @@ export function useUndoRemoval(profileId: string, { entryId, bookId }: Removal) 
     setProblem(null);
     await run(async () => {
       try {
-        const { data } = await client.mutate<{ undoRemoval: { shelf: ShelfName } }>({
+        const { data } = await client.mutate({
           mutation: UNDO_REMOVAL,
           variables: { profileId, bookId, shelfEntryId: entryId },
           refetchQueries: [PROFILE, CURRENT_READS],

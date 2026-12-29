@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { type DocumentNode, Kind, type SelectionSetNode, visit } from 'graphql';
+import { type DocumentNode, type FieldNode, Kind, type SelectionSetNode, visit } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import {
   ADD_TO_SHELF,
@@ -22,14 +22,20 @@ import {
 
 // The fake API in the other tests answers with an `id` whether or not a query asked for it, so
 // they cannot see a query that forgot it. A real server sends only what was asked for.
-const fieldsOf = (selectionSet: SelectionSetNode | undefined) =>
-  (selectionSet?.selections ?? []).flatMap((s) => (s.kind === Kind.FIELD ? [s] : []));
+const fieldsOf = (doc: DocumentNode, selectionSet: SelectionSetNode | undefined): FieldNode[] =>
+  (selectionSet?.selections ?? []).flatMap((s) => {
+    if (s.kind === Kind.FIELD) return [s];
+    if (s.kind === Kind.INLINE_FRAGMENT) return fieldsOf(doc, s.selectionSet);
+    const fragment = doc.definitions.find((d) => d.kind === Kind.FRAGMENT_DEFINITION && d.name.value === s.name.value);
+    if (fragment?.kind !== Kind.FRAGMENT_DEFINITION) throw new Error(`no fragment ${s.name.value}`);
+    return fieldsOf(doc, fragment.selectionSet);
+  });
 
 const familyFields = (doc: DocumentNode) => {
   const operation = doc.definitions.find((d) => d.kind === Kind.OPERATION_DEFINITION);
   if (operation?.kind !== Kind.OPERATION_DEFINITION) throw new Error('no operation');
-  const family = fieldsOf(operation.selectionSet).find((f) => f.name.value === 'family');
-  return fieldsOf(family?.selectionSet).map((f) => f.name.value);
+  const family = fieldsOf(doc, operation.selectionSet).find((f) => f.name.value === 'family');
+  return fieldsOf(doc, family?.selectionSet).map((f) => f.name.value);
 };
 
 /** Every field name a document asks for, anywhere in it. */
@@ -65,10 +71,10 @@ const pathsUnder = (doc: DocumentNode, ...path: string[]) => {
   const operation = doc.definitions.find((d) => d.kind === Kind.OPERATION_DEFINITION);
   if (operation?.kind !== Kind.OPERATION_DEFINITION) throw new Error('no operation');
   let selectionSet: SelectionSetNode | undefined = operation.selectionSet;
-  for (const name of path) selectionSet = fieldsOf(selectionSet).find((f) => f.name.value === name)?.selectionSet;
+  for (const name of path) selectionSet = fieldsOf(doc, selectionSet).find((f) => f.name.value === name)?.selectionSet;
   if (!selectionSet) throw new Error(`nothing under ${path.join('.')}`);
   const paths = (set: SelectionSetNode | undefined, prefix: string): string[] =>
-    fieldsOf(set).flatMap((f) => [prefix + f.name.value, ...paths(f.selectionSet, `${prefix}${f.name.value}.`)]);
+    fieldsOf(doc, set).flatMap((f) => [prefix + f.name.value, ...paths(f.selectionSet, `${prefix}${f.name.value}.`)]);
   return paths(selectionSet, '');
 };
 

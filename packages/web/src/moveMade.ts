@@ -1,5 +1,5 @@
 import type { ApolloClient } from '@apollo/client';
-import { ENTRY_BEFORE_MOVE, type EntryBeforeMoveData, type MoveState } from './queries.ts';
+import { ENTRY_BEFORE_MOVE, type MoveState } from './queries.ts';
 import { giveUpAfter } from './useCelebration.ts';
 
 const LONGEST_WAIT_MS = 3000;
@@ -23,7 +23,7 @@ const moveState = ({ shelf, dateStarted, dateRead, currentPage, currentPercent, 
 // A failed read must not stop the move.
 const readEntry = (client: ApolloClient, profileId: string, bookId: string) =>
   client
-    .query<EntryBeforeMoveData>({
+    .query({
       query: ENTRY_BEFORE_MOVE,
       variables: { id: profileId, bookId },
       fetchPolicy: 'no-cache',

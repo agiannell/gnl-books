@@ -33,7 +33,7 @@ A local API whose `DSQL_ENDPOINT` is the live cluster reads and writes real data
 | Area | Files |
 |---|---|
 | Entry and routing | `main.tsx`, `routes.tsx`, `App.tsx` (frame, `AuthGate`), `AppHeader.tsx` (reader, settings, sign-out) |
-| Auth and API client | `auth.ts`, `AuthGate.tsx`, `apollo.ts`, `queries.ts` (every GraphQL document and its result types) |
+| Auth and API client | `auth.ts`, `AuthGate.tsx`, `apollo.ts`, `queries.graphql` (every GraphQL document), `queries.generated.ts` (their types, generated; `yarn update:types` at the repo root), `queries.ts` (what the app imports) |
 | Reading | `Home.tsx`, `ProfilePage.tsx`, `BookPage.tsx`, `SearchPage.tsx`, `ManualAddPage.tsx`, `Shelves.tsx` |
 | Parent area | `ParentGate.tsx`, `PinForm.tsx`, `ParentSessionProvider.tsx`, `SettingsPage.tsx` and its sections (readers, join requests, goals, time zone, export) |
 | New users | `NoFamily.tsx`, `CreateFamily.tsx`, `JoinFamily.tsx` |

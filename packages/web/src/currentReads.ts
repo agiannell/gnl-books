@@ -17,7 +17,7 @@ export function latestReads(currentReads: CurrentRead[]) {
 }
 
 export function othersReads(currentReads: CurrentRead[], profiles: ProfileSummary[], readerId: string) {
-  const books = new Map<string, { book: CurrentRead['book']; readerIds: Set<string> }>();
+  const books = new Map<CurrentRead['book']['id'], { book: CurrentRead['book']; readerIds: Set<string> }>();
   for (const { profileId, book } of currentReads) {
     if (profileId === readerId) continue;
     const listed = books.get(book.id);

@@ -3,14 +3,14 @@ import { DownloadIcon } from '@radix-ui/react-icons';
 import { Button, Text } from '@radix-ui/themes';
 import { useState } from 'react';
 import { downloadTextFile, exportFileName } from './download.ts';
-import { EXPORT_GOODREADS_CSV, SETTINGS_PROFILES, type SettingsProfilesData } from './queries.ts';
+import { EXPORT_GOODREADS_CSV, SETTINGS_PROFILES } from './queries.ts';
 import { describeError } from './errors.ts';
 import { Alert, ErrorAlert, Loading, Panel, Status } from './ui.tsx';
 
 /** A reader's whole shelf as a file Goodreads can import: for a child who grows up and gets their own account. */
 export default function ExportSection() {
   const client = useApolloClient();
-  const { data, error, refetch } = useQuery<SettingsProfilesData>(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
   // The reader being exported, so only that one waits and the others stay ready.
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'done' | 'failed'; text: string } | null>(null);
@@ -20,7 +20,7 @@ export default function ExportSection() {
     setBusyId(id);
     setMessage(null);
     try {
-      const result = await client.mutate<{ exportGoodreadsCsv: string }>({
+      const result = await client.mutate({
         mutation: EXPORT_GOODREADS_CSV,
         variables: { profileId: id },
       });

@@ -1,16 +1,7 @@
 import { useApolloClient } from '@apollo/client/react';
 import { useState } from 'react';
 import { type GoalStep, goalStep, isJustFinished } from './celebration.ts';
-import { FINISH_DAY, FINISH_GOAL, type FinishDayData, type FinishGoalData, type Read, type ShelfName } from './queries.ts';
-
-export interface SavedEntry {
-  id: string;
-  shelf: ShelfName;
-  dateRead: string | null;
-  readCount: number;
-  reads: Read[];
-  rating: number | null;
-}
+import { FINISH_DAY, FINISH_GOAL, type SavedEntry, type ShelfName } from './queries.ts';
 
 export interface Celebration {
   entryId: string;
@@ -39,12 +30,12 @@ export function useCelebration(profileId: string) {
   // Both reads answer null on failure: a card missing something must never stop or fail the save.
   const readDay = () =>
     client
-      .query<FinishDayData>({ query: FINISH_DAY, ...readOptions })
+      .query({ query: FINISH_DAY, ...readOptions })
       .then(({ data }) => data ?? null)
       .catch(() => null);
   const readGoal = () =>
     client
-      .query<FinishGoalData>({ query: FINISH_GOAL, ...readOptions })
+      .query({ query: FINISH_GOAL, ...readOptions })
       .then(({ data }) => data?.profile?.goal ?? null)
       .catch(() => null);
 

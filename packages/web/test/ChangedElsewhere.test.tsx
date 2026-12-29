@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
-import { BOOK_PAGE } from '../src/queries.ts';
+import { BOOK_PAGE, type ShelfName } from '../src/queries.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads, nextBooks, TODAY } from './finishReads.ts';
@@ -15,7 +15,7 @@ import { noProgress } from './noProgress.ts';
 const read = (id: string, dateRead: string | null = null) => ({ __typename: 'Read', id, dateStarted: null, dateRead });
 type Read = ReturnType<typeof read>;
 
-const entryFields = (shelf: string, reads: Read[], id = 'e-1') => ({
+const entryFields = (shelf: ShelfName, reads: Read[], id = 'e-1') => ({
   __typename: 'ShelfEntry',
   id,
   shelf,
@@ -29,7 +29,7 @@ const entryFields = (shelf: string, reads: Read[], id = 'e-1') => ({
   reads,
 });
 
-const onShelf = (shelf: string, reads: Read[], id = 'e-1', bookId = 'b-1', title = 'Dog Man') => ({
+const onShelf = (shelf: ShelfName, reads: Read[], id = 'e-1', bookId = 'b-1', title = 'Dog Man') => ({
   ...entryFields(shelf, reads, id),
   book: {
     __typename: 'Book',
@@ -48,7 +48,7 @@ const onShelf = (shelf: string, reads: Read[], id = 'e-1', bookId = 'b-1', title
 });
 
 const profile = (entry: ReturnType<typeof onShelf>) => ({ __typename: 'Profile', id: 'p-2', name: 'Sam', entry });
-const bookPage = (shelf: string, reads: Read[]) => ({ data: { profile: profile(onShelf(shelf, reads)) } });
+const bookPage = (shelf: ShelfName, reads: Read[]) => ({ data: { profile: profile(onShelf(shelf, reads)) } });
 
 const refusal = (message: string) => ({ errors: [{ message, extensions: { code: 'CONFLICT' } }] });
 const MOVE_REFUSED = 'This book was finished or changed since you opened it, so it was not moved';
@@ -209,7 +209,7 @@ describe('the search page after a refusal', () => {
     seriesName: null,
     seriesPosition: null,
   };
-  const shelved = (shelf: string, reads: Read[]) => ({
+  const shelved = (shelf: ShelfName, reads: Read[]) => ({
     ...entryFields(shelf, reads),
     book: { __typename: 'Book', id: 'b-1', sourceId: 's-1' },
   });

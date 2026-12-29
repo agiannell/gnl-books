@@ -44,7 +44,7 @@ export function ParentSessionProvider({ session, children }: { session: ParentSe
   const submitPin = useCallback(
     async (pin: string): Promise<UnlockResult> => {
       try {
-        const result = await client.mutate<{ unlockParent: TokenReply }>({ mutation: UNLOCK_PARENT, variables: { pin } });
+        const result = await client.mutate({ mutation: UNLOCK_PARENT, variables: { pin } });
         if (!result.data) throw new Error('The API sent no unlock');
         lastRenewed.current = Date.now();
         session.set(toUnlock(result.data.unlockParent));
@@ -77,7 +77,7 @@ export function ParentSessionProvider({ session, children }: { session: ParentSe
       if (renewing.current || Date.now() - lastRenewed.current < RENEW_AFTER_MS) return;
       renewing.current = true;
       client
-        .mutate<{ renewParentUnlock: TokenReply }>({ mutation: RENEW_PARENT_UNLOCK })
+        .mutate({ mutation: RENEW_PARENT_UNLOCK })
         .then((result) => {
           lastRenewed.current = Date.now();
           // Only if still unlocked: a lock while the call was out must stay locked.

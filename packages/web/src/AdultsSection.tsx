@@ -3,7 +3,7 @@ import { Badge, Button, Flex, Text } from '@radix-ui/themes';
 import { useId, useRef, useState } from 'react';
 import { isNotFound } from './errors.ts';
 import { focusBelowHeader } from './focus.ts';
-import { type Adult, REMOVE_ADULT, SETTINGS_ADULTS, type SettingsAdultsData } from './queries.ts';
+import { type Adult, REMOVE_ADULT, SETTINGS_ADULTS } from './queries.ts';
 import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
 
@@ -79,7 +79,7 @@ function AdultRow({
 }
 
 export default function AdultsSection() {
-  const { data, error, refetch } = useQuery<SettingsAdultsData>(SETTINGS_ADULTS, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery(SETTINGS_ADULTS, { fetchPolicy: 'cache-and-network' });
   const client = useApolloClient();
   const { run, busy, error: editError } = useEdit();
   const [asking, setAsking] = useState<string | null>(null);

@@ -4,7 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { focusBelowHeader, refocus } from './focus.ts';
 import { formatClockTime } from './format.ts';
-import { SET_TIMEZONE, SETTINGS_GOALS, SETTINGS_TIMEZONE, type SettingsTimezoneData } from './queries.ts';
+import { SET_TIMEZONE, SETTINGS_GOALS, SETTINGS_TIMEZONE } from './queries.ts';
 import Question from './Question.tsx';
 import { apiZoneName, findPlaces, isKnownZone, type Place, placeFor, zonesFor } from './timeZones.ts';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
@@ -189,7 +189,7 @@ function Picker({ saved, query, onQuery }: PickerProps) {
 
 /** The family's time zone: which day a finished book lands on. */
 export default function TimezoneSection() {
-  const { data, error, refetch } = useQuery<SettingsTimezoneData>(SETTINGS_TIMEZONE, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery(SETTINGS_TIMEZONE, { fetchPolicy: 'cache-and-network' });
   const [query, setQuery] = useState('');
   const { container, hold } = useHeldControl<HTMLDivElement>(false);
 
