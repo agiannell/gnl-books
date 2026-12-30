@@ -100,7 +100,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     // `useHeldPosition` may have put focus on its row already.
     const lost = document.activeElement === document.body || document.activeElement === addRow.current;
     if (lost) focusBelowHeader(buttons.current.get(focusRequest.button) ?? buttons.current.get('add') ?? null);
-  }, [focusRequest]);
+  }, [focusRequest, addRow]);
 
   const buttonRef = (name: string) => (button: HTMLButtonElement | null) => void buttons.current.set(name, button);
   const reportAt = (line: string) => (message: string) => setProblem({ line, message });

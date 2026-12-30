@@ -32,6 +32,7 @@ function PickedDate({ refused, disabled, onPick, onCancel }: {
 
   useEffect(() => {
     if (refused?.takeFocus) focusProblem(firstField.current!);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only as the form opens
   }, []);
 
   function save(event: FormEvent) {

@@ -7,6 +7,7 @@ export default function RemovalUndo({ profileId, removal }: { profileId: string;
   const undo = useUndoRemoval(profileId, removal);
   // Filled after the first draw, or a screen reader can miss it.
   const [drawn, setDrawn] = useState(false);
+  // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => setDrawn(true), []);
 
   const message = undo.undone ? `Put back on ${SHELF_NAMES[undo.undone]}` : `Removed “${removal.title}”`;

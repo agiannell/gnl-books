@@ -48,6 +48,8 @@ yarn test          # all unit tests (no AWS needed)
 yarn build:web     # build the SPA; required before any CDK synth, diff or deploy
 ```
 
+Before committing, run `yarn lint` (oxlint) and `yarn format` (Prettier; `yarn format:check` only reports).
+
 Run Vitest from the repo root only; the workspaces have no `test` script of their own. Tests named `*.live.test.ts` need a real database and skip themselves unless one is configured (CI runs them against a Postgres of its own); see [`packages/core`](packages/core#testing).
 
 ### Trying it without an account: the demo

@@ -496,7 +496,7 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
     if (!closedUnderReader) return;
     // No one button stands for the question that closed, so the group around them takes it.
     if (document.activeElement === document.body) focusWithoutScrolling(shelfButtons.current);
-  }, [closedUnderReader]);
+  }, [closedUnderReader, shelfButtons]);
 
   // "Start reading" moves the book from outside this panel, which may still be asking or refusing.
   const [shelfBefore, setShelfBefore] = useState(entry.shelf);
@@ -673,6 +673,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   // An effect, because the finishing panel is only surely gone once React has rendered.
   useEffect(() => {
     if (!finishedWithoutCard) return;
+    // oxlint-disable-next-line react/set-state-in-effect
     setFinishedWithoutCard(false);
     if (document.activeElement === document.body) focusBelowHeader(title.current);
   }, [finishedWithoutCard]);
