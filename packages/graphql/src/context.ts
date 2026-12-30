@@ -85,9 +85,7 @@ export async function buildContext(args: {
   // caller is simply not a parent, and parent-only fields will say FORBIDDEN.
   // The key is only fetched when a token was actually sent.
   const unlock =
-    familyId && args.parentToken
-      ? await args.parentTokens.verify(args.parentToken, { sub, familyId })
-      : null;
+    familyId && args.parentToken ? await args.parentTokens.verify(args.parentToken, { sub, familyId }) : null;
 
   return {
     db: args.db,

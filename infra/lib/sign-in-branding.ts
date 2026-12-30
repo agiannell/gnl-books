@@ -80,7 +80,10 @@ export const signInBrandingSettings = {
     input: {
       borderRadius: 10,
       lightMode: { defaults: { backgroundColor: white, borderColor: sand.light[9] }, placeholderColor: sand.light[11] },
-      darkMode: { defaults: { backgroundColor: sand.dark[1], borderColor: sand.dark[9] }, placeholderColor: sand.dark[11] },
+      darkMode: {
+        defaults: { backgroundColor: sand.dark[1], borderColor: sand.dark[9] },
+        placeholderColor: sand.dark[11],
+      },
     },
     inputDescription: {
       lightMode: { textColor: sand.light[11] },
@@ -112,8 +115,18 @@ const base64File = (...pathFromRoot: string[]) =>
 
 export function signInBrandingAssets(): cognito.CfnManagedLoginBranding.AssetTypeProperty[] {
   return [
-    { category: 'FORM_LOGO', colorMode: 'LIGHT', extension: 'PNG', bytes: base64File('infra', 'sign-in', 'logo-light.png') },
-    { category: 'FORM_LOGO', colorMode: 'DARK', extension: 'PNG', bytes: base64File('infra', 'sign-in', 'logo-dark.png') },
+    {
+      category: 'FORM_LOGO',
+      colorMode: 'LIGHT',
+      extension: 'PNG',
+      bytes: base64File('infra', 'sign-in', 'logo-light.png'),
+    },
+    {
+      category: 'FORM_LOGO',
+      colorMode: 'DARK',
+      extension: 'PNG',
+      bytes: base64File('infra', 'sign-in', 'logo-dark.png'),
+    },
     {
       category: 'FAVICON_SVG',
       colorMode: 'DYNAMIC',

@@ -62,7 +62,10 @@ export async function bootstrapFamily(db: Db, input: BootstrapInput): Promise<Fa
       .executeTakeFirstOrThrow();
     if (Number(n) >= MAX_FAMILIES) throw new TooManyFamiliesError();
 
-    await trx.insertInto('families').values({ id: familyId, name: input.familyName, parent_pin_hash: pinHash }).execute();
+    await trx
+      .insertInto('families')
+      .values({ id: familyId, name: input.familyName, parent_pin_hash: pinHash })
+      .execute();
     await trx
       .insertInto('profiles')
       .values({ id: profileId, family_id: familyId, name: input.parentName, is_parent: true })
