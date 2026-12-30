@@ -16,11 +16,16 @@ export function alignVersionIds(liveText: string, synthText: string): string {
 
   let aligned = liveText;
   for (const liveId of versionsOnlyIn(live, synth)) {
-    const synthId = versionsOnlyIn(synth, live).find((id) => id.slice(0, -HASH_LENGTH) === liveId.slice(0, -HASH_LENGTH));
+    const synthId = versionsOnlyIn(synth, live).find(
+      (id) => id.slice(0, -HASH_LENGTH) === liveId.slice(0, -HASH_LENGTH),
+    );
     if (!synthId) continue;
 
     const functionId: string = synth.Resources[synthId]!.Properties.FunctionName.Ref;
-    const unchanged = isDeepStrictEqual(live.Resources[functionId]?.Properties, synth.Resources[functionId]?.Properties);
+    const unchanged = isDeepStrictEqual(
+      live.Resources[functionId]?.Properties,
+      synth.Resources[functionId]?.Properties,
+    );
     if (unchanged) aligned = aligned.replaceAll(liveId, synthId);
   }
   return aligned;

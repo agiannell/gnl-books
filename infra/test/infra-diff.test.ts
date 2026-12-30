@@ -54,7 +54,8 @@ describe('masking the live template', () => {
   });
 
   it('fails, naming no number, when another account ID is in the template', () => {
-    const mask = () => maskLiveTemplate(getTemplate({ A: { Arn: 'arn:aws:iam::999988887777:root' } }), zones, real.accountId);
+    const mask = () =>
+      maskLiveTemplate(getTemplate({ A: { Arn: 'arn:aws:iam::999988887777:root' } }), zones, real.accountId);
     expect(mask).toThrow('the masked template still holds a 12-digit number that could be an account ID');
     expect(mask).not.toThrow('999988887777');
   });
@@ -147,7 +148,7 @@ describe('Lambda version IDs', () => {
     });
   };
 
-  it("follows the rename where the version is referred to", () => {
+  it('follows the rename where the version is referred to', () => {
     expect(alignVersionIds(versioned('a', 'same'), versioned('b', 'same'))).toBe(versioned('b', 'same'));
   });
 
@@ -180,10 +181,26 @@ describe('the summary', () => {
     // The diff must work without AWS.
     const run = spawnSync(
       process.execPath,
-      [cli, 'diff', '--app', next, '--method', 'template', '--template', path.join(live, 'S.template.json'), '--no-color', '--no-notices'],
+      [
+        cli,
+        'diff',
+        '--app',
+        next,
+        '--method',
+        'template',
+        '--template',
+        path.join(live, 'S.template.json'),
+        '--no-color',
+        '--no-notices',
+      ],
       {
         cwd: directory,
-        env: { PATH: process.env.PATH, HOME: directory, AWS_EC2_METADATA_DISABLED: 'true', CDK_DISABLE_CLI_TELEMETRY: '1' },
+        env: {
+          PATH: process.env.PATH,
+          HOME: directory,
+          AWS_EC2_METADATA_DISABLED: 'true',
+          CDK_DISABLE_CLI_TELEMETRY: '1',
+        },
         encoding: 'utf8',
       },
     );

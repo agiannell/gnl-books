@@ -120,7 +120,7 @@ export async function requestToJoin(
       .selectFrom('accounts')
       .select('family_id')
       .where('email', '=', parentEmail)
-      // The newest is the one its owner signed up with last.
+      // One mailbox owns all of them, so take the one its owner signed up with last.
       .orderBy('created_at', 'desc')
       .orderBy('cognito_sub') // so that a tie always gives the same answer
       .executeTakeFirst();

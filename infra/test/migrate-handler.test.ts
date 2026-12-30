@@ -88,15 +88,12 @@ describe('migration handler', () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    'DSQL_ENDPOINT',
-    'DSQL_APP_USER',
-    'DSQL_APP_ROLE_ARN',
-    'DSQL_SIGN_UP_USER',
-    'DSQL_SIGN_UP_ROLE_ARN',
-  ])('refuses to run without %s', async (name) => {
-    vi.stubEnv(name, '');
-    await expect(handler()).rejects.toThrow(`${name} is not set`);
-    expect(createDb).not.toHaveBeenCalled();
-  });
+  it.each(['DSQL_ENDPOINT', 'DSQL_APP_USER', 'DSQL_APP_ROLE_ARN', 'DSQL_SIGN_UP_USER', 'DSQL_SIGN_UP_ROLE_ARN'])(
+    'refuses to run without %s',
+    async (name) => {
+      vi.stubEnv(name, '');
+      await expect(handler()).rejects.toThrow(`${name} is not set`);
+      expect(createDb).not.toHaveBeenCalled();
+    },
+  );
 });

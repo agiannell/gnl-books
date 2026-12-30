@@ -251,11 +251,19 @@ export class GnlBooksStack extends cdk.Stack {
           override: true,
         },
         // Only this host: gnlfamily.com has other sites that have not agreed to HTTPS-only.
-        strictTransportSecurity: { accessControlMaxAge: cdk.Duration.days(HSTS_DAYS), includeSubdomains: false, override: true },
+        strictTransportSecurity: {
+          accessControlMaxAge: cdk.Duration.days(HSTS_DAYS),
+          includeSubdomains: false,
+          override: true,
+        },
       },
       customHeadersBehavior: {
         customHeaders: [
-          { header: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=()', override: true },
+          {
+            header: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(), payment=()',
+            override: true,
+          },
         ],
       },
     });
@@ -265,9 +273,7 @@ export class GnlBooksStack extends cdk.Stack {
         origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         responseHeadersPolicy: siteHeaders,
-        functionAssociations: [
-          { function: spaRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST },
-        ],
+        functionAssociations: [{ function: spaRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
       },
       domainNames: [SITE_DOMAIN],
       certificate,
@@ -302,7 +308,9 @@ export class GnlBooksStack extends cdk.Stack {
       // Old hashed files are left in place (a tab still open on the last version may need them).
       prune: false,
       cacheControl: [
-        s3deploy.CacheControl.fromString(`public, max-age=${cdk.Duration.days(ASSET_CACHE_DAYS).toSeconds()}, immutable`),
+        s3deploy.CacheControl.fromString(
+          `public, max-age=${cdk.Duration.days(ASSET_CACHE_DAYS).toSeconds()}, immutable`,
+        ),
       ],
       logGroup: siteDeploymentLogGroup,
     });
@@ -689,7 +697,9 @@ export class GnlBooksStack extends cdk.Stack {
     diffRole.addToPolicy(
       new iam.PolicyStatement({
         actions: ['cloudformation:GetTemplate'],
-        resources: [this.formatArn({ service: 'cloudformation', resource: 'stack', resourceName: `${this.stackName}/*` })],
+        resources: [
+          this.formatArn({ service: 'cloudformation', resource: 'stack', resourceName: `${this.stackName}/*` }),
+        ],
       }),
     );
     // Route 53 has no resource to narrow this one to.

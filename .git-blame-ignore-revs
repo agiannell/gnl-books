@@ -1,3 +1,5 @@
 # git config blame.ignoreRevsFile .git-blame-ignore-revs
 # Format with Prettier
 dd5abfa86724fee81c4f08b97e4b09527131c662
+# Format the high-risk paths with Prettier
+011dfbc24939c6bb5bd648eb1f54d484bffa1126

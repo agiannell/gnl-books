@@ -64,9 +64,11 @@ let renewal: ReturnType<UserManager['signinSilent']> | undefined;
 function renewOnce() {
   // Unless passed, oidc-client-ts gives a refresh-token renewal no timeout at all.
   const { silentRequestTimeoutInSeconds } = userManager().settings;
-  renewal ??= userManager().signinSilent({ silentRequestTimeoutInSeconds }).finally(() => {
-    renewal = undefined;
-  });
+  renewal ??= userManager()
+    .signinSilent({ silentRequestTimeoutInSeconds })
+    .finally(() => {
+      renewal = undefined;
+    });
   return renewal;
 }
 
