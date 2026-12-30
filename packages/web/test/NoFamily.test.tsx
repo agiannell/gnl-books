@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import Home from '../src/Home.tsx';
 import { fakeApi } from './fakeApi.ts';
@@ -394,6 +394,117 @@ describe('a signed-in user with no family', () => {
       expect((await screen.findByRole('alert')).textContent).toContain('reach the server');
       expect(screen.getByRole('heading', { name: 'Request sent' })).toBeTruthy();
       expect(screen.getByRole('status').textContent).toBe('');
+    });
+  });
+
+  describe('where focus goes around a request to join', () => {
+    const emailBox = () => screen.getByLabelText('Their sign-in email') as HTMLInputElement;
+    const headingNamed = (name: string) => screen.getByRole('heading', { name });
+    const held = () => {
+      let release!: (reply: unknown) => void;
+      const reply = new Promise((resolve) => (release = resolve));
+      return { handler: () => reply, answer: (value: unknown) => act(async () => release(value)) };
+    };
+    const unreachable = () => {
+      throw new TypeError('Failed to fetch');
+    };
+
+    it.each([
+      ['a refused', failure('Verify your email address')],
+      ['a failed', unreachable],
+    ])('stays on the button after %s request, keeping the email', async (_name, reply) => {
+      renderHome({ RequestToJoin: reply });
+      const user = await openJoin();
+      await ask(user, 'parent@example.test');
+      await screen.findByRole('alert');
+      expect(document.activeElement).toBe(button('Ask to join'));
+      expect(emailBox().value).toBe('parent@example.test');
+    });
+
+    it('stays in the email box after a refused request sent with Enter', async () => {
+      renderHome({ RequestToJoin: failure('Verify your email address') });
+      const user = await openJoin();
+      await user.type(emailBox(), 'parent@example.test{Enter}');
+      await screen.findByRole('alert');
+      expect(document.activeElement).toBe(emailBox());
+    });
+
+    it('does not disable the button while the request is out', async () => {
+      renderHome({ RequestToJoin: held().handler });
+      const user = await openJoin();
+      await ask(user, 'parent@example.test');
+      expect(button('Sending…').hasAttribute('disabled')).toBe(false);
+      expect(button('Sending…').getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(button('Sending…'));
+    });
+
+    it('sends one request for a second press or Enter while it is out', async () => {
+      const api = renderHome({ RequestToJoin: held().handler });
+      const user = await openJoin();
+      await ask(user, 'parent@example.test');
+      await user.click(button('Sending…'));
+      await user.type(emailBox(), '{Enter}');
+      expect(sentOf(api, 'RequestToJoin')).toBe(1);
+    });
+
+    it('sends one request for two submits before the wait is drawn', async () => {
+      const api = renderHome({ RequestToJoin: held().handler });
+      const user = await openJoin();
+      await user.type(emailBox(), 'parent@example.test');
+      const form = emailBox().closest('form')!;
+      await act(async () => {
+        form.requestSubmit();
+        form.requestSubmit();
+      });
+      expect(sentOf(api, 'RequestToJoin')).toBe(1);
+    });
+
+    it('goes to the "Request sent" heading once the request is sent', async () => {
+      renderHome({ JoinRequestStatus: [nothing, waiting], RequestToJoin: sent });
+      const user = await openJoin();
+      await ask(user, 'parent@example.test');
+      await heading('Request sent');
+      expect(document.activeElement).toBe(headingNamed('Request sent'));
+    });
+
+    it('stays where they moved it while the request was out', async () => {
+      const send = held();
+      renderHome({ JoinRequestStatus: [nothing, waiting], RequestToJoin: send.handler });
+      const user = await openJoin();
+      await ask(user, 'parent@example.test');
+      const elsewhere = document.body.appendChild(document.createElement('button'));
+      onTestFinished(() => elsewhere.remove());
+      elsewhere.focus();
+      await send.answer(sent);
+      await heading('Request sent');
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
+    it('goes to the "Join a family" heading after "Use a different email"', async () => {
+      renderHome({ JoinRequestStatus: waiting });
+      await heading('Request sent');
+      await userEvent.setup().click(button('Use a different email'));
+      expect(document.activeElement).toBe(headingNamed('Join a family'));
+    });
+
+    it('stays on "Check again", which is never disabled, when nothing is new', async () => {
+      const check = held();
+      renderHome({ JoinRequestStatus: [waiting, check.handler] });
+      await heading('Request sent');
+      await userEvent.setup().click(button('Check again'));
+      expect(button('Checking…').hasAttribute('disabled')).toBe(false);
+      await check.answer(waiting);
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Nothing new yet'));
+      expect(document.activeElement).toBe(button('Check again'));
+    });
+
+    it('checks once for a second press of "Check again" while it is out', async () => {
+      const api = renderHome({ JoinRequestStatus: [waiting, held().handler] });
+      await heading('Request sent');
+      const user = userEvent.setup();
+      await user.click(button('Check again'));
+      await user.click(button('Checking…'));
+      expect(sentOf(api, 'JoinRequestStatus')).toBe(2);
     });
   });
 

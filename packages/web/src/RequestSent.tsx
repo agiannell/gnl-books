@@ -5,7 +5,7 @@ import PageHeading from './PageHeading.tsx';
 import { JoinRequestStatusDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
 import { formatClockTime, formatLocalDay } from './format.ts';
-import { Alert } from './ui.tsx';
+import { Alert, FocusKeepingButton } from './ui.tsx';
 
 const CHECK_EVERY_MS = 30_000;
 
@@ -82,9 +82,9 @@ export default function RequestSent({
         </Text>
         {failure !== undefined && <Alert>{describeError(failure)}</Alert>}
         <Flex gap="3" wrap="wrap">
-          <Button type="button" size="3" disabled={checking} onClick={() => void checkAgain()}>
+          <FocusKeepingButton type="button" size="3" unavailable={checking} onClick={() => void checkAgain()}>
             {checking ? 'Checking…' : 'Check again'}
-          </Button>
+          </FocusKeepingButton>
           <Button type="button" size="3" variant="soft" highContrast onClick={onChangeEmail}>
             Use a different email
           </Button>
