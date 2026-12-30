@@ -126,6 +126,8 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-west-2
+          # The logs of a public repo are public.
+          mask-aws-account-id: true
       # Printed so the log shows what the deploy changes, including any
       # replacement of the DSQL cluster.
       - name: cdk diff
