@@ -13,6 +13,13 @@
   --color-background: var(--sand-2);
 }
 
+/* White on this orange is only 2.97 to 1, short of the 4.5 that WCAG AA asks. */
+:root {
+  --orange-contrast: #2a1200;
+  /* The header with its question closed. */
+  --header-height: 4rem;
+}
+
 body {
   margin: 0;
 }
@@ -282,7 +289,7 @@ body {
 /* The page's own heading with the reader's face beside it. */
 .page-title {
   /* Clears the sticky header when scrolled into view. */
-  scroll-margin-top: 4rem;
+  scroll-margin-top: var(--header-height);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -523,8 +530,12 @@ input[type='checkbox'] {
   margin: var(--space-6) auto;
 }
 
-.below-header {
-  scroll-margin-top: 4.5rem;
+/* Not html's scroll-padding-top, which also moves the page on a mouse or finger press. Nor :active, or a
+   pressed select moves. A date box with the keyboard in its day or year does not match :focus-visible. */
+.below-header,
+main :focus-visible:not(:active),
+main input[type='date'] {
+  scroll-margin-top: calc(var(--header-height) + 0.5rem);
 }
 
 /* Fits the longer of its two labels, so that switching never changes where the row wraps. */

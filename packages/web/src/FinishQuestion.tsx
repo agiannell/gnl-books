@@ -5,6 +5,7 @@ import type { FinishAnswer, FinishChoice } from './finishAnswer.ts';
 import { focusProblem } from './focus.ts';
 import PartialDateField from './PartialDateField.tsx';
 import { entryDate, entryFor } from './partialDateEntry.ts';
+import { FocusKeepingButton } from './ui.tsx';
 
 const CHOICE_LABELS: Record<FinishChoice, string> = {
   'just-now': 'Just now',
@@ -22,12 +23,12 @@ const NOTHING_ENTERED = { month: 'Enter the year you finished it', day: 'Pick th
 
 function PickedDate({
   refused,
-  disabled,
+  unavailable,
   onPick,
   onCancel,
 }: {
   refused?: RefusedDate;
-  disabled: boolean;
+  unavailable: boolean;
   onPick: (date: string) => void;
   onCancel: () => void;
 }) {
@@ -42,6 +43,7 @@ function PickedDate({
 
   function save(event: FormEvent) {
     event.preventDefault();
+    if (unavailable) return;
     const entered = entryDate(entry, firstField.current!.validity.badInput);
     if ('date' in entered && entered.date) return onPick(entered.date);
     flushSync(() => setProblem('problem' in entered ? entered.problem : NOTHING_ENTERED[entry.form]));
@@ -64,9 +66,9 @@ function PickedDate({
           }}
         />
         <Flex gap="2" wrap="wrap">
-          <Button type="submit" size="3" disabled={disabled}>
+          <FocusKeepingButton type="submit" size="3" unavailable={unavailable}>
             Save
-          </Button>
+          </FocusKeepingButton>
           <Button type="button" size="3" variant="soft" color="gray" onClick={onCancel}>
             Cancel
           </Button>
@@ -81,14 +83,14 @@ export default function FinishQuestion({
   choices = Object.keys(CHOICE_LABELS) as FinishChoice[],
   firstChoice,
   refused,
-  disabled = false,
+  unavailable = false,
   onAnswer,
   onCancel,
 }: {
   choices?: FinishChoice[];
   firstChoice: FinishChoice;
   refused?: RefusedDate;
-  disabled?: boolean;
+  unavailable?: boolean;
   onAnswer: (answer: FinishAnswer) => void;
   onCancel: () => void;
 }) {
@@ -104,24 +106,26 @@ export default function FinishQuestion({
       {picking ? (
         <PickedDate
           refused={refused}
-          disabled={disabled}
+          unavailable={unavailable}
           onPick={(dateRead) => onAnswer({ choice: 'pick-a-date', dateRead })}
           onCancel={onCancel}
         />
       ) : (
         <Flex gap="2" wrap="wrap">
           {ordered.map((choice, position) => (
-            <Button
+            <FocusKeepingButton
               key={choice}
               autoFocus={position === 0}
               type="button"
               size="3"
               variant={position === 0 ? 'solid' : 'soft'}
-              disabled={disabled}
+              // On a solid button this would turn the orange brown.
+              highContrast={position !== 0}
+              unavailable={unavailable}
               onClick={() => (choice === 'pick-a-date' ? setPicking(true) : onAnswer({ choice }))}
             >
               {CHOICE_LABELS[choice]}
-            </Button>
+            </FocusKeepingButton>
           ))}
           <Button type="button" size="3" variant="soft" color="gray" onClick={onCancel}>
             Cancel

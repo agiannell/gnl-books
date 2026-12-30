@@ -1,12 +1,12 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Badge, Button, Flex, Text } from '@radix-ui/themes';
+import { Badge, Flex, Text } from '@radix-ui/themes';
 import { useRef, useState } from 'react';
 import { isNotFound } from './errors.ts';
 import { focusBelowHeader } from './focus.ts';
 import { RemoveAdultDocument, SettingsAdultsDocument, type SettingsAdultsQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { noteMove, scrollWithinSight } from './scrollWithinSight.ts';
-import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';
+import { Alert, Confirmation, ErrorAlert, FocusKeepingButton, Loading, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 import { useHeldControl } from './useHeldControl.ts';
@@ -40,7 +40,6 @@ function AdultRow({
   }
 
   function press() {
-    if (busy) return;
     if (asking) keep();
     else onAsk(removeButton.current!, true);
   }
@@ -53,10 +52,11 @@ function AdultRow({
             {nameOf(adult)}
           </Text>
           {adult.isYou ? (
-            <Badge variant="soft">You</Badge>
+            <Badge variant="soft" highContrast>
+              You
+            </Badge>
           ) : (
-            // Not `disabled`, which would drop the focus while a removal is on its way.
-            <Button
+            <FocusKeepingButton
               ref={removeButton}
               type="button"
               color="red"
@@ -65,12 +65,11 @@ function AdultRow({
               className="below-header"
               aria-label={`Remove access for ${nameOf(adult)}`}
               aria-expanded={asking}
-              aria-disabled={busy}
-              data-disabled={busy || undefined}
+              unavailable={busy}
               onClick={press}
             >
               Remove access
-            </Button>
+            </FocusKeepingButton>
           )}
         </Flex>
         {asking && (

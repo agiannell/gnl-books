@@ -89,7 +89,7 @@ export default function JoinFamily({
           <Button type="submit" size="3" disabled={sending}>
             {sending ? 'Sending…' : 'Ask to join'}
           </Button>
-          <Button type="button" variant="ghost" onClick={onCreateInstead}>
+          <Button type="button" variant="ghost" highContrast onClick={onCreateInstead}>
             Set up my own family instead
           </Button>
         </Flex>

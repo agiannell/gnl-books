@@ -5,7 +5,7 @@ import { focusWithoutScrolling } from './focus.ts';
 import GoalProgress, { type GoalSummary } from './GoalProgress.tsx';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
 import { LastYearGoalDocument, ProfilePageDocument, SetGoalDocument } from './queries.generated.ts';
-import { Alert, Field } from './ui.tsx';
+import { Alert, Field, FocusKeepingButton } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 const books = (count: number) => `${count} ${count === 1 ? 'book' : 'books'}`;
@@ -41,6 +41,7 @@ function GoalForm({
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     const target = parseTarget(text);
     if (target === null) return setProblem(TARGET_RULE);
     setProblem(null);
@@ -73,12 +74,19 @@ function GoalForm({
               />
             </Field>
           </div>
-          <Button type="submit" size="3" disabled={busy}>
+          <FocusKeepingButton type="submit" size="3" unavailable={busy}>
             Save goal
-          </Button>
-          <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => onClose('')}>
+          </FocusKeepingButton>
+          <FocusKeepingButton
+            type="button"
+            size="3"
+            variant="soft"
+            color="gray"
+            unavailable={busy}
+            onClick={() => onClose('')}
+          >
             Cancel
-          </Button>
+          </FocusKeepingButton>
         </Flex>
         {shownProblem && <Alert>{shownProblem}</Alert>}
       </Flex>
@@ -114,7 +122,7 @@ function CurrentGoal({
         <GoalForm profileId={profileId} year={goal.year} currentTarget={goal.target} onClose={close} />
       ) : (
         <Flex>
-          <Button ref={openButtonRef} type="button" variant="ghost" onClick={open}>
+          <Button ref={openButtonRef} type="button" variant="ghost" highContrast onClick={open}>
             Change goal
           </Button>
         </Flex>

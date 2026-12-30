@@ -6,7 +6,7 @@ import { isSessionExpired, type Renewal, renewEndedSession, subscribeSessionExpi
 import { hasEndedSession } from './endedSession.ts';
 import { SESSION_EXPIRED } from './errors.ts';
 import PageHeading from './PageHeading.tsx';
-import { Alert, Loading } from './ui.tsx';
+import { Alert, FocusKeepingButton, Loading } from './ui.tsx';
 
 /** Shows its children only to a signed-in user; everyone else gets a way to sign in. */
 export default function AuthGate({ children }: { children: ReactNode }) {
@@ -22,7 +22,6 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   }, [ended, renewal]);
 
   async function retry() {
-    if (retrying) return;
     setRetrying(true);
     setRenewal(await renewEndedSession());
     setRetrying(false);
@@ -83,16 +82,9 @@ function Unreachable({
           {retrying ? 'Trying again…' : 'Check your connection.'}
         </Text>
         <Flex gap="3" wrap="wrap">
-          {/* Not `disabled`, which would drop the focus. */}
-          <Button
-            type="button"
-            size="3"
-            aria-disabled={retrying}
-            data-disabled={retrying || undefined}
-            onClick={onRetry}
-          >
+          <FocusKeepingButton type="button" size="3" unavailable={retrying} onClick={onRetry}>
             Try again
-          </Button>
+          </FocusKeepingButton>
           <Button type="button" size="3" variant="soft" color="gray" onClick={onSignIn}>
             Sign in again
           </Button>

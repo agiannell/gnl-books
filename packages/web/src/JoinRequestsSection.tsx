@@ -1,5 +1,5 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Button, Flex, Text } from '@radix-ui/themes';
+import { Flex, Text } from '@radix-ui/themes';
 import { useRef, useState } from 'react';
 import { isNotFound } from './errors.ts';
 import { focusBelowHeader } from './focus.ts';
@@ -13,7 +13,7 @@ import {
 } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { scrollWithinSight } from './scrollWithinSight.ts';
-import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';
+import { Alert, Confirmation, ErrorAlert, FocusKeepingButton, Loading, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 import { useHeldControl } from './useHeldControl.ts';
@@ -75,15 +75,13 @@ function RequestRow({
     else onAsk(buttons[choice].current!, choice);
   };
 
-  // Not `disabled`, which would drop the focus while an answer is on its way.
   const buttonProps = (choice: Choice) => ({
     ref: buttons[choice],
     type: 'button' as const,
     size: '3' as const,
     className: 'below-header',
     'aria-expanded': asking === choice,
-    'aria-disabled': busy,
-    'data-disabled': busy || undefined,
+    unavailable: busy,
     onClick: () => press(choice),
   });
 
@@ -100,12 +98,17 @@ function RequestRow({
             </Text>
           </Flex>
           <Flex gap="2">
-            <Button {...buttonProps('approve')} aria-label={`Approve ${request.email}`}>
+            <FocusKeepingButton {...buttonProps('approve')} aria-label={`Approve ${request.email}`}>
               Approve
-            </Button>
-            <Button {...buttonProps('deny')} variant="soft" color="gray" aria-label={`Deny ${request.email}`}>
+            </FocusKeepingButton>
+            <FocusKeepingButton
+              {...buttonProps('deny')}
+              variant="soft"
+              color="gray"
+              aria-label={`Deny ${request.email}`}
+            >
               Deny
-            </Button>
+            </FocusKeepingButton>
           </Flex>
         </Flex>
         {asking && (

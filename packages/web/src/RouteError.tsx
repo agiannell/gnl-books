@@ -15,7 +15,7 @@ export default function RouteError() {
         </PageHeading>
         <Text color="gray">This page hit a problem. Going home or reloading usually fixes it.</Text>
         <Flex gap="3" wrap="wrap">
-          <Button asChild size="3" variant="soft">
+          <Button asChild size="3" variant="soft" highContrast>
             <Link to="/">Go home</Link>
           </Button>
           <Button type="button" size="3" variant="soft" color="gray" onClick={() => window.location.reload()}>

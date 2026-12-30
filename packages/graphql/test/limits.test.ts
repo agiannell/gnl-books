@@ -14,10 +14,13 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@gnl-books/core';
 
-const { attemptParentUnlock } = vi.hoisted(() => ({ attemptParentUnlock: vi.fn() }));
+const { attemptParentUnlock, requestToJoin } = vi.hoisted(() => ({
+  attemptParentUnlock: vi.fn(),
+  requestToJoin: vi.fn(),
+}));
 vi.mock('@gnl-books/core', async () => {
   const actual = await vi.importActual<typeof import('@gnl-books/core')>('@gnl-books/core');
-  return { ...actual, attemptParentUnlock, cacheHardcoverBook: vi.fn() };
+  return { ...actual, attemptParentUnlock, requestToJoin, cacheHardcoverBook: vi.fn() };
 });
 
 import { createServer } from '../src/app';
@@ -36,13 +39,15 @@ const context = (): Context =>
     parentTokens: { issue: vi.fn(), verify: vi.fn() },
     books,
   }) as Context;
-const run = (source: string) => graphql({ schema, source, contextValue: context() });
+const run = (source: string, overrides: Partial<Context> = {}) =>
+  graphql({ schema, source, contextValue: { ...context(), ...overrides } });
 const codes = (result: Awaited<ReturnType<typeof run>>) => result.errors?.map((error) => error.extensions.code);
 
 beforeEach(() => {
   books.search.mockReset().mockResolvedValue([]);
   books.getById.mockReset().mockResolvedValue(null);
   attemptParentUnlock.mockReset().mockResolvedValue({ ok: false, reason: 'wrong', attemptsRemaining: 4 });
+  requestToJoin.mockReset().mockResolvedValue(undefined);
 });
 
 // Every operation the web app sends, read from its source so this package does not import web code.
@@ -128,6 +133,29 @@ describe('expensive fields', () => {
     const result = await run(`mutation { ${aliased(3, 'unlockParent(pin: "1234") { token }')} }`);
     expect(codes(result)).toContain('QUERY_TOO_COMPLEX');
     expect(attemptParentUnlock).not.toHaveBeenCalled();
+  });
+
+  const newcomer = { familyId: null, verifiedEmail: async () => 'caller@example.test' };
+  const askToJoin = 'requestToJoin(parentEmail: "parent@example.test")';
+
+  it('allows two join requests in one request', async () => {
+    vi.useFakeTimers();
+    try {
+      const answer = run(`mutation { ${aliased(2, askToJoin)} }`, newcomer);
+      await vi.runAllTimersAsync();
+
+      expect((await answer).errors).toBeUndefined();
+      expect(requestToJoin).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses three join requests in one request, without recording any', async () => {
+    const result = await run(`mutation { ${aliased(3, askToJoin)} }`, newcomer);
+
+    expect(codes(result)).toContain('QUERY_TOO_COMPLEX');
+    expect(requestToJoin).not.toHaveBeenCalled();
   });
 });
 

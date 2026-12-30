@@ -188,7 +188,7 @@ describe('the export section of the settings', () => {
     await s.findByText('Downloading pat-books.csv');
     await user.click(s.getByRole('button', { name: 'Download books for Sam' }));
     await waitFor(() =>
-      expect((s.getByRole('button', { name: 'Download books for Pat' }) as HTMLButtonElement).disabled).toBe(true),
+      expect(s.getByRole('button', { name: 'Download books for Pat' }).getAttribute('aria-disabled')).toBe('true'),
     );
     expect(s.queryByRole('status')).toBeNull();
     release(csvReply('ok\n'));
@@ -212,13 +212,13 @@ describe('the export section of the settings', () => {
     const s = await section();
     await user.click(await s.findByRole('button', { name: 'Download books for Pat' }));
     await waitFor(() =>
-      expect((s.getByRole('button', { name: 'Download books for Sam' }) as HTMLButtonElement).disabled).toBe(true),
+      expect(s.getByRole('button', { name: 'Download books for Sam' }).getAttribute('aria-disabled')).toBe('true'),
     );
     await user.click(s.getByRole('button', { name: 'Download books for Sam' }));
     expect(api.calls.filter((c) => c.operationName === 'ExportGoodreadsCsv')).toHaveLength(1);
     release(csvReply('ok\n'));
     await waitFor(() =>
-      expect((s.getByRole('button', { name: 'Download books for Sam' }) as HTMLButtonElement).disabled).toBe(false),
+      expect(s.getByRole('button', { name: 'Download books for Sam' }).getAttribute('aria-disabled')).toBe('false'),
     );
     expect(saved).toHaveLength(1);
   });

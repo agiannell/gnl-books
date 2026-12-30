@@ -1,5 +1,5 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Text } from '@radix-ui/themes';
+import { Card, Flex, Text } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import BookFields from './BookFields.tsx';
@@ -12,7 +12,7 @@ import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import { AddManualBookDocument, AddToShelfDocument, FamilyDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
 import { READING_ORDER, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
-import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
+import { Alert, Field, FocusKeepingButton, Loading, Status, TextLink } from './ui.tsx';
 import { useCelebration } from './useCelebration.ts';
 
 /** For a book the catalog does not have: type it in and put it on the reader's shelf. */
@@ -144,9 +144,9 @@ export default function ManualAddPage() {
                 </select>
               </Field>
               <Flex>
-                <Button ref={addButton} type="submit" size="3" disabled={busy}>
+                <FocusKeepingButton ref={addButton} type="submit" size="3" unavailable={busy}>
                   Add book
-                </Button>
+                </FocusKeepingButton>
               </Flex>
             </Flex>
           </form>

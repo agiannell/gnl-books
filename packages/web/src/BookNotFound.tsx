@@ -10,7 +10,7 @@ export default function BookNotFound({ profileId, readerName }: { profileId: str
           Book not found
         </PageHeading>
         <Text color="gray">This book is not on {readerName}’s shelves.</Text>
-        <Button asChild variant="soft" size="3">
+        <Button asChild variant="soft" highContrast size="3">
           <Link to={`/p/${profileId}`}>Back to the shelves</Link>
         </Button>
       </Flex>

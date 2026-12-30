@@ -1,7 +1,6 @@
-import { Button } from '@radix-ui/themes';
 import { useEffect, useRef } from 'react';
 import { focusClicked, focusIfLost } from './focus.ts';
-import { Alert, Confirmation } from './ui.tsx';
+import { Alert, Confirmation, FocusKeepingButton } from './ui.tsx';
 import { useHeldPosition } from './useHeldPosition.ts';
 import type { Undo } from './useUndo.ts';
 
@@ -38,17 +37,14 @@ export default function UndoLine({
         </Confirmation>
         {message && undo?.offered && (
           // Hidden rather than removed once it cannot be used, so that nothing below moves up.
-          // Not `disabled`, which would drop the focus before a refusal can be shown.
-          <Button
+          <FocusKeepingButton
             ref={button}
             type="button"
             variant="soft"
             highContrast
             style={{ visibility: undo.available ? undefined : 'hidden' }}
-            aria-disabled={undo.undoing}
-            data-disabled={undo.undoing || undefined}
+            unavailable={undo.undoing}
             onClick={(event) => {
-              if (undo.undoing) return;
               focusClicked(event);
               // What is said next can be shorter, and the line must not shrink under what is below it.
               // oxlint-disable-next-line react/immutability -- a DOM node from a ref, which the rule mistakes for state
@@ -58,7 +54,7 @@ export default function UndoLine({
             }}
           >
             Undo
-          </Button>
+          </FocusKeepingButton>
         )}
       </div>
       {problem && <Alert>{problem}</Alert>}

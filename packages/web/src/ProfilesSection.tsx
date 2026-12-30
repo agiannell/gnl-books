@@ -13,7 +13,7 @@ import {
 import ReaderAvatar from './ReaderAvatar.tsx';
 import Question from './Question.tsx';
 import { COLORS, emojiProblem } from './readerLook.ts';
-import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Field, FocusKeepingButton, Loading, Panel } from './ui.tsx';
 import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
@@ -53,6 +53,7 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     if (!name.trim()) return setProblem(NAME_MISSING);
     const refused = emojiProblem(emoji);
     if (refused) return setProblem(refused);
@@ -104,9 +105,9 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
         </Field>
         <ParentCheckbox checked={isParent} onChange={setIsParent} />
         <Flex>
-          <Button type="submit" size="3" disabled={busy}>
+          <FocusKeepingButton type="submit" size="3" unavailable={busy}>
             Add reader
-          </Button>
+          </FocusKeepingButton>
         </Flex>
         {problem && <Alert>{problem}</Alert>}
       </Flex>
@@ -157,8 +158,8 @@ function EditForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name) return setProblem(NAME_MISSING);
     if (busy) return;
+    if (!name) return setProblem(NAME_MISSING);
     if (name === profile.name.trim()) return void save();
     if (asking) return keep();
     setProblem(null);
@@ -180,20 +181,19 @@ function EditForm({
         <ParentCheckbox checked={isParent} onChange={setIsParent} />
         {problem && <Alert>{problem}</Alert>}
         <Flex gap="3">
-          {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-          <Button
+          <FocusKeepingButton
             ref={saveButton}
             type="submit"
             size="3"
             className="below-header"
             aria-expanded={asking !== null}
-            aria-disabled={busy}
+            unavailable={busy}
           >
             Save
-          </Button>
-          <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onCancel}>
+          </FocusKeepingButton>
+          <FocusKeepingButton type="button" size="3" variant="soft" color="gray" unavailable={busy} onClick={onCancel}>
             Cancel
-          </Button>
+          </FocusKeepingButton>
         </Flex>
         {asking && (
           <Question
@@ -261,7 +261,7 @@ function Reader({
             <Strong>{profile.name}</Strong>
           </Text>
           {profile.isParent && (
-            <Badge color="orange" variant="soft">
+            <Badge color="orange" variant="soft" highContrast>
               Parent
             </Badge>
           )}
@@ -270,13 +270,14 @@ function Reader({
               ref={editButton}
               type="button"
               variant="soft"
+              highContrast
               aria-label={`Edit ${profile.name}`}
               aria-expanded={editing}
               onClick={toggleEdit}
             >
               Edit
             </Button>
-            <Button
+            <FocusKeepingButton
               ref={deleteButton}
               type="button"
               color="red"
@@ -284,13 +285,12 @@ function Reader({
               className="below-header"
               disabled={onlyOne}
               aria-expanded={confirming}
-              aria-disabled={busy}
-              data-disabled={busy || onlyOne || undefined}
+              unavailable={busy}
               title={onlyOne ? 'A family needs at least one reader' : undefined}
-              onClick={() => !busy && (confirming ? keep() : setConfirming(true))}
+              onClick={() => (confirming ? keep() : setConfirming(true))}
             >
               Delete {profile.name}
-            </Button>
+            </FocusKeepingButton>
           </Flex>
         </Flex>
         {editing && (

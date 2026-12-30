@@ -1,13 +1,13 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { MAX_NAME_CHARACTERS, MAX_PIN_DIGITS, MIN_PIN_DIGITS, PIN_PATTERN } from '@gnl-books/limits';
-import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
+import { Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
 import PinBox from './PinBox.tsx';
 import { CreateFamilyDocument, MeDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
-import { Alert, Field } from './ui.tsx';
+import { Alert, Field, FocusKeepingButton } from './ui.tsx';
 
 // The server enforces all of these too; checking here only saves a round trip.
 // The inputs' maxLength stops anything longer being typed, so only the lower
@@ -34,6 +34,7 @@ export default function CreateFamily() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     const found = problem(familyName, parentName, pin, pinAgain);
     setInvalid(found);
     if (found) return;
@@ -89,9 +90,9 @@ export default function CreateFamily() {
             <PinBox value={pinAgain} onChange={setPinAgain} />
           </Field>
           {(invalid ?? error) && <Alert>{invalid ?? describeError(error)}</Alert>}
-          <Button type="submit" size="3" disabled={loading}>
+          <FocusKeepingButton type="submit" size="3" unavailable={loading}>
             {loading ? 'Creating…' : 'Create family'}
-          </Button>
+          </FocusKeepingButton>
         </Flex>
       </form>
     </Card>

@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
@@ -128,6 +128,17 @@ describe('EditBookPage', () => {
     ]);
     expect(document.querySelector('details')!.open).toBe(true);
     expect(screen.queryByLabelText('Shelf')).toBeNull();
+  });
+
+  it('shows the whole description box to someone who tabs to it', async () => {
+    const api = renderAt(EDIT_PATH, { EditBookPage: pageOf(zine) });
+    await formShown();
+    field(/^publisher/i).focus();
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    await api.user.tab();
+    expect(scroll.mock.contexts).toEqual([field(/^description/i)]);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    scroll.mockRestore();
   });
 
   it('keeps "More details" closed for a book that has none', async () => {

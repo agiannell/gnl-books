@@ -14,7 +14,7 @@ export default function NotFound() {
           Page not found
         </PageHeading>
         <Text color="gray">That page is not here. Maybe the link is old.</Text>
-        <Button asChild size="3" variant="soft">
+        <Button asChild size="3" variant="soft" highContrast>
           <Link to="/">Back to who’s reading</Link>
         </Button>
       </Flex>

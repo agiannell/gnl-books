@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Flex, Text, TextField } from '@radix-ui/themes';
+import { Flex, Text, TextField } from '@radix-ui/themes';
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { focusBelowHeader, refocus } from './focus.ts';
@@ -7,7 +7,7 @@ import { formatClockTime } from './format.ts';
 import { SetTimezoneDocument, SettingsGoalsDocument, SettingsTimezoneDocument } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { apiZoneName, findPlaces, isKnownZone, type Place, placeFor, zonesFor } from './timeZones.ts';
-import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Field, FocusKeepingButton, Loading, Panel } from './ui.tsx';
 import { useCurrentMinute } from './useCurrentMinute.ts';
 import { useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
@@ -89,7 +89,6 @@ function Picker({ saved, query, onQuery }: PickerProps) {
   }
 
   function toggleQuestion() {
-    if (busy) return;
     if (asking) return keep();
     setProblem(null);
     setAsking({ from: savedPlace.zone, to: chosen });
@@ -125,9 +124,15 @@ function Picker({ saved, query, onQuery }: PickerProps) {
           <Text size="2" color="gray">
             This device is set to {cityAndName(devicePlace)}.
           </Text>
-          <Button type="button" variant="soft" disabled={busy} onClick={() => choose(devicePlace.zone)}>
+          <FocusKeepingButton
+            type="button"
+            variant="soft"
+            highContrast
+            unavailable={busy}
+            onClick={() => choose(devicePlace.zone)}
+          >
             Use {devicePlace.city}
-          </Button>
+          </FocusKeepingButton>
         </Flex>
       )}
 
@@ -159,20 +164,18 @@ function Picker({ saved, query, onQuery }: PickerProps) {
       </div>
 
       <Flex>
-        {/* `aria-disabled` while saving, as `disabled` would drop the focus before a refusal can be shown. */}
-        <Button
+        <FocusKeepingButton
           ref={saveButton}
           type="button"
           size="3"
           className="zone-save below-header"
           disabled={!unsaved}
           aria-expanded={asking !== null}
-          aria-disabled={busy}
-          data-disabled={!unsaved || busy || undefined}
+          unavailable={busy}
           onClick={toggleQuestion}
         >
           {unsaved ? `Save time zone: ${placeFor(chosen, now).city}` : 'Save time zone'}
-        </Button>
+        </FocusKeepingButton>
       </Flex>
       {asking && (
         <Question
