@@ -11,7 +11,7 @@
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
-    "@apollo/server": "^5.5.1",
+    "@apollo/server": "^6.0.1",
     "@as-integrations/aws-lambda": "^4.1.0",
     "@aws-sdk/client-cognito-identity-provider": "^3.1166.0",
     "@aws-sdk/client-secrets-manager": "^3.1164.0",
