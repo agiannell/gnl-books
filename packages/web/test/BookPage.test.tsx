@@ -908,6 +908,23 @@ describe('BookPage', () => {
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dog Man' })));
     });
 
+    it('takes focus to the title again after a second finish', async () => {
+      renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'CURRENTLY_READING' }),
+        FinishBook: reply('finishBook', { shelf: 'READ', dateRead: '2026-02-14' }),
+        AddToShelf: reply('addToShelf', { shelf: 'CURRENTLY_READING' }),
+      });
+      const user = userEvent.setup();
+      const title = await screen.findByRole('heading', { name: 'Dog Man' });
+      await user.click(await screen.findByRole('button', { name: 'I finished it' }));
+      await waitFor(() => expect(document.activeElement).toBe(title));
+      await user.click(screen.getByRole('button', { name: 'Reading now' }));
+      await user.click(screen.getByRole('button', { name: 'Move it' }));
+      await user.click(await screen.findByRole('button', { name: 'I finished it' }));
+
+      await waitFor(() => expect(document.activeElement).toBe(title));
+    });
+
     it('leaves focus with someone who has moved on while it saved', async () => {
       let release: (value: unknown) => void = () => {};
       renderAt(PATH, {
@@ -932,7 +949,7 @@ describe('BookPage', () => {
       let scrollY = 900;
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect);
       vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
-      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => void (top -= y as number));
       renderAt(PATH, {
         BookPage: bookPage({ shelf: 'CURRENTLY_READING' }),
         AddToShelf: () => {
@@ -959,7 +976,7 @@ describe('BookPage', () => {
       };
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect);
       vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
-      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => void (top -= y as number));
       renderAt(PATH, {
         BookPage: bookPage({ shelf: 'CURRENTLY_READING' }),
         AddToShelf: () => {
@@ -976,6 +993,36 @@ describe('BookPage', () => {
       await screen.findByRole('button', { name: 'Start reading' });
 
       await waitFor(() => expect(scrollBy).toHaveBeenCalledExactlyOnceWith(0, -350));
+      vi.restoreAllMocks();
+    });
+
+    it('keeps the buttons still as the finished-book card goes, and where the reader then scrolls them', async () => {
+      let scrollY = 1200;
+      let save: (value: unknown) => void = () => {};
+      const rowInPage = () => (screen.queryByRole('heading', { name: /^You finished/ }) ? 1700 : 900);
+      const rowTop = () => rowInPage() - scrollY;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: rowTop() }) as DOMRect);
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
+      vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => void (scrollY += y as number));
+      renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'CURRENTLY_READING' }),
+        FinishBook: reply('finishBook', { shelf: 'READ', dateRead: '2026-12-15' }),
+        AddToShelf: () => new Promise((resolve) => (save = resolve)),
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'I finished it' }));
+      await screen.findByRole('heading', { name: /^You finished/ });
+      await user.click(screen.getByRole('button', { name: 'Reading now' }));
+      await user.click(screen.getByRole('button', { name: 'Move it' }));
+      await waitFor(() => expect(screen.queryByRole('heading', { name: /^You finished/ })).toBeNull());
+      expect(rowTop()).toBe(500);
+
+      scrollY += 60;
+      window.dispatchEvent(new Event('scroll'));
+      await act(async () => save(reply('addToShelf', { shelf: 'CURRENTLY_READING' })));
+      await screen.findByRole('heading', { name: 'Progress' });
+
+      expect(rowTop()).toBe(440);
       vi.restoreAllMocks();
     });
 
@@ -1645,7 +1692,7 @@ describe('BookPage', () => {
     it('holds the Save button where it was when the line above grows', async () => {
       let top = 500;
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect);
-      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => void (top -= y as number));
       const { user, started, save } = await open(reading(null), () => {
         top = 524;
         return savedAs({ dateStarted: '2026-02-01' });

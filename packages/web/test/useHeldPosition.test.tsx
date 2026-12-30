@@ -40,7 +40,7 @@ describe('useHeldPosition', () => {
       vi.restoreAllMocks();
     });
 
-    const settle = () => {
+    const startSaving = () => {
       const hook = renderHook(({ settled }) => useHeldPosition<HTMLDivElement>(settled), {
         initialProps: { settled: false },
       });
@@ -48,6 +48,11 @@ describe('useHeldPosition', () => {
       row.getBoundingClientRect = () => ({ top: rowTop }) as DOMRect;
       hook.result.current.row.current = row;
       hook.result.current.hold();
+      return hook;
+    };
+
+    const settle = () => {
+      const hook = startSaving();
       hook.rerender({ settled: true });
       return hook;
     };
@@ -70,6 +75,28 @@ describe('useHeldPosition', () => {
       growAbove(220);
 
       hook.rerender({ settled: false });
+      hook.rerender({ settled: true });
+
+      expect(rowTop).toBe(300);
+    });
+
+    it('keeps the row in place at each draw while it still saves', () => {
+      const hook = startSaving();
+      rowTop -= 200;
+
+      hook.rerender({ settled: false });
+
+      expect(rowTop).toBe(300);
+    });
+
+    it('brings the row back once the page is long enough again', () => {
+      const hook = startSaving();
+      vi.mocked(window.scrollBy).mockImplementationOnce(() => {});
+      rowTop -= 200;
+      scrollY = 40;
+      hook.rerender({ settled: false });
+      window.dispatchEvent(new Event('scroll'));
+
       hook.rerender({ settled: true });
 
       expect(rowTop).toBe(300);

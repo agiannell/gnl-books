@@ -282,7 +282,7 @@ describe('what the family is reading, on a reader’s page', () => {
   it('scrolls back by however far the row was pushed down', async () => {
     let rowTop = 500;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: rowTop }) as DOMRect);
-    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => void (rowTop -= y as number));
     renderPage({
       ProfilePage: [page(), page(), page(shelved('b-1', 'TO_READ'))],
       AddToShelf: () => {
@@ -303,7 +303,7 @@ describe('what the family is reading, on a reader’s page', () => {
     let scrollY = 900;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: rowTop }) as DOMRect);
     vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
-    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => void (rowTop -= y as number));
     renderPage({
       ProfilePage: [page(), page(), page(shelved('b-1', 'TO_READ'))],
       AddToShelf: () => {
