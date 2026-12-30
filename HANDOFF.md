@@ -169,6 +169,8 @@ aws cloudwatch set-alarm-state --region us-west-2 --alarm-name 'gnl-books API er
 
 If no email comes, the alarm's History tab in CloudWatch says whether sending it failed.
 
+The alarm limits, like the stack's other settings (how long logs and backups are kept, the API's rate limit), are in `infra/lib/config.ts`; the tests and the table below state them too.
+
 | Alarm | Fires when | What it means, and where to look |
 | :- | :- | :- |
 | `gnl-books API errors logged` | 5 or more error lines in 15 minutes | Requests are failing inside the API, which still answers 200. `/gnl-books/api`. |

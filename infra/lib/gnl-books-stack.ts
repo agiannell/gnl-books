@@ -27,31 +27,50 @@ import * as triggers from 'aws-cdk-lib/triggers';
 import { Construct } from 'constructs';
 import { FAILED_LOG_LINE, HOUR_FULL_LOG_LINE } from '../lambda/preSignUpLogLines';
 import { signInBrandingAssets, signInBrandingSettings } from './sign-in-branding';
+import {
+  API_BURST_LIMIT,
+  API_ERROR_LINE_LIMIT,
+  API_FUNCTION_ERROR_LIMIT,
+  API_MEMORY_MB,
+  API_RATE_LIMIT_PER_SECOND,
+  API_REFUSED_LIMIT,
+  API_SERVER_ERROR_LIMIT,
+  API_SLOW_LATENCY_SECONDS,
+  API_SLOW_MINIMUM_CALLS,
+  API_SLOW_PERIODS,
+  API_THROTTLE_LIMIT,
+  API_TIMEOUT_SECONDS,
+  APP_DB_ROLE,
+  APP_SECRET_NAME,
+  ASSET_CACHE_DAYS,
+  AUTH_DOMAIN_PREFIX,
+  BACKUP_HOUR_UTC,
+  BACKUP_RETENTION_DAYS,
+  BACKUP_VAULT_NAME,
+  CDK_SECRET_NAME,
+  CERTIFICATE_PARAMETER,
+  DIFF_ROLE_NAME,
+  DIFF_ROLE_SUBJECT,
+  HSTS_DAYS,
+  LOCAL_DEV_PORT,
+  LOG_RETENTION_DAYS,
+  MIGRATION_ERROR_LIMIT,
+  MIGRATION_MEMORY_MB,
+  MIGRATION_TIMEOUT_MINUTES,
+  ORIGIN_SECRET_HEADER,
+  PARENT_TOKEN_KEY,
+  REFRESH_TOKEN_DAYS,
+  SIGN_IN_DOMAIN,
+  SIGN_UP_CAP_LIMIT,
+  SIGN_UP_DB_ROLE,
+  SIGN_UP_FAILURE_LIMIT,
+  SIGN_UP_MEMORY_MB,
+  SIGN_UP_TIMEOUT_SECONDS,
+  SITE_DOMAIN,
+  ZONE_NAME,
+} from './config';
 
-const ZONE_NAME = 'gnlfamily.com';
-const SITE_DOMAIN = 'books.gnlfamily.com';
-const AUTH_DOMAIN_PREFIX = 'gnl-books';
-const SIGN_IN_DOMAIN = 'books-auth.gnlfamily.com';
-// Published by aws-foundation, which must be deployed before this stack.
-const CERTIFICATE_PARAMETER = '/foundation/certificate/gnlfamily-wildcard';
-// The stack-owned secret; the API reads PARENT_TOKEN_KEY out of its JSON.
-const CDK_SECRET_NAME = 'gnl-books/cdk';
-const PARENT_TOKEN_KEY = 'parentTokenKey';
-const ORIGIN_SECRET_HEADER = 'X-Origin-Verify';
-// Created by hand, never by this stack; the API reads `hardcoverApiKey` from it.
-const APP_SECRET_NAME = 'gnl-books/app';
-// The limited database role the API connects as. The migration runner creates
-// it and maps the API's IAM role to it; the API is told its name in DSQL_USER.
-const APP_DB_ROLE = 'gnl_books_app';
-const SIGN_UP_DB_ROLE = 'gnl_books_sign_up';
-// HANDOFF.md's restore runbook names the vault.
-const BACKUP_VAULT_NAME = 'gnl-books';
-// 09:00 UTC is between midnight and 5am across the continental US.
-const BACKUP_HOUR_UTC = '9';
-const BACKUP_RETENTION_DAYS = 35;
-// Vite's default dev-server origin, which `create-react-router` uses.
-const LOCAL_DEV_URL = 'http://localhost:5173';
-const LOG_RETENTION = logs.RetentionDays.THREE_MONTHS;
+const LOCAL_DEV_URL = `http://localhost:${LOCAL_DEV_PORT}`;
 const ACCESS_LOG_FORMAT = JSON.stringify({
   requestId: '$context.requestId',
   requestTime: '$context.requestTime',
@@ -65,16 +84,6 @@ const ACCESS_LOG_FORMAT = JSON.stringify({
 const ALERT_METRIC_NAMESPACE = 'GnlBooks';
 // Today's console.error lines, and the JSON lines of #101.
 const API_ERROR_LINE_TERMS = ['ERROR', '"level":"error"'];
-const API_ERROR_LINE_LIMIT = 5;
-const API_FUNCTION_ERROR_LIMIT = 3;
-const API_SERVER_ERROR_LIMIT = 5;
-const API_THROTTLE_LIMIT = 1;
-const API_REFUSED_LIMIT = 100;
-const API_SLOW_LATENCY = cdk.Duration.seconds(8);
-const API_SLOW_PERIODS = 2;
-// CloudWatch's own low-sample setting would need 100 calls a period for p90, more than a family makes.
-const API_SLOW_MINIMUM_CALLS = 10;
-const MIGRATION_ERROR_LIMIT = 1;
 // Not "Runtime." alone: the stack trace Lambda logs for a full hour says "at Runtime.handler".
 const SIGN_UP_FAILURE_LINE_TERMS = [
   FAILED_LOG_LINE,
@@ -86,16 +95,11 @@ const SIGN_UP_FAILURE_LINE_TERMS = [
   'Uncaught Exception',
   'Unhandled Promise Rejection',
 ];
-const SIGN_UP_FAILURE_LIMIT = 1;
-const SIGN_UP_CAP_LIMIT = 1;
-const DIFF_ROLE_NAME = 'gnl-books-infra-diff';
-// GitHub adds the owner and repository IDs to this repository's subject.
-const DIFF_ROLE_SUBJECT = 'repo:agiannell@75139702/gnl-books@1444770046:pull_request';
 
 function createLogGroup(scope: Construct, id: string, logGroupName: string): logs.LogGroup {
   return new logs.LogGroup(scope, id, {
     logGroupName,
-    retention: LOG_RETENTION,
+    retention: LOG_RETENTION_DAYS,
     removalPolicy: cdk.RemovalPolicy.DESTROY,
   });
 }
@@ -129,7 +133,7 @@ export class GnlBooksStack extends cdk.Stack {
       backupPlanRules: [
         new backup.BackupPlanRule({
           ruleName: 'Daily',
-          scheduleExpression: events.Schedule.cron({ hour: BACKUP_HOUR_UTC, minute: '0' }),
+          scheduleExpression: events.Schedule.cron({ hour: String(BACKUP_HOUR_UTC), minute: '0' }),
           deleteAfter: cdk.Duration.days(BACKUP_RETENTION_DAYS),
         }),
       ],
@@ -146,8 +150,8 @@ export class GnlBooksStack extends cdk.Stack {
     const migrationRunner = new nodejs.NodejsFunction(this, 'MigrationRunner', {
       entry: path.join(__dirname, '..', 'lambda', 'migrate.ts'),
       runtime: lambda.Runtime.NODEJS_24_X,
-      timeout: cdk.Duration.minutes(5),
-      memorySize: 256,
+      timeout: cdk.Duration.minutes(MIGRATION_TIMEOUT_MINUTES),
+      memorySize: MIGRATION_MEMORY_MB,
       logGroup: migrationLogGroup,
       // The two *_ROLE_ARN values are added below, once those IAM roles exist.
       environment: {
@@ -247,7 +251,7 @@ export class GnlBooksStack extends cdk.Stack {
           override: true,
         },
         // Only this host: gnlfamily.com has other sites that have not agreed to HTTPS-only.
-        strictTransportSecurity: { accessControlMaxAge: cdk.Duration.days(365), includeSubdomains: false, override: true },
+        strictTransportSecurity: { accessControlMaxAge: cdk.Duration.days(HSTS_DAYS), includeSubdomains: false, override: true },
       },
       customHeadersBehavior: {
         customHeaders: [
@@ -297,7 +301,9 @@ export class GnlBooksStack extends cdk.Stack {
       include: ['assets/*'],
       // Old hashed files are left in place (a tab still open on the last version may need them).
       prune: false,
-      cacheControl: [s3deploy.CacheControl.fromString('public, max-age=31536000, immutable')],
+      cacheControl: [
+        s3deploy.CacheControl.fromString(`public, max-age=${cdk.Duration.days(ASSET_CACHE_DAYS).toSeconds()}, immutable`),
+      ],
       logGroup: siteDeploymentLogGroup,
     });
     const siteDeployment = new s3deploy.BucketDeployment(this, 'WebDeployment', {
@@ -346,9 +352,8 @@ export class GnlBooksStack extends cdk.Stack {
         callbackUrls: [`https://${SITE_DOMAIN}`, LOCAL_DEV_URL],
         logoutUrls: [`https://${SITE_DOMAIN}`, LOCAL_DEV_URL],
       },
-      // Long-lived so a child's computer stays signed in; revocation stays on so
-      // a lost device can still be cut off.
-      refreshTokenValidity: cdk.Duration.days(365),
+      refreshTokenValidity: cdk.Duration.days(REFRESH_TOKEN_DAYS),
+      // Revocation stays on so a lost device can still be cut off.
       enableTokenRevocation: true,
       preventUserExistenceErrors: true,
     });
@@ -428,8 +433,8 @@ export class GnlBooksStack extends cdk.Stack {
     const graphqlFunction = new nodejs.NodejsFunction(this, 'GraphqlFunction', {
       entry: path.join(__dirname, '..', '..', 'packages', 'graphql', 'src', 'lambda.ts'),
       runtime: lambda.Runtime.NODEJS_24_X,
-      timeout: cdk.Duration.seconds(15),
-      memorySize: 512,
+      timeout: cdk.Duration.seconds(API_TIMEOUT_SECONDS),
+      memorySize: API_MEMORY_MB,
       logGroup: apiLogGroup,
       environment: {
         DSQL_ENDPOINT: this.cluster.clusterEndpoint,
@@ -479,8 +484,8 @@ export class GnlBooksStack extends cdk.Stack {
     const requestLogGroup = createLogGroup(this, 'RequestLogGroup', '/gnl-books/requests');
     const defaultStage = httpApi.defaultStage!.node.defaultChild as apigwv2.CfnStage;
     defaultStage.defaultRouteSettings = {
-      throttlingRateLimit: 10,
-      throttlingBurstLimit: 20,
+      throttlingRateLimit: API_RATE_LIMIT_PER_SECOND,
+      throttlingBurstLimit: API_BURST_LIMIT,
     };
     defaultStage.accessLogSettings = {
       destinationArn: requestLogGroup.logGroupArn,
@@ -510,9 +515,8 @@ export class GnlBooksStack extends cdk.Stack {
     const preSignUpFunction = new nodejs.NodejsFunction(this, 'PreSignUpFunction', {
       entry: path.join(__dirname, '..', 'lambda', 'preSignUp.ts'),
       runtime: lambda.Runtime.NODEJS_24_X,
-      // The memory is for a quicker cold start.
-      timeout: cdk.Duration.seconds(4),
-      memorySize: 512,
+      timeout: cdk.Duration.seconds(SIGN_UP_TIMEOUT_SECONDS),
+      memorySize: SIGN_UP_MEMORY_MB,
       logGroup: preSignUpLogGroup,
       environment: { DSQL_ENDPOINT: this.cluster.clusterEndpoint, DSQL_USER: SIGN_UP_DB_ROLE },
       bundling: {
@@ -608,7 +612,7 @@ export class GnlBooksStack extends cdk.Stack {
         period: fifteenMinutes.period,
       }),
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
-      threshold: API_SLOW_LATENCY.toMilliseconds(),
+      threshold: cdk.Duration.seconds(API_SLOW_LATENCY_SECONDS).toMilliseconds(),
       evaluationPeriods: API_SLOW_PERIODS,
     });
     addAlarm('MigrationFailedAlarm', {

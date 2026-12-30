@@ -1,5 +1,6 @@
+import { SITE_DOMAIN } from '../../infra/lib/config.ts';
+
 const LOCAL_API = 'http://localhost:4000';
-const LIVE_HOSTNAME = 'books.gnlfamily.com';
 
 export function apiTarget(env: { GNL_BOOKS_API?: string }): string {
   const target = env.GNL_BOOKS_API || LOCAL_API;
@@ -11,6 +12,6 @@ export function apiTarget(env: { GNL_BOOKS_API?: string }): string {
 
 export function apiNotice(target: string): string {
   const notice = `API: ${target}`;
-  if (new URL(target).hostname !== LIVE_HOSTNAME) return notice;
+  if (new URL(target).hostname !== SITE_DOMAIN) return notice;
   return `${notice}\nThis is the live site: everything you see and change is real data.`;
 }

@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import * as cdk from 'aws-cdk-lib/core';
 import { Template } from 'aws-cdk-lib/assertions';
 import cdkJson from '../cdk.json';
+import { REGION } from '../lib/config';
 import { GnlBooksStack } from '../lib/gnl-books-stack';
 
 const app = new cdk.App({
   context: { ...cdkJson.context, 'aws:cdk:bundling-stacks': [], webDist: path.join(__dirname, '..', 'placeholder') },
 });
 const template = Template.fromStack(
-  new GnlBooksStack(app, 'TestStack', { env: { account: '111111111111', region: 'us-west-2' } }),
+  new GnlBooksStack(app, 'TestStack', { env: { account: '111111111111', region: REGION } }),
 );
 
 describe('the role for the infra diff', () => {
