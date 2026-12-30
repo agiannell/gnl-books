@@ -1,5 +1,5 @@
 import { graphql, type GraphQLObjectType } from 'graphql';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@gnl-books/core';
 
 const {
@@ -2143,9 +2143,21 @@ describe('setTimezone', () => {
 describe('requestToJoin', () => {
   const ask = (email = 'parent@example.test') => `mutation { requestToJoin(parentEmail: "${email}") }`;
 
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const skipTheWait = async <T>(answer: Promise<T>) => {
+    await vi.runAllTimersAsync();
+    return answer;
+  };
+
   it('records the request for the verified caller, naming the parent’s email', async () => {
     requestToJoin.mockResolvedValue(undefined);
-    const result = await run(ask(), { cognitoSub: 'sub-from-token' });
+    const result = await skipTheWait(run(ask(), { cognitoSub: 'sub-from-token' }));
     expect(result).toEqual({ data: { requestToJoin: true } });
     expect(requestToJoin).toHaveBeenCalledWith(db, {
       cognitoSub: 'sub-from-token',
@@ -2156,7 +2168,7 @@ describe('requestToJoin', () => {
 
   it('trims the parent’s email', async () => {
     requestToJoin.mockResolvedValue(undefined);
-    await run(ask('  parent@example.test  '));
+    await skipTheWait(run(ask('  parent@example.test  ')));
     expect(requestToJoin).toHaveBeenCalledWith(db, expect.objectContaining({ parentEmail: 'parent@example.test' }));
   });
 
@@ -2169,15 +2181,15 @@ describe('requestToJoin', () => {
 
   it('reports the daily limit as LIMIT_REACHED, with core’s message', async () => {
     requestToJoin.mockRejectedValue(new TooManyJoinRequestsError());
-    const result = await run(ask());
+    const result = await skipTheWait(run(ask()));
     expect(codeOf(result)).toBe('LIMIT_REACHED');
     expect(result.errors?.[0]?.message).toBe(new TooManyJoinRequestsError().message);
   });
 
   it('answers true whether or not core found a family, so nobody can probe for emails', async () => {
     requestToJoin.mockResolvedValue(undefined);
-    const real = await run(ask('real@example.test'));
-    const fake = await run(ask('nobody@example.test'));
+    const real = await skipTheWait(run(ask('real@example.test')));
+    const fake = await skipTheWait(run(ask('nobody@example.test')));
     expect(real).toEqual(fake);
   });
 
@@ -2195,7 +2207,7 @@ describe('requestToJoin', () => {
   });
 
   it('is BAD_USER_INPUT when the caller has no verified email of their own', async () => {
-    const result = await run(ask(), { verifiedEmail: async () => null });
+    const result = await skipTheWait(run(ask(), { verifiedEmail: async () => null }));
     expect(codeOf(result)).toBe('BAD_USER_INPUT');
     expect(requestToJoin).not.toHaveBeenCalled();
   });

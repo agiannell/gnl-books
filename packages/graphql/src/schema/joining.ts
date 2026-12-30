@@ -24,6 +24,18 @@ JoinRequestRef.implement({
   }),
 });
 
+// Asking to join looks the same whatever comes of it, how long it takes included.
+const JOIN_ANSWER_MILLISECONDS = 1000;
+
+async function answerNoSoonerThan<T>(milliseconds: number, work: () => Promise<T>): Promise<T> {
+  const timeUp = new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
+  try {
+    return await work();
+  } finally {
+    await timeUp;
+  }
+}
+
 builder.queryFields((t) => ({
   // True when the caller asked to join a family and a parent turned them down (for 7 days, until they
   // ask again or set up their own). Only a parent answering changes this: a request to an email that
@@ -52,17 +64,19 @@ builder.mutationFields((t) => ({
     args: { parentEmail: t.arg.string() },
     resolve: async (_root, args, ctx) => {
       const parentEmail = requireEmail(args.parentEmail);
-      const email = await ctx.verifiedEmail();
-      if (!email) throw badInput('Verify your email address before asking to join a family');
-      try {
-        await requestToJoin(ctx.db, { cognitoSub: ctx.cognitoSub, email, parentEmail });
-      } catch (error) {
-        if (error instanceof TooManyJoinRequestsError) {
-          throw new GraphQLError(error.message, { extensions: { code: 'LIMIT_REACHED' } });
+      return answerNoSoonerThan(JOIN_ANSWER_MILLISECONDS, async () => {
+        const email = await ctx.verifiedEmail();
+        if (!email) throw badInput('Verify your email address before asking to join a family');
+        try {
+          await requestToJoin(ctx.db, { cognitoSub: ctx.cognitoSub, email, parentEmail });
+        } catch (error) {
+          if (error instanceof TooManyJoinRequestsError) {
+            throw new GraphQLError(error.message, { extensions: { code: 'LIMIT_REACHED' } });
+          }
+          throw error;
         }
-        throw error;
-      }
-      return true;
+        return true;
+      });
     },
   }),
 
