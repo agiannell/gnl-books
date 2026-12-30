@@ -9,8 +9,8 @@ import {
   DenyJoinRequestDocument,
   SettingsAdultsDocument,
   SettingsJoinRequestsDocument,
+  type SettingsJoinRequestsQuery,
 } from './queries.generated.ts';
-import type { SettingsJoinRequestsQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { scrollWithinSight } from './scrollWithinSight.ts';
 import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';

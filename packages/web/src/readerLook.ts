@@ -2,7 +2,6 @@ import { MAX_EMOJI_CHARACTERS } from '@gnl-books/limits';
 import type { CSSProperties } from 'react';
 import type { FamilyQuery } from './queries.generated.ts';
 
-/** A reader, as the picker and the profile page show them. `color` is `#rrggbb` (the API refuses any other shape), so it is safe in a style. */
 export type ProfileSummary = FamilyQuery['family']['profiles'][number];
 
 // The API only accepts `#rrggbb` for a color, so it is safe to put in a style.
