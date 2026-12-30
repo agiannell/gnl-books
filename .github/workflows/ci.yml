@@ -57,6 +57,8 @@ jobs:
             exit 1
           fi
       - run: yarn install --frozen-lockfile
+      - run: yarn lint
+      - run: yarn format:check
       - run: yarn typecheck
       - run: yarn test
       - name: Apply the migrations to the local Postgres
