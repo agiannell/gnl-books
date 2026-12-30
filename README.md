@@ -48,7 +48,7 @@ yarn test          # all unit tests (no AWS needed)
 yarn build:web     # build the SPA; required before any CDK synth, diff or deploy
 ```
 
-Before committing, run `yarn lint` (oxlint) and `yarn format` (Prettier; `yarn format:check` only reports).
+`yarn install` also sets up a pre-commit hook for the staged files: an oxlint error stops the commit (a warning doesn't), and Prettier formats them before they are committed. CI does not check lint or formatting. To run either over the whole repo: `yarn lint` and `yarn format` (`yarn format:check` only reports).
 
 Run Vitest from the repo root only; the workspaces have no `test` script of their own. Tests named `*.live.test.ts` need a real database and skip themselves unless one is configured (CI runs them against a Postgres of its own); see [`packages/core`](packages/core#testing).
 
@@ -84,7 +84,7 @@ It proxies `/graphql` to an API on this machine (see [`packages/graphql`](packag
 
 ## Deploying
 
-Every push to `main` deploys from GitHub Actions once the checks pass for that commit (lint, format check, typecheck, tests, web build, synth, then `cdk diff` and `cdk deploy`), so merging a PR deploys it. **Actions → CI → Run workflow** on `main` re-runs a deploy. The migration runner applies new migrations as part of the deploy. See [`infra`](infra) for what the stack contains and the secrets it expects.
+Every push to `main` deploys from GitHub Actions once the checks pass for that commit (typecheck, tests, web build, synth, then `cdk diff` and `cdk deploy`), so merging a PR deploys it. **Actions → CI → Run workflow** on `main` re-runs a deploy. The migration runner applies new migrations as part of the deploy. See [`infra`](infra) for what the stack contains and the secrets it expects.
 
 ## Documentation
 
