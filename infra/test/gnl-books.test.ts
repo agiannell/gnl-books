@@ -37,15 +37,21 @@ const grantsOf = (action: string) => {
       .map((statement) => ({ roles: policy.Properties.Roles as { Ref: string }[], resource: statement.Resource })),
   );
 };
-const rolesGranted = (action: string) => [...new Set(grantsOf(action).flatMap((grant) => grant.roles.map((role) => role.Ref)))];
+const rolesGranted = (action: string) => [
+  ...new Set(grantsOf(action).flatMap((grant) => grant.roles.map((role) => role.Ref))),
+];
 
 describe('logs', () => {
   const logGroupId = (logGroupName: string) => {
-    const [id] = Object.keys(template.findResources('AWS::Logs::LogGroup', { Properties: { LogGroupName: logGroupName } }));
+    const [id] = Object.keys(
+      template.findResources('AWS::Logs::LogGroup', { Properties: { LogGroupName: logGroupName } }),
+    );
     return id!;
   };
   const functionStartingWith = (prefix: string) => {
-    const [, resource] = Object.entries(template.findResources('AWS::Lambda::Function')).find(([id]) => id.startsWith(prefix))!;
+    const [, resource] = Object.entries(template.findResources('AWS::Lambda::Function')).find(([id]) =>
+      id.startsWith(prefix),
+    )!;
     return resource.Properties;
   };
   const accessLogSettings = () => {
@@ -81,11 +87,14 @@ describe('logs', () => {
   });
 
   // The functions write to their groups through this policy, so no grant is added.
-  it.each(['GraphqlFunction', 'MigrationRunner', 'PreSignUpFunction', 'CustomCDKBucketDeployment'])('lets %s write logs', (functionId) => {
-    const roleId = functionStartingWith(functionId).Role['Fn::GetAtt'][0];
-    const role = template.findResources('AWS::IAM::Role')[roleId];
-    expect(JSON.stringify(role!.Properties.ManagedPolicyArns)).toContain('AWSLambdaBasicExecutionRole');
-  });
+  it.each(['GraphqlFunction', 'MigrationRunner', 'PreSignUpFunction', 'CustomCDKBucketDeployment'])(
+    'lets %s write logs',
+    (functionId) => {
+      const roleId = functionStartingWith(functionId).Role['Fn::GetAtt'][0];
+      const role = template.findResources('AWS::IAM::Role')[roleId];
+      expect(JSON.stringify(role!.Properties.ManagedPolicyArns)).toContain('AWSLambdaBasicExecutionRole');
+    },
+  );
 
   it('writes the API access log to /gnl-books/requests', () => {
     expect(accessLogSettings().DestinationArn).toEqual({ 'Fn::GetAtt': [logGroupId('/gnl-books/requests'), 'Arn'] });
@@ -107,10 +116,13 @@ describe('logs', () => {
 });
 
 describe('alerts', () => {
-  const idOf = (type: string, prefix = '') => Object.keys(template.findResources(type)).find((id) => id.startsWith(prefix))!;
+  const idOf = (type: string, prefix = '') =>
+    Object.keys(template.findResources(type)).find((id) => id.startsWith(prefix))!;
   const topic = () => ({ Ref: idOf('AWS::SNS::Topic') });
   const alarmNamed = (name: string) => {
-    const [alarm] = Object.values(template.findResources('AWS::CloudWatch::Alarm', { Properties: { AlarmName: name } }));
+    const [alarm] = Object.values(
+      template.findResources('AWS::CloudWatch::Alarm', { Properties: { AlarmName: name } }),
+    );
     return alarm!.Properties;
   };
   const api = () => [{ Name: 'ApiId', Value: { Ref: idOf('AWS::ApiGatewayV2::Api') } }];
@@ -211,8 +223,18 @@ describe('alerts', () => {
     const [expression, ...inputs] = alarm.Metrics;
     expect(expression.Expression).toBe('IF(calls >= 10, latency, 0)');
     expect(inputs.map(({ Id, MetricStat }: any) => ({ Id, ...MetricStat }))).toEqual([
-      { Id: 'calls', Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Count', Dimensions: api() }, Period: 900, Stat: 'Sum' },
-      { Id: 'latency', Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Latency', Dimensions: api() }, Period: 900, Stat: 'p90' },
+      {
+        Id: 'calls',
+        Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Count', Dimensions: api() },
+        Period: 900,
+        Stat: 'Sum',
+      },
+      {
+        Id: 'latency',
+        Metric: { Namespace: 'AWS/ApiGateway', MetricName: 'Latency', Dimensions: api() },
+        Period: 900,
+        Stat: 'p90',
+      },
     ]);
   });
 
@@ -220,7 +242,9 @@ describe('alerts', () => {
     ['gnl-books sign-up failing', 'SignUpFailureLines'],
     ['gnl-books sign-up cap reached', 'SignUpCapLines'],
   ])('fires "%s" at the first line', (name, metricName) => {
-    expect(filterFor(metricName).Properties.LogGroupName).toEqual({ Ref: expect.stringContaining('PreSignUpLogGroup') });
+    expect(filterFor(metricName).Properties.LogGroupName).toEqual({
+      Ref: expect.stringContaining('PreSignUpLogGroup'),
+    });
     expect(alarmNamed(name)).toMatchObject({
       Namespace: 'GnlBooks',
       MetricName: metricName,
@@ -234,7 +258,9 @@ describe('alerts', () => {
 
   // Reads a pattern as "the line holds one of the quoted phrases", which is all these two use.
   const matches = (metricName: string, line: string) =>
-    [...filterFor(metricName).Properties.FilterPattern.matchAll(/"([^"]*)"/g)].some(([, phrase]) => line.includes(phrase));
+    [...filterFor(metricName).Properties.FilterPattern.matchAll(/"([^"]*)"/g)].some(([, phrase]) =>
+      line.includes(phrase),
+    );
   // What Lambda logs for anything the handler throws.
   const thrown = (message: string) =>
     `ERROR\tInvoke Error\t{"errorType":"Error","errorMessage":"${message}","stack":["    at Runtime.handler (/var/task/index.js:1:1)"]}`;
@@ -597,9 +623,14 @@ describe('web hosting', () => {
       const asset = `asset.${path.basename(SourceObjectKeys[0], '.zip')}`;
       let file = readFileSync(path.join(app.synth().directory, asset, 'config.json'), 'utf8');
       // Each value is a Fn::Join that puts the quotes around a Ref.
-      for (const [marker, value] of Object.entries<{ 'Fn::Join': [string, (string | { Ref: string })[]] }>(SourceMarkers[0])) {
+      for (const [marker, value] of Object.entries<{ 'Fn::Join': [string, (string | { Ref: string })[]] }>(
+        SourceMarkers[0],
+      )) {
         const [separator, parts] = value['Fn::Join'];
-        file = file.replace(marker, parts.map((part) => (typeof part === 'string' ? part : `Ref ${part.Ref}`)).join(separator));
+        file = file.replace(
+          marker,
+          parts.map((part) => (typeof part === 'string' ? part : `Ref ${part.Ref}`)).join(separator),
+        );
       }
       return JSON.parse(file);
     };
@@ -665,7 +696,9 @@ describe('web hosting', () => {
     });
 
     it('allows no wildcard anywhere', () => {
-      expect(headers().SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy).not.toMatch(/(^|\s)\*(\s|;|$)/);
+      expect(headers().SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy).not.toMatch(
+        /(^|\s)\*(\s|;|$)/,
+      );
     });
 
     it('lets the page call the API, Cognito and both sign-in addresses, and nothing else', () => {
@@ -697,7 +730,10 @@ describe('web hosting', () => {
       const config = headers().SecurityHeadersConfig;
       expect(config.ContentTypeOptions).toEqual({ Override: true });
       expect(config.ReferrerPolicy).toEqual({ ReferrerPolicy: 'strict-origin-when-cross-origin', Override: true });
-      expect(config.StrictTransportSecurity).toMatchObject({ AccessControlMaxAgeSec: 365 * 24 * 60 * 60, Override: true });
+      expect(config.StrictTransportSecurity).toMatchObject({
+        AccessControlMaxAgeSec: 365 * 24 * 60 * 60,
+        Override: true,
+      });
       expect(config.ContentSecurityPolicy.Override).toBe(true);
     });
 
@@ -861,7 +897,9 @@ describe('sign-in branding', () => {
 
   // Cognito fails the deploy for a logo outside this range.
   it('gives every logo a width to height ratio from 1:1 to 4:1', () => {
-    const logos = (branding().Assets as { Category: string; Bytes: string }[]).filter((a) => a.Category.includes('LOGO'));
+    const logos = (branding().Assets as { Category: string; Bytes: string }[]).filter((a) =>
+      a.Category.includes('LOGO'),
+    );
     expect(logos.length).toBeGreaterThan(0);
     for (const logo of logos) {
       const png = Buffer.from(logo.Bytes, 'base64');
@@ -991,7 +1029,9 @@ describe('api', () => {
     const readers = template.findResources('AWS::IAM::Policy', {
       Properties: {
         PolicyDocument: {
-          Statement: Match.arrayWith([Match.objectLike({ Action: Match.arrayWith(['secretsmanager:GetSecretValue']) })]),
+          Statement: Match.arrayWith([
+            Match.objectLike({ Action: Match.arrayWith(['secretsmanager:GetSecretValue']) }),
+          ]),
         },
       },
     });
@@ -1012,19 +1052,22 @@ describe('api', () => {
     );
     const forApp = statements.filter((s) => JSON.stringify(s.Resource).includes('secret:gnl-books/app-'));
     expect(forApp).toHaveLength(1);
-    expect([forApp[0].Action].flat().sort()).toEqual(['secretsmanager:DescribeSecret', 'secretsmanager:GetSecretValue']);
+    expect([forApp[0].Action].flat().sort()).toEqual([
+      'secretsmanager:DescribeSecret',
+      'secretsmanager:GetSecretValue',
+    ]);
     // CDK merges grants of the same actions, so this statement may name other secrets too.
     const ownSecrets = Object.keys(template.findResources('AWS::SecretsManager::Secret')).map((id) => ({ Ref: id }));
-    const otherResources = [forApp[0].Resource].flat().filter((r) => !JSON.stringify(r).includes('secret:gnl-books/app-'));
+    const otherResources = [forApp[0].Resource]
+      .flat()
+      .filter((r) => !JSON.stringify(r).includes('secret:gnl-books/app-'));
     expect(ownSecrets).toEqual(expect.arrayContaining(otherResources));
   });
 
   it('exposes GET and POST /graphql on an HTTP API, and nothing else', () => {
     template.resourceCountIs('AWS::ApiGatewayV2::Api', 1);
     template.hasResourceProperties('AWS::ApiGatewayV2::Api', { ProtocolType: 'HTTP' });
-    const routes = Object.values(template.findResources('AWS::ApiGatewayV2::Route')).map(
-      (r) => r.Properties.RouteKey,
-    );
+    const routes = Object.values(template.findResources('AWS::ApiGatewayV2::Route')).map((r) => r.Properties.RouteKey);
     expect(routes.sort()).toEqual(['GET /graphql', 'POST /graphql']);
   });
 
@@ -1138,7 +1181,9 @@ describe('api', () => {
     });
 
     it('updates the API only after its role has the new permissions', () => {
-      expect(apiFunction().DependsOn).toContainEqual(expect.stringContaining('GraphqlFunctionServiceRoleDefaultPolicy'));
+      expect(apiFunction().DependsOn).toContainEqual(
+        expect.stringContaining('GraphqlFunctionServiceRoleDefaultPolicy'),
+      );
     });
   });
 });
