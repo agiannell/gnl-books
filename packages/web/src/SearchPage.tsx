@@ -3,7 +3,7 @@ import { useApolloClient, useQuery } from '@apollo/client/react';
 import { MAX_SEARCH_CHARACTERS } from '@gnl-books/limits';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { NEVER_REREAD } from './apollo.ts';
 import { noteChange } from './changes.ts';
@@ -11,6 +11,7 @@ import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
+import { focusWithoutScrolling } from './focus.ts';
 import { seriesLabel } from './format.ts';
 import { makeMove } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
@@ -29,7 +30,7 @@ import { idOfShelvedBook } from './shelvedBook.ts';
 import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
 import { turnsFor } from './turns.ts';
-import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
+import { Alert, Field, FocusKeepingButton, Loading, Status, TextLink } from './ui.tsx';
 import UndoLine from './UndoLine.tsx';
 import { useCelebration } from './useCelebration.ts';
 import { useEdit } from './useEdit.ts';
@@ -116,6 +117,15 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     if (pending?.kind === 'kept') bookLink.current?.focus();
   }, [pending]);
 
+  const isShelfButton = (element: Element | null) =>
+    Object.values(shelfButtons.current).some((button) => button === element);
+
+  // An answer or a reload can disable the button that has the focus, at no one moment in `add`.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (isShelfButton(focused) && focused!.matches(':disabled')) focusWithoutScrolling(card.current);
+  });
+
   const moveQuestionFor = (shelf: ShelfName) =>
     shelved && !keptOnReadNotice(shelved.shelf, shelf, shelved.readCount)
       ? moveQuestion(shelved.shelf, shelf, shelved)
@@ -182,7 +192,8 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     } catch (error) {
       const message = describeError(error);
       if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
-        const takeFocus = document.activeElement === card.current || document.activeElement === document.body;
+        const focused = document.activeElement;
+        const takeFocus = focused === card.current || focused === document.body || isShelfButton(focused);
         setOutcome(null);
         setPending({ kind: 'finish', refused: { dateRead: finishedOn.dateRead, message, takeFocus } });
       } else {
@@ -256,7 +267,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
               )}
               <Flex gap="2" wrap="wrap" mt="2">
                 {READING_ORDER.map((shelf) => (
-                  <Button
+                  <FocusKeepingButton
                     key={shelf}
                     ref={(button) => {
                       shelfButtons.current[shelf] = button;
@@ -264,22 +275,19 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     type="button"
                     size="2"
                     variant="soft"
-                    disabled={!hit.sourceId || !shelfLoaded || outcome?.kind === 'adding' || shelf === currentShelf}
+                    disabled={!hit.sourceId || !shelfLoaded || shelf === currentShelf}
                     aria-expanded={
                       moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined
                     }
-                    // Not `disabled`, which would drop the focus of someone who goes to a button meanwhile.
-                    aria-disabled={undo.undoing || undefined}
-                    data-disabled={undo.undoing || undefined}
+                    // While undoing, the shelf on screen may be the one being undone.
+                    unavailable={outcome?.kind === 'adding' || undo.undoing}
                     onClick={() => {
-                      // The shelf on screen may be the one being undone.
-                      if (undo.undoing) return;
                       if (pending?.kind === 'move' && pending.shelf === shelf) cancel();
                       else choose(shelf);
                     }}
                   >
                     {SHELF_NAMES[shelf]}
-                  </Button>
+                  </FocusKeepingButton>
                 ))}
               </Flex>
               {pending?.kind === 'move' && (
@@ -325,7 +333,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
             <FinishQuestion
               firstChoice={firstChoice}
               refused={pending.refused}
-              disabled={undo.undoing}
+              unavailable={undo.undoing}
               onAnswer={finish}
               onCancel={cancel}
             />

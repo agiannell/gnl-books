@@ -6,7 +6,7 @@ import { useParentSession } from './ParentSessionProvider.tsx';
 import { RemoveFromShelfDocument } from './queries.generated.ts';
 import Question from './Question.tsx';
 import type { InTurn } from './turns.ts';
-import { Alert, Panel } from './ui.tsx';
+import { Alert, FocusKeepingButton, Panel } from './ui.tsx';
 import { clearCachedEntry, dropFromCache, useEdit } from './useEdit.ts';
 
 /**
@@ -80,8 +80,7 @@ export default function RemoveFromShelf({
           <Text color="gray">
             Take this book off {readerName}’s shelf, with its rating, review and reading history.
           </Text>
-          {/* Not `disabled`, which would drop the focus while the book is removed. */}
-          <Button
+          <FocusKeepingButton
             ref={removeButton}
             type="button"
             color="red"
@@ -89,12 +88,11 @@ export default function RemoveFromShelf({
             size="3"
             className="below-header"
             aria-expanded={confirming}
-            aria-disabled={busy}
-            data-disabled={busy || undefined}
-            onClick={() => !busy && (confirming ? keep() : setConfirming(true))}
+            unavailable={busy}
+            onClick={() => (confirming ? keep() : setConfirming(true))}
           >
             Remove from shelf
-          </Button>
+          </FocusKeepingButton>
           {confirming && (
             <Question
               question={`Remove “${title}” from ${readerName}’s shelf? Its rating, review and reading history go too. You can undo this right afterward, but not later.`}

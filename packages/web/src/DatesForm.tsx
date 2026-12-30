@@ -1,4 +1,4 @@
-import { Button, Flex } from '@radix-ui/themes';
+import { Flex } from '@radix-ui/themes';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { focusBelowHeader, focusClicked, focusProblem, refocus } from './focus.ts';
@@ -6,7 +6,7 @@ import { formatDate } from './format.ts';
 import PartialDateField from './PartialDateField.tsx';
 import { type DateEntry, dateRefusedAsFuture, entryDate, entryFor } from './partialDateEntry.ts';
 import Question from './Question.tsx';
-import { Alert, Confirmation } from './ui.tsx';
+import { Alert, Confirmation, FocusKeepingButton } from './ui.tsx';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
@@ -168,7 +168,7 @@ export default function DatesForm({
                 }}
               >
                 {/* Hidden, not removed, so that nothing below moves when a date comes or goes. */}
-                <Button
+                <FocusKeepingButton
                   ref={(button) => void (forgetButtons.current[field] = button)}
                   type="button"
                   size="3"
@@ -176,32 +176,30 @@ export default function DatesForm({
                   color="gray"
                   className="below-header"
                   aria-expanded={asking?.field === field}
-                  aria-disabled={busy}
-                  data-disabled={busy || undefined}
+                  unavailable={busy}
                   style={{ alignSelf: 'flex-start', visibility: saved(field) ? undefined : 'hidden' }}
                   onClick={(event) => {
-                    if (busy) return;
                     focusClicked(event);
                     if (asking?.field === field) keep();
                     else ask(field);
                   }}
                 >
                   I don’t remember
-                </Button>
+                </FocusKeepingButton>
               </PartialDateField>
             ))}
           </Flex>
           <Flex ref={saveRow} gap="3" wrap="wrap">
-            {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-            <Button
+            <FocusKeepingButton
               type="submit"
               size="3"
-              aria-disabled={unavailable}
-              data-disabled={unavailable || undefined}
+              unavailable={unavailable}
+              // A half-typed date fires no change event, so only a press finds it.
+              answersPress={!busy}
               onClick={focusClicked}
             >
               {fields.length > 1 ? 'Save dates' : 'Save date'}
-            </Button>
+            </FocusKeepingButton>
             {children}
           </Flex>
           {/* Below the buttons, so that opening it moves none of them. */}

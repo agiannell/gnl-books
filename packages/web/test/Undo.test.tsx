@@ -598,7 +598,7 @@ describe('undoing in the search results', () => {
 
       expect((await screen.findByRole('alert')).textContent).toContain('Not this time');
       expect(button('Undo')).toBeTruthy();
-      expect(button('Want to read').getAttribute('aria-disabled')).toBeNull();
+      expect(button('Want to read').getAttribute('aria-disabled')).toBe('false');
       expect(api.sent('AddToShelf')).toHaveLength(1);
     });
   });

@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Text } from '@radix-ui/themes';
+import { Card, Flex, Text } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import BookFields from './BookFields.tsx';
@@ -10,7 +10,7 @@ import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import { EditBookPageDocument, EditManualBookDocument } from './queries.generated.ts';
 import { idOfShelvedBook } from './shelvedBook.ts';
-import { Alert, ErrorAlert, Loading, TextLink } from './ui.tsx';
+import { Alert, ErrorAlert, FocusKeepingButton, Loading, TextLink } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath: string; readerName: string }) {
@@ -58,16 +58,9 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
           <Flex direction="column" gap="4">
             <BookFields values={fields} onChange={setFields} problem={invalid} />
             <Flex>
-              {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-              <Button
-                type="submit"
-                size="3"
-                aria-disabled={busy}
-                data-disabled={busy || undefined}
-                onClick={focusClicked}
-              >
+              <FocusKeepingButton type="submit" size="3" unavailable={busy} onClick={focusClicked}>
                 Save changes
-              </Button>
+              </FocusKeepingButton>
             </Flex>
             {busy && <Loading>Saving…</Loading>}
             {error && <Alert>{error}</Alert>}
