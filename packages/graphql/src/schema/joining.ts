@@ -8,7 +8,7 @@ import {
   type JoinRequest,
 } from '@gnl-books/core';
 import { GraphQLError } from 'graphql';
-import { builder } from './builder';
+import { builder, EXPENSIVE } from './builder';
 import { badInput } from './errors';
 import { requireEmail } from './validation';
 
@@ -62,6 +62,7 @@ builder.mutationFields((t) => ({
   requestToJoin: t.boolean({
     authScopes: { noFamily: true },
     args: { parentEmail: t.arg.string() },
+    complexity: EXPENSIVE,
     resolve: async (_root, args, ctx) => {
       const parentEmail = requireEmail(args.parentEmail);
       return answerNoSoonerThan(JOIN_ANSWER_MILLISECONDS, async () => {

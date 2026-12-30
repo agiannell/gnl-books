@@ -5,7 +5,7 @@ import { GraphQLError } from 'graphql';
 import type { Context } from '../context';
 
 // What one request may ask for. Sign-up is open, so these keep a single request from fanning out into
-// many Hardcover calls or PIN checks. The web app's own requests stay under half of each
+// many Hardcover calls, PIN checks or join requests. The web app's own requests stay under half of each
 // (test/limits.test.ts), and EXPENSIVE fields cost enough that only two fit.
 export const QUERY_LIMITS = { complexity: 500, depth: 10, breadth: 100 };
 export const EXPENSIVE = 200;
