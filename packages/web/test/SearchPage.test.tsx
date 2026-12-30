@@ -378,6 +378,27 @@ describe('SearchPage', () => {
     expect((within(row).getByRole('button', { name: 'Read' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('reads the shelf again before saying that an add met a conflict', async () => {
+    let release: (value: unknown) => void = () => {};
+    const held = new Promise((resolve) => (release = resolve));
+    const api = renderAt('/p/p-2/search', {
+      SearchShelf: [shelfOf(), () => held, shelfOf(['s-1', 'READ'])],
+      SearchBooks: results(hit('s-1')),
+      ImportBook: imported,
+      AddToShelf: { errors: [{ message: 'Changed elsewhere', extensions: { code: 'CONFLICT' } }] },
+    });
+    const user = await search('title');
+    await screen.findByText('Title s-1');
+
+    await user.click(screen.getByRole('button', { name: 'Want to read' }));
+    await waitFor(() => expect(variablesOf(api, 'SearchShelf')).toHaveLength(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    release(shelfOf(['s-1', 'READ']));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Changed elsewhere');
+    expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Read');
+  });
+
   it('treats a book added from this search as on the shelf', async () => {
     const api = renderAt('/p/p-2/search', {
       SearchBooks: results(hit('s-1')),

@@ -1,13 +1,11 @@
-import { CombinedGraphQLErrors } from '@apollo/client/errors';
-import { useApolloClient, useMutation } from '@apollo/client/react';
 import { MAX_NAME_CHARACTERS, MAX_PIN_DIGITS, MIN_PIN_DIGITS, PIN_PATTERN } from '@gnl-books/limits';
 import { Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
 import PinBox from './PinBox.tsx';
 import { CreateFamilyDocument, MeDocument } from './queries.generated.ts';
-import { describeError } from './errors.ts';
 import { Alert, Field, FocusKeepingButton } from './ui.tsx';
+import { useEdit } from './useEdit.ts';
 
 // The server enforces all of these too; checking here only saves a round trip.
 // The inputs' maxLength stops anything longer being typed, so only the lower
@@ -24,8 +22,7 @@ function problem(familyName: string, parentName: string, pin: string, pinAgain: 
 
 /** First run: a signed-in adult with no family names it, and picks the parent PIN. */
 export default function CreateFamily() {
-  const client = useApolloClient();
-  const [createFamily, { loading, error }] = useMutation(CreateFamilyDocument);
+  const { edit, busy, error } = useEdit();
   const [familyName, setFamilyName] = useState('');
   const [parentName, setParentName] = useState('');
   const [pin, setPin] = useState('');
@@ -34,23 +31,17 @@ export default function CreateFamily() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (loading) return;
+    if (busy) return;
     const found = problem(familyName, parentName, pin, pinAgain);
     setInvalid(found);
     if (found) return;
-    try {
-      await createFamily({
-        variables: { familyName: familyName.trim(), parentName: parentName.trim(), pin },
-        // Home reads the family from `me`; wait for it so the form never flashes back.
-        refetchQueries: [MeDocument],
-        awaitRefetchQueries: true,
-      });
-    } catch (caught) {
-      // The reason is in `error` below. If another tab already made the family, just look again.
-      if (CombinedGraphQLErrors.is(caught) && caught.errors.some((e) => e.extensions?.code === 'CONFLICT')) {
-        await client.refetchQueries({ include: [MeDocument] });
-      }
-    }
+    await edit({
+      mutation: CreateFamilyDocument,
+      variables: { familyName: familyName.trim(), parentName: parentName.trim(), pin },
+      // Home reads the family from `me`; wait for it so the form never flashes back.
+      refetchQueries: [MeDocument],
+      awaitRefetchQueries: true,
+    });
   };
 
   return (
@@ -89,9 +80,9 @@ export default function CreateFamily() {
           <Field label="Parent PIN again">
             <PinBox value={pinAgain} onChange={setPinAgain} />
           </Field>
-          {(invalid ?? error) && <Alert>{invalid ?? describeError(error)}</Alert>}
-          <FocusKeepingButton type="submit" size="3" unavailable={loading}>
-            {loading ? 'Creating…' : 'Create family'}
+          {(invalid ?? error) && <Alert>{invalid ?? error}</Alert>}
+          <FocusKeepingButton type="submit" size="3" unavailable={busy}>
+            {busy ? 'Creating…' : 'Create family'}
           </FocusKeepingButton>
         </Flex>
       </form>

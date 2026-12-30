@@ -1,9 +1,10 @@
-import { ApolloProvider } from '@apollo/client/react';
-import { render, screen } from '@testing-library/react';
+import { ApolloProvider, useQuery } from '@apollo/client/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
+import { FamilyDocument } from '../src/queries.generated.ts';
 import { routes } from '../src/routes.tsx';
 import { openDayBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
@@ -140,6 +141,37 @@ describe('ManualAddPage', () => {
     expect((await screen.findByRole('status')).textContent).toBe('Added “Zine” to Want to read');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(api.calls.map((c) => c.operationName)).toEqual(['AddManualBook', 'AddToShelf', 'AddToShelf']);
+  });
+
+  it('reads the page’s data again before saying that shelving met a conflict', async () => {
+    let release: (value: unknown) => void = () => {};
+    const held = new Promise((resolve) => (release = resolve));
+    const family = { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [] } } };
+    const api = fakeApi({
+      Family: [family, () => held],
+      AddManualBook: made,
+      AddToShelf: { errors: [{ message: 'Changed elsewhere', extensions: { code: 'CONFLICT' } }] },
+    });
+    const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
+    const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/p/p-2/add'] });
+    // Stands in for the header, which is what reads the family in the app.
+    const Header = () => (useQuery(FamilyDocument), null);
+    render(
+      <ApolloProvider client={client}>
+        <Header />
+        <RouterProvider router={router} />
+      </ApolloProvider>,
+    );
+    const user = userEvent.setup();
+    await fill(user, { title: 'Zine', authors: 'Cam' });
+
+    await submit(user);
+    await waitFor(() => expect(api.calls.filter((c) => c.operationName === 'Family')).toHaveLength(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    release(family);
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Changed elsewhere');
+    expect(field(/^title/i).value).toBe('Zine');
   });
 
   it('treats the same details typed again after a successful add as a new book', async () => {

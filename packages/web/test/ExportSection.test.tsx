@@ -167,6 +167,24 @@ describe('the export section of the settings', () => {
     expect(saved).toHaveLength(1);
   });
 
+  it('reads the readers again before saying that an export met a conflict', async () => {
+    let release: (value: unknown) => void = () => {};
+    const held = new Promise((resolve) => (release = resolve));
+    const api = renderSettings({
+      SettingsProfiles: [readers(PAT, SAM), () => held],
+      ExportGoodreadsCsv: failure('Changed elsewhere', 'CONFLICT'),
+    });
+    const user = userEvent.setup();
+    const s = await section();
+
+    await user.click(await s.findByRole('button', { name: 'Download books for Pat' }));
+    await waitFor(() => expect(api.calls.filter((c) => c.operationName === 'SettingsProfiles')).toHaveLength(2));
+    expect(s.queryByRole('alert')).toBeNull();
+    release(readers(PAT, SAM));
+
+    expect((await s.findByRole('alert')).textContent).toBe('Changed elsewhere');
+  });
+
   it('clears the "Downloading" message when the next export fails', async () => {
     renderSettings({ ExportGoodreadsCsv: [csvReply('ok\n'), failure('nope')] });
     const user = userEvent.setup();
