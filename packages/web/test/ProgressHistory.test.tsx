@@ -14,7 +14,11 @@ import { finishReads } from './finishReads.ts';
 const open = (handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({ ...finishReads, ...handlers });
   const session = createParentSession();
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/p/p-2/book/b-1'] });
   render(
     <ApolloProvider client={client}>
@@ -74,7 +78,10 @@ const progress = (...days: [day: string, page: number][]) => ({
 const failure = { errors: [{ message: 'No progress today', extensions: { code: 'BAD_USER_INPUT' } }] };
 
 const list = () => screen.findByRole('list', { name: 'Your progress so far' });
-const lines = async () => within(await list()).getAllByRole('listitem').map((line) => line.textContent);
+const lines = async () =>
+  within(await list())
+    .getAllByRole('listitem')
+    .map((line) => line.textContent);
 const asked = (api: ReturnType<typeof fakeApi>) =>
   api.calls.flatMap((call, index) => (call.operationName === 'ReadingProgress' ? [api.variables[index]] : []));
 const savePage = async (user: ReturnType<typeof userEvent.setup>, page: string) => {

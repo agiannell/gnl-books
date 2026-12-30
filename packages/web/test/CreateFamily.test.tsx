@@ -50,7 +50,9 @@ describe('setting up a family', () => {
 
   it('welcomes the new family and says what the app does', async () => {
     renderHome({ Me: noFamily });
-    expect(await screen.findByText('Keep track of what everyone in your family reads, and enjoy it together.')).toBeTruthy();
+    expect(
+      await screen.findByText('Keep track of what everyone in your family reads, and enjoy it together.'),
+    ).toBeTruthy();
   });
 
   it('sends the trimmed names and the PIN, then shows the new family without a reload', async () => {
@@ -87,7 +89,9 @@ describe('setting up a family', () => {
   it('shows what the server says when it refuses, and keeps what was typed', async () => {
     renderHome({
       Me: noFamily,
-      CreateFamily: { errors: [{ message: 'Family name must be 1 to 60 characters', extensions: { code: 'BAD_USER_INPUT' } }] },
+      CreateFamily: {
+        errors: [{ message: 'Family name must be 1 to 60 characters', extensions: { code: 'BAD_USER_INPUT' } }],
+      },
     });
     await screen.findByRole('heading', { name: 'Welcome to Family Library' });
     fill(valid);

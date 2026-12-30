@@ -64,7 +64,10 @@ describe('updateProfileLook', () => {
     await updateProfileLook(db, FAMILY, PROFILE, extra);
     expect(log).toEqual([
       { sql: 'BEGIN' },
-      { sql: `update "profiles" set "emoji" = $1, "color" = $2 ${scope}`, parameters: ['🦊', '#3366cc', PROFILE, FAMILY] },
+      {
+        sql: `update "profiles" set "emoji" = $1, "color" = $2 ${scope}`,
+        parameters: ['🦊', '#3366cc', PROFILE, FAMILY],
+      },
       { sql: 'COMMIT' },
     ]);
   });
@@ -82,7 +85,10 @@ describe('renameProfile', () => {
       color: '#3366cc',
       isParent: false,
     });
-    expect(log[1]).toEqual({ sql: `update "profiles" set "name" = $1 ${renaming}`, parameters: ['Sam', PROFILE, FAMILY] });
+    expect(log[1]).toEqual({
+      sql: `update "profiles" set "name" = $1 ${renaming}`,
+      parameters: ['Sam', PROFILE, FAMILY],
+    });
   });
 
   it('is undefined when no row of the family matched', async () => {
@@ -104,7 +110,10 @@ describe('editProfile', () => {
     await editProfile(db, FAMILY, PROFILE, extra);
     expect(log).toEqual([
       { sql: 'BEGIN' },
-      { sql: `update "profiles" set "name" = $1, "is_parent" = $2 ${scope}`, parameters: ['Sam', true, PROFILE, FAMILY] },
+      {
+        sql: `update "profiles" set "name" = $1, "is_parent" = $2 ${scope}`,
+        parameters: ['Sam', true, PROFILE, FAMILY],
+      },
       { sql: 'COMMIT' },
     ]);
   });

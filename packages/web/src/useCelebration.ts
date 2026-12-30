@@ -25,7 +25,11 @@ export function useCelebration(profileId: string) {
   const client = useApolloClient();
   const [celebration, setCelebration] = useState<Celebration | null>(null);
   // Without this, a read left hanging would be handed out again as the answer to the next one.
-  const readOptions = { variables: { profileId }, fetchPolicy: 'no-cache', context: { queryDeduplication: false } } as const;
+  const readOptions = {
+    variables: { profileId },
+    fetchPolicy: 'no-cache',
+    context: { queryDeduplication: false },
+  } as const;
 
   // Both reads answer null on failure: a card missing something must never stop or fail the save.
   const readDay = () =>

@@ -178,7 +178,10 @@ export function findPlaces(places: Place[], query: string): Place[] {
     })
     .sort(
       (a, b) =>
-        a.group - b.group || a.rank - b.rank || a.position - b.position || a.place.city.localeCompare(b.place.city, 'en-US'),
+        a.group - b.group ||
+        a.rank - b.rank ||
+        a.position - b.position ||
+        a.place.city.localeCompare(b.place.city, 'en-US'),
     )
     .map(({ place }) => place);
 }

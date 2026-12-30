@@ -32,7 +32,12 @@ describe.skipIf(!endpoint && !localUrl)('progress as a percentage (live)', () =>
   beforeAll(async () => {
     db = openLiveDatabase(4);
     familyId = (
-      await bootstrapFamily(db, { cognitoSub: `test-${randomUUID()}`, familyName: 'Test Family', parentName: 'Pat', pin: '4821' })
+      await bootstrapFamily(db, {
+        cognitoSub: `test-${randomUUID()}`,
+        familyName: 'Test Family',
+        parentName: 'Pat',
+        pin: '4821',
+      })
     ).id;
     profileId = (await createProfile(db, familyId, { name: 'Sam' })).id;
   }, 60_000);
@@ -60,7 +65,11 @@ describe.skipIf(!endpoint && !localUrl)('progress as a percentage (live)', () =>
     (await logProgress(db, familyId, entry.id, { ...save, source: 'web' }))!;
 
   const stored = (entry: ShelfEntry) =>
-    db.selectFrom('shelf_entries').select(['current_page', 'current_percent']).where('id', '=', entry.id).executeTakeFirst();
+    db
+      .selectFrom('shelf_entries')
+      .select(['current_page', 'current_percent'])
+      .where('id', '=', entry.id)
+      .executeTakeFirst();
 
   const logged = (entry: ShelfEntry) =>
     db
@@ -71,7 +80,11 @@ describe.skipIf(!endpoint && !localUrl)('progress as a percentage (live)', () =>
       .execute();
 
   const leaveBoth = (entry: ShelfEntry, page: number, percent: number) =>
-    db.updateTable('shelf_entries').set({ current_page: page, current_percent: percent }).where('id', '=', entry.id).execute();
+    db
+      .updateTable('shelf_entries')
+      .set({ current_page: page, current_percent: percent })
+      .where('id', '=', entry.id)
+      .execute();
 
   const stateOf = ({ shelf, dateStarted, dateRead, currentPage, currentPercent, reads }: ShelfEntry): MoveState => ({
     shelf,
@@ -87,8 +100,16 @@ describe.skipIf(!endpoint && !localUrl)('progress as a percentage (live)', () =>
     ['a percentage', [{ percent: 40 }], { current_page: null, current_percent: 40 }],
     ['a page then a percentage', [{ page: 30 }, { percent: 40 }], { current_page: null, current_percent: 40 }],
     ['a percentage then a page', [{ percent: 40 }, { page: 30 }], { current_page: 30, current_percent: null }],
-    ['page, percentage, page', [{ page: 30 }, { percent: 40 }, { page: 50 }], { current_page: 50, current_percent: null }],
-    ['percentage, page, percentage', [{ percent: 40 }, { page: 30 }, { percent: 5 }], { current_page: null, current_percent: 5 }],
+    [
+      'page, percentage, page',
+      [{ page: 30 }, { percent: 40 }, { page: 50 }],
+      { current_page: 50, current_percent: null },
+    ],
+    [
+      'percentage, page, percentage',
+      [{ percent: 40 }, { page: 30 }, { percent: 5 }],
+      { current_page: null, current_percent: 5 },
+    ],
   ])('keeps only the last thing entered after %s', async (_name, saves, expected) => {
     const entry = await newEntry();
 
@@ -203,7 +224,9 @@ describe.skipIf(!endpoint && !localUrl)('progress as a percentage (live)', () =>
     await log(entry, { page: 30 });
     await log(entry, { percent: 40 });
 
-    expect(await listProgressDays(db, familyId, entry.id)).toEqual([{ day: expect.any(String), page: null, percent: 40 }]);
+    expect(await listProgressDays(db, familyId, entry.id)).toEqual([
+      { day: expect.any(String), page: null, percent: 40 },
+    ]);
   });
 
   describe('undoing a move', () => {
@@ -234,7 +257,13 @@ describe.skipIf(!endpoint && !localUrl)('progress as a percentage (live)', () =>
     it('is a conflict when a page from before percentages leaves it out', async () => {
       const { entry, before, after } = await finishedAt40();
 
-      const undo = undoMove(db, familyId, entry.id, { ...before, currentPercent: null }, { ...after, currentPercent: null });
+      const undo = undoMove(
+        db,
+        familyId,
+        entry.id,
+        { ...before, currentPercent: null },
+        { ...after, currentPercent: null },
+      );
 
       await expect(undo).rejects.toThrow(ReadConflictError);
     });

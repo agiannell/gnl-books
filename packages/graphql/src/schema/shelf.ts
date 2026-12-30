@@ -208,7 +208,8 @@ builder.mutationFields((t) => ({
     args: { shelfEntryId: t.arg.id(), review: t.arg.string() },
     resolve: async (_root, args, ctx) => {
       const review = args.review.trim();
-      if (review.length > MAX_REVIEW_CHARACTERS) throw badInput(`Review must be at most ${MAX_REVIEW_CHARACTERS} characters`);
+      if (review.length > MAX_REVIEW_CHARACTERS)
+        throw badInput(`Review must be at most ${MAX_REVIEW_CHARACTERS} characters`);
       return foundEntry(await reviewEntry(ctx.db, ctx.familyId!, String(args.shelfEntryId), review || null));
     },
   }),
@@ -233,7 +234,8 @@ builder.mutationFields((t) => ({
         throw badInput('Give exactly one of page, pagesRead and percent');
       }
       if (page != null && (page < 0 || page > MAX_PAGE)) throw badInput(`Page must be 0 to ${MAX_PAGE}`);
-      if (pagesRead != null && (pagesRead < 1 || pagesRead > MAX_PAGE)) throw badInput(`Pages read must be 1 to ${MAX_PAGE}`);
+      if (pagesRead != null && (pagesRead < 1 || pagesRead > MAX_PAGE))
+        throw badInput(`Pages read must be 1 to ${MAX_PAGE}`);
       const input =
         percent != null
           ? { percent: requirePercent(percent), source }
@@ -284,7 +286,8 @@ builder.mutationFields((t) => ({
     type: ShelfEntryRef,
     authScopes: { inFamily: true },
     args: { shelfEntryId: t.arg.id() },
-    resolve: (_root, args, ctx) => changedEntry(() => stopReadingAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
+    resolve: (_root, args, ctx) =>
+      changedEntry(() => stopReadingAgain(ctx.db, ctx.familyId!, String(args.shelfEntryId))),
   }),
 
   undoMove: t.field({

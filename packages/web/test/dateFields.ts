@@ -3,7 +3,8 @@ import type { UserEvent } from '@testing-library/user-event';
 
 type DateName = 'Start date' | 'Finish date';
 
-export const dateGroup = (name: DateName, scope: HTMLElement = document.body) => within(scope).getByRole('group', { name });
+export const dateGroup = (name: DateName, scope: HTMLElement = document.body) =>
+  within(scope).getByRole('group', { name });
 
 export const region = (name: string) => screen.getByRole('region', { name });
 

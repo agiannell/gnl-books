@@ -61,11 +61,16 @@ const answers = {
   Family: { data: { family } },
   CurrentReads: { data: { family: { __typename: 'Family', id: 'f-1', profiles: [], currentReads: [] } } },
   ProfilePage: shelves,
-  BookPage: ({ bookId }: Record<string, unknown>) => (bookId === 'gone' ? { data: { profile: { ...sam, entry: null } } } : bookPage),
+  BookPage: ({ bookId }: Record<string, unknown>) =>
+    bookId === 'gone' ? { data: { profile: { ...sam, entry: null } } } : bookPage,
   SearchShelf: { data: { profile: { ...sam, shelf: [] } } },
   RenewParentUnlock: () => ({
     data: {
-      renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() },
+      renewParentUnlock: {
+        __typename: 'ParentUnlock',
+        token: 'parent',
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      },
     },
   }),
 };
@@ -74,7 +79,11 @@ function renderAt(path: string, { handlers = {}, unlocked = false } = {}) {
   const api = fakeApi({ ...answers, ...handlers });
   const session = createParentSession();
   if (unlocked) session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>

@@ -15,7 +15,11 @@ import { noProgress } from './noProgress.ts';
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({ ...finishReads, ...noProgress, ...handlers });
   const session = createParentSession();
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>
@@ -105,7 +109,11 @@ const moveBack = async (user: ReturnType<typeof userEvent.setup>, shelf: string)
   await user.click(panel('Move to').getByRole('button', { name: 'Move it' }));
 };
 
-const finished = async (handlers: Parameters<typeof fakeApi>[0] = {}, entry: { rating?: number; shelf?: string } = {}, others: unknown[] = []) => {
+const finished = async (
+  handlers: Parameters<typeof fakeApi>[0] = {},
+  entry: { rating?: number; shelf?: string } = {},
+  others: unknown[] = [],
+) => {
   const page = renderAt(PATH, {
     BookPage: bookPage(entry),
     NextBooks: nextBooks(...others),
@@ -158,7 +166,10 @@ describe('the card for a finished book', () => {
     });
 
     it('for “A while ago”', async () => {
-      const { api, user } = renderAt(PATH, { BookPage: bookPage({ shelf: 'TO_READ' }), AddToShelf: moving({ dateRead: null }) });
+      const { api, user } = renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'TO_READ' }),
+        AddToShelf: moving({ dateRead: null }),
+      });
       await moveToRead(user);
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await settled(api, 'AddToShelf');
@@ -339,8 +350,10 @@ describe('the card for a finished book', () => {
   describe('when a read before the save stalls', () => {
     afterEach(() => void vi.useRealTimers());
 
-    const after = <Reply,>(milliseconds: number, reply: Reply) => () =>
-      new Promise<Reply>((resolve) => setTimeout(resolve, milliseconds, reply));
+    const after =
+      <Reply,>(milliseconds: number, reply: Reply) =>
+      () =>
+        new Promise<Reply>((resolve) => setTimeout(resolve, milliseconds, reply));
     const wait = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
 
     const press = async (handlers: Parameters<typeof fakeApi>[0]) => {
@@ -416,7 +429,11 @@ describe('the card for a finished book', () => {
   describe('a change in “Edit dates”', () => {
     const changed = (over: Record<string, unknown>) => ({ data: { setReadDates: saved(over) } });
 
-    const changeDate = async (user: ReturnType<typeof userEvent.setup>, name: 'Start date' | 'Finish date', date: string) => {
+    const changeDate = async (
+      user: ReturnType<typeof userEvent.setup>,
+      name: 'Start date' | 'Finish date',
+      date: string,
+    ) => {
       const input = await openDayBox(user, name, region('Edit dates'));
       await user.clear(input);
       await user.type(input, date);
@@ -496,7 +513,9 @@ describe('the card for a finished book', () => {
       const { user } = await finished({ RateBook: rated });
       const stars = await card();
       await user.click(stars.getByRole('button', { name: '4 stars' }));
-      await waitFor(() => expect(stars.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'));
+      await waitFor(() =>
+        expect(stars.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'),
+      );
       expect(panel('Rating').getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true');
       expect(document.activeElement).toBe(stars.getByRole('button', { name: '4 stars' }));
     });
@@ -534,7 +553,9 @@ describe('the card for a finished book', () => {
       expect(sent(page.api, 'NextBooks')).toHaveLength(0);
       await finishIt(page.user);
       await screen.findByRole('button', { name: 'Start reading Second' });
-      expect(page.api.variables[page.api.calls.findIndex((call) => call.operationName === 'NextBooks')]).toEqual({ id: 'p-2' });
+      expect(page.api.variables[page.api.calls.findIndex((call) => call.operationName === 'NextBooks')]).toEqual({
+        id: 'p-2',
+      });
     });
 
     it('shows the card without waiting for the next books, and offers nothing meanwhile', async () => {
@@ -560,7 +581,9 @@ describe('the card for a finished book', () => {
       expect(shown.queryByRole('link', { name: 'Find a book' })).toBeNull();
       expect(shown.queryByRole('alert')).toBeNull();
       await user.click(shown.getByRole('button', { name: '4 stars' }));
-      await waitFor(() => expect(shown.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'));
+      await waitFor(() =>
+        expect(shown.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'),
+      );
       logged.mockRestore();
     });
 
@@ -575,12 +598,18 @@ describe('the card for a finished book', () => {
     });
 
     it('leaves focus on a star pressed after a book was started', async () => {
-      const { user } = await finished({ AddToShelf: started, RateBook: { data: { rateBook: saved({ rating: 4 }) } } }, {}, four);
+      const { user } = await finished(
+        { AddToShelf: started, RateBook: { data: { rateBook: saved({ rating: 4 }) } } },
+        {},
+        four,
+      );
       const shown = await card();
       await user.click(await shown.findByRole('button', { name: 'Start reading Second' }));
       await screen.findByRole('link', { name: 'Open Second' });
       await user.click(shown.getByRole('button', { name: '4 stars' }));
-      await waitFor(() => expect(shown.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'));
+      await waitFor(() =>
+        expect(shown.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'),
+      );
       expect(document.activeElement).toBe(shown.getByRole('button', { name: '4 stars' }));
     });
 
@@ -603,7 +632,9 @@ describe('the card for a finished book', () => {
 
     it('offers “Find a book” when nothing is waiting', async () => {
       await finished();
-      expect((await (await card()).findByRole('link', { name: 'Find a book' })).getAttribute('href')).toBe('/p/p-2/search');
+      expect((await (await card()).findByRole('link', { name: 'Find a book' })).getAttribute('href')).toBe(
+        '/p/p-2/search',
+      );
     });
   });
 
@@ -615,7 +646,17 @@ describe('the card for a finished book', () => {
         SearchBooks: {
           data: {
             searchBooks: [
-              { __typename: 'Book', sourceId: 's-1', title: 'Dog Man', authors: ['Ann Lee'], pages: null, releaseYear: null, coverUrl: null, seriesName: null, seriesPosition: null },
+              {
+                __typename: 'Book',
+                sourceId: 's-1',
+                title: 'Dog Man',
+                authors: ['Ann Lee'],
+                pages: null,
+                releaseYear: null,
+                coverUrl: null,
+                seriesName: null,
+                seriesPosition: null,
+              },
             ],
           },
         },
@@ -663,10 +704,13 @@ describe('the card for a finished book', () => {
       ['manual add', fromManualAdd],
     ])('keeps the rating chosen last on %s, sending the two one after the other', async (_name, open) => {
       let answerFirst: () => void = () => {};
-      const first = new Promise((resolve) => (answerFirst = () => resolve({ data: { rateBook: saved({ rating: 3 }) } })));
+      const first = new Promise(
+        (resolve) => (answerFirst = () => resolve({ data: { rateBook: saved({ rating: 3 }) } })),
+      );
       const { api, user } = await open({ RateBook: [() => first, { data: { rateBook: saved({ rating: 5 }) } }] });
       const shown = await card();
-      const ratings = () => api.calls.flatMap((call, i) => (call.operationName === 'RateBook' ? [api.variables[i]!.rating] : []));
+      const ratings = () =>
+        api.calls.flatMap((call, i) => (call.operationName === 'RateBook' ? [api.variables[i]!.rating] : []));
 
       await user.click(shown.getByRole('button', { name: '3 stars' }));
       await user.click(shown.getByRole('button', { name: '5 stars' }));

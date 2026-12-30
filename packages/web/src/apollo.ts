@@ -68,7 +68,13 @@ function rereadAfterChange() {
  * The API is on the same origin at /graphql (CloudFront in production, the Vite
  * proxy in development), so there is no CORS to configure.
  */
-export function createApolloClient({ getAccessToken, getParentToken, onUnauthenticated, onNoFamily, fetch }: ClientOptions) {
+export function createApolloClient({
+  getAccessToken,
+  getParentToken,
+  onUnauthenticated,
+  onNoFamily,
+  fetch,
+}: ClientOptions) {
   const expiry = new ErrorLink(({ error }) => {
     if (isUnauthenticated(error)) onUnauthenticated?.();
   });
@@ -89,7 +95,13 @@ export function createApolloClient({ getAccessToken, getParentToken, onUnauthent
     };
   });
   const client = new ApolloClient({
-    link: ApolloLink.from([rereadAfterChange(), expiry, removal, authorization, new HttpLink({ uri: '/graphql', ...(fetch && { fetch }) })]),
+    link: ApolloLink.from([
+      rereadAfterChange(),
+      expiry,
+      removal,
+      authorization,
+      new HttpLink({ uri: '/graphql', ...(fetch && { fetch }) }),
+    ]),
     cache: new InMemoryCache({ typePolicies: { ShelfEntry: { fields: { reads: { merge: false } } } } }),
     defaultOptions: { watchQuery: { context: { [WATCHED]: true } } },
   });

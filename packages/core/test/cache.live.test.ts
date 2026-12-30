@@ -28,7 +28,14 @@ describe.skipIf(!endpoint && !localUrl)('book cache (live)', () => {
   });
 
   it('stores a Hardcover book, with authors as a real jsonb array', async () => {
-    const book = bookWith({ subtitle: 'Sub', isbn13: '9780545581608', pages: 240, releaseYear: 2016, seriesName: 'Dog Man', seriesPosition: 2.5 });
+    const book = bookWith({
+      subtitle: 'Sub',
+      isbn13: '9780545581608',
+      pages: 240,
+      releaseYear: 2016,
+      seriesName: 'Dog Man',
+      seriesPosition: 2.5,
+    });
     const id = track(await cacheHardcoverBook(db, book));
     const row = await rowFor(id);
     expect(row).toMatchObject({
@@ -59,7 +66,15 @@ describe.skipIf(!endpoint && !localUrl)('book cache (live)', () => {
 
   it('does not let a thin copy erase what a richer one recorded', async () => {
     const book = bookWith();
-    const id = track(await cacheHardcoverBook(db, { ...book, publisher: 'Graphix', binding: 'Paperback', isbn13: '9780545581608', coverUrl: 'https://x/c.jpg' }));
+    const id = track(
+      await cacheHardcoverBook(db, {
+        ...book,
+        publisher: 'Graphix',
+        binding: 'Paperback',
+        isbn13: '9780545581608',
+        coverUrl: 'https://x/c.jpg',
+      }),
+    );
     // A search hit: no publisher, binding, ISBN or cover, and no known authors.
     await cacheHardcoverBook(db, { ...book, authors: [], pages: 111 });
     const row = await rowFor(id);

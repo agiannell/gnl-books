@@ -10,7 +10,14 @@ import { fakeApi } from './fakeApi.ts';
 const account = (familyId: string | null) => ({ __typename: 'Account', familyId });
 const noFamily = { data: { me: account(null) } };
 const family = {
-  data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [{ __typename: 'Profile', id: 'p-1', name: 'Pat', emoji: null, color: null }] } },
+  data: {
+    family: {
+      __typename: 'Family',
+      id: 'f-1',
+      name: 'The Gnls',
+      profiles: [{ __typename: 'Profile', id: 'p-1', name: 'Pat', emoji: null, color: null }],
+    },
+  },
 };
 
 const status = ({ expiresAt = null as string | null, denied = false, familyId = null as string | null } = {}) => ({
@@ -96,7 +103,9 @@ describe('a signed-in user with no family', () => {
     await ask(user, '  parent@example.test ');
     expect(await heading('Request sent')).toBeTruthy();
     expect(requests(api)).toEqual([{ parentEmail: 'parent@example.test' }]);
-    expect(document.body.textContent).toContain('If parent@example.test belongs to a family, a parent can now approve you');
+    expect(document.body.textContent).toContain(
+      'If parent@example.test belongs to a family, a parent can now approve you',
+    );
     expect(document.body.textContent).toContain('The request runs out on Dec 24, 2026.');
   });
 
@@ -119,13 +128,16 @@ describe('a signed-in user with no family', () => {
     expect(document.body.textContent).toContain('The request lasts 7 days.');
   });
 
-  it.each(['', '   ', 'no-at-sign', 'a@b', 'two words@example.test'])('catches the typo %j before asking the API', async (email) => {
-    const api = renderHome({});
-    const user = await openJoin();
-    await ask(user, email);
-    expect((await screen.findByRole('alert')).textContent).toContain('email address of a parent');
-    expect(requests(api)).toEqual([]);
-  });
+  it.each(['', '   ', 'no-at-sign', 'a@b', 'two words@example.test'])(
+    'catches the typo %j before asking the API',
+    async (email) => {
+      const api = renderHome({});
+      const user = await openJoin();
+      await ask(user, email);
+      expect((await screen.findByRole('alert')).textContent).toContain('email address of a parent');
+      expect(requests(api)).toEqual([]);
+    },
+  );
 
   it('shows the API’s reason when the request is refused, and keeps the email typed', async () => {
     renderHome({ RequestToJoin: failure('Verify your email address before asking to join a family') });

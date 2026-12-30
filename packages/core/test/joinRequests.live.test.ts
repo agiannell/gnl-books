@@ -53,7 +53,13 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
     const sub = randomUUID();
     const email = `parent-${sub}@example.test`;
     subs.push(sub);
-    const family = await bootstrapFamily(db, { cognitoSub: sub, email, familyName: 'Join test', parentName: 'P', pin: '1234' });
+    const family = await bootstrapFamily(db, {
+      cognitoSub: sub,
+      email,
+      familyName: 'Join test',
+      parentName: 'P',
+      pin: '1234',
+    });
     families.push(family.id);
     return { familyId: family.id, sub, email };
   }
@@ -93,16 +99,30 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
     it('stores the parent’s email lower-cased when the family is made', async () => {
       const sub = randomUUID();
       subs.push(sub);
-      const family = await bootstrapFamily(db, { cognitoSub: sub, email: `Mixed-${sub}@Example.TEST`, familyName: 'Case', parentName: 'P', pin: '1234' });
+      const family = await bootstrapFamily(db, {
+        cognitoSub: sub,
+        email: `Mixed-${sub}@Example.TEST`,
+        familyName: 'Case',
+        parentName: 'P',
+        pin: '1234',
+      });
       families.push(family.id);
-      const row = await db.selectFrom('accounts').select('email').where('cognito_sub', '=', sub).executeTakeFirstOrThrow();
+      const row = await db
+        .selectFrom('accounts')
+        .select('email')
+        .where('cognito_sub', '=', sub)
+        .executeTakeFirstOrThrow();
       expect(row.email).toBe(`mixed-${sub}@example.test`);
     });
 
     it('says nothing, and records nothing, for an email that belongs to no family', async () => {
       const stranger = newStranger();
       await expect(
-        requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: `nobody-${randomUUID()}@example.test` }),
+        requestToJoin(db, {
+          cognitoSub: stranger.sub,
+          email: stranger.email,
+          parentEmail: `nobody-${randomUUID()}@example.test`,
+        }),
       ).resolves.toBeUndefined();
       const rows = await db.selectFrom('join_requests').select('id').where('cognito_sub', '=', stranger.sub).execute();
       expect(rows).toEqual([]);
@@ -113,7 +133,11 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const a = newStranger();
       const b = newStranger();
       const real = await requestToJoin(db, { cognitoSub: a.sub, email: a.email, parentEmail: parent.email });
-      const fake = await requestToJoin(db, { cognitoSub: b.sub, email: b.email, parentEmail: `nobody-${randomUUID()}@example.test` });
+      const fake = await requestToJoin(db, {
+        cognitoSub: b.sub,
+        email: b.email,
+        parentEmail: `nobody-${randomUUID()}@example.test`,
+      });
       expect(real).toEqual(fake);
     });
 
@@ -126,14 +150,19 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       expect(await requestsFor(first.familyId)).toEqual([]);
       expect(await requestsFor(second.familyId)).toHaveLength(1);
 
-      await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: `nobody-${randomUUID()}@example.test` });
+      await requestToJoin(db, {
+        cognitoSub: stranger.sub,
+        email: stranger.email,
+        parentEmail: `nobody-${randomUUID()}@example.test`,
+      });
       expect(await requestsFor(second.familyId)).toEqual([]);
     });
 
     it(`ignores requests beyond ${MAX_PENDING_REQUESTS} open ones, and lets an expired one free its place`, async () => {
       const parent = await newFamily();
       const strangers = Array.from({ length: MAX_PENDING_REQUESTS + 1 }, newStranger);
-      for (const s of strangers) await requestToJoin(db, { cognitoSub: s.sub, email: s.email, parentEmail: parent.email });
+      for (const s of strangers)
+        await requestToJoin(db, { cognitoSub: s.sub, email: s.email, parentEmail: parent.email });
       const open = await requestsFor(parent.familyId);
       expect(open).toHaveLength(MAX_PENDING_REQUESTS);
       expect(open.map((r) => r.email)).not.toContain(strangers[MAX_PENDING_REQUESTS].email);
@@ -143,7 +172,11 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
         .set({ created_at: sql<Date>`now() - interval '8 days'` })
         .where('cognito_sub', '=', strangers[0].sub)
         .execute();
-      await requestToJoin(db, { cognitoSub: strangers[MAX_PENDING_REQUESTS].sub, email: strangers[MAX_PENDING_REQUESTS].email, parentEmail: parent.email });
+      await requestToJoin(db, {
+        cognitoSub: strangers[MAX_PENDING_REQUESTS].sub,
+        email: strangers[MAX_PENDING_REQUESTS].email,
+        parentEmail: parent.email,
+      });
       const after = (await requestsFor(parent.familyId)).map((r) => r.email);
       expect(after).toHaveLength(MAX_PENDING_REQUESTS);
       expect(after).toContain(strangers[MAX_PENDING_REQUESTS].email);
@@ -159,11 +192,19 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       await requestToJoin(db, { cognitoSub: a.sub, email: a.email, parentEmail: parent.email });
       await requestToJoin(db, { cognitoSub: b.sub, email: b.email, parentEmail: parent.email });
       await requestToJoin(db, { cognitoSub: c.sub, email: c.email, parentEmail: other.email });
-      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '1 hour'` }).where('cognito_sub', '=', b.sub).execute();
+      await db
+        .updateTable('join_requests')
+        .set({ created_at: sql<Date>`now() - interval '1 hour'` })
+        .where('cognito_sub', '=', b.sub)
+        .execute();
 
       expect((await requestsFor(parent.familyId)).map((r) => r.email)).toEqual([b.email, a.email]);
 
-      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('cognito_sub', '=', b.sub).execute();
+      await db
+        .updateTable('join_requests')
+        .set({ created_at: sql<Date>`now() - interval '8 days'` })
+        .where('cognito_sub', '=', b.sub)
+        .execute();
       expect((await requestsFor(parent.familyId)).map((r) => r.email)).toEqual([a.email]);
     });
 
@@ -177,7 +218,11 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       await requestToJoin(db, { cognitoSub: elsewhere.sub, email: elsewhere.email, parentEmail: other.email });
       expect(await countJoinRequests(db, parent.familyId)).toBe(3);
 
-      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('cognito_sub', '=', expired.sub).execute();
+      await db
+        .updateTable('join_requests')
+        .set({ created_at: sql<Date>`now() - interval '8 days'` })
+        .where('cognito_sub', '=', expired.sub)
+        .execute();
       const refused = (await requestsFor(parent.familyId)).find((r) => r.email === denied.email)!;
       await denyJoinRequest(db, parent.familyId, refused.id);
 
@@ -193,7 +238,9 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const [request] = await requestsFor(parent.familyId);
 
       expect(request!.expiresAt.getTime() - request!.requestedAt.getTime()).toBe(7 * 86_400_000);
-      expect(Math.abs(request!.expiresAt.getTime() - (await findJoinRequestExpiry(db, stranger.sub))!.getTime())).toBeLessThan(1000);
+      expect(
+        Math.abs(request!.expiresAt.getTime() - (await findJoinRequestExpiry(db, stranger.sub))!.getTime()),
+      ).toBeLessThan(1000);
     });
   });
 
@@ -206,7 +253,11 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
 
       expect(await approveJoinRequest(db, parent.familyId, request.id)).toBe(true);
       expect(await accountFamily(stranger.sub)).toBe(parent.familyId);
-      const account = await db.selectFrom('accounts').select('email').where('cognito_sub', '=', stranger.sub).executeTakeFirstOrThrow();
+      const account = await db
+        .selectFrom('accounts')
+        .select('email')
+        .where('cognito_sub', '=', stranger.sub)
+        .executeTakeFirstOrThrow();
       expect(account.email).toBe(stranger.email);
       expect(await requestsFor(parent.familyId)).toEqual([]);
     });
@@ -238,7 +289,11 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const stranger = newStranger();
       await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
       const [request] = await requestsFor(parent.familyId);
-      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('id', '=', request.id).execute();
+      await db
+        .updateTable('join_requests')
+        .set({ created_at: sql<Date>`now() - interval '8 days'` })
+        .where('id', '=', request.id)
+        .execute();
       expect(await approveJoinRequest(db, parent.familyId, request.id)).toBe(false);
       expect(await accountFamily(stranger.sub)).toBeUndefined();
     });
@@ -299,9 +354,17 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const none = newStranger();
       const unknown = newStranger();
       const open = newStranger();
-      await requestToJoin(db, { cognitoSub: unknown.sub, email: unknown.email, parentEmail: `nobody-${randomUUID()}@example.test` });
+      await requestToJoin(db, {
+        cognitoSub: unknown.sub,
+        email: unknown.email,
+        parentEmail: `nobody-${randomUUID()}@example.test`,
+      });
       await requestToJoin(db, { cognitoSub: open.sub, email: open.email, parentEmail: parent.email });
-      expect([await wasDenied(none.sub), await wasDenied(unknown.sub), await wasDenied(open.sub)]).toEqual([false, false, false]);
+      expect([await wasDenied(none.sub), await wasDenied(unknown.sub), await wasDenied(open.sub)]).toEqual([
+        false,
+        false,
+        false,
+      ]);
     });
 
     it('is false for someone else, and for the person who was approved', async () => {
@@ -331,13 +394,23 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
 
     it('is cleared when they ask someone else, even an unknown email', async () => {
       const { stranger } = await denied();
-      await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: `nobody-${randomUUID()}@example.test` });
+      await requestToJoin(db, {
+        cognitoSub: stranger.sub,
+        email: stranger.email,
+        parentEmail: `nobody-${randomUUID()}@example.test`,
+      });
       expect(await wasDenied(stranger.sub)).toBe(false);
     });
 
     it('is cleared when they set up their own family', async () => {
       const { stranger } = await denied();
-      const own = await bootstrapFamily(db, { cognitoSub: stranger.sub, email: stranger.email, familyName: 'Mine', parentName: 'S', pin: '1234' });
+      const own = await bootstrapFamily(db, {
+        cognitoSub: stranger.sub,
+        email: stranger.email,
+        familyName: 'Mine',
+        parentName: 'S',
+        pin: '1234',
+      });
       families.push(own.id);
       expect(await wasDenied(stranger.sub)).toBe(false);
     });
@@ -347,17 +420,27 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const stranger = newStranger();
       await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
       // Asked six days ago, denied just now: still shown, because the clock restarted at the denial.
-      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '6 days'` }).where('cognito_sub', '=', stranger.sub).execute();
+      await db
+        .updateTable('join_requests')
+        .set({ created_at: sql<Date>`now() - interval '6 days'` })
+        .where('cognito_sub', '=', stranger.sub)
+        .execute();
       const [request] = await requestsFor(parent.familyId);
       await denyJoinRequest(db, parent.familyId, request.id);
       expect(await wasDenied(stranger.sub)).toBe(true);
       // Six days old would still be alive, so check the clock itself: it was restarted at the denial.
-      const { age } = await sql<{ age: string }>`select extract(epoch from now() - created_at)::text as age from join_requests where cognito_sub = ${stranger.sub}`
+      const { age } = await sql<{
+        age: string;
+      }>`select extract(epoch from now() - created_at)::text as age from join_requests where cognito_sub = ${stranger.sub}`
         .execute(db)
         .then((r) => r.rows[0]!);
       expect(Number(age)).toBeLessThan(60);
 
-      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('cognito_sub', '=', stranger.sub).execute();
+      await db
+        .updateTable('join_requests')
+        .set({ created_at: sql<Date>`now() - interval '8 days'` })
+        .where('cognito_sub', '=', stranger.sub)
+        .execute();
       expect(await wasDenied(stranger.sub)).toBe(false);
     });
 
@@ -371,7 +454,8 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
     it('does not count towards the family’s open requests', async () => {
       const parent = await newFamily();
       const strangers = Array.from({ length: MAX_PENDING_REQUESTS }, newStranger);
-      for (const s of strangers) await requestToJoin(db, { cognitoSub: s.sub, email: s.email, parentEmail: parent.email });
+      for (const s of strangers)
+        await requestToJoin(db, { cognitoSub: s.sub, email: s.email, parentEmail: parent.email });
       for (const r of await requestsFor(parent.familyId)) await denyJoinRequest(db, parent.familyId, r.id);
       expect(await requestsFor(parent.familyId)).toEqual([]);
 
@@ -385,7 +469,11 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const stranger = newStranger();
       await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
       const [request] = await requestsFor(parent.familyId);
-      await db.updateTable('join_requests').set({ created_at: sql<Date>`now() - interval '8 days'` }).where('id', '=', request.id).execute();
+      await db
+        .updateTable('join_requests')
+        .set({ created_at: sql<Date>`now() - interval '8 days'` })
+        .where('id', '=', request.id)
+        .execute();
       expect(await denyJoinRequest(db, parent.familyId, request.id)).toBe(false);
       expect(await wasDenied(stranger.sub)).toBe(false);
     });
@@ -532,7 +620,10 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       const stranger = newStranger();
       await askUpToTheLimit(stranger);
       await backdate(stranger, 'created_at', age);
-      const refusal = await ask(stranger, unknownEmail()).then(() => null, (error: unknown) => error);
+      const refusal = await ask(stranger, unknownEmail()).then(
+        () => null,
+        (error: unknown) => error,
+      );
       expect(refusal === null).toBe(taken);
     });
 
@@ -576,7 +667,13 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       expect(await approveJoinRequest(db, parent.familyId, request.id)).toBe(true);
 
       await askUpToTheLimit(founder);
-      const own = await bootstrapFamily(db, { cognitoSub: founder.sub, email: founder.email, familyName: 'Mine', parentName: 'F', pin: '1234' });
+      const own = await bootstrapFamily(db, {
+        cognitoSub: founder.sub,
+        email: founder.email,
+        familyName: 'Mine',
+        parentName: 'F',
+        pin: '1234',
+      });
       families.push(own.id);
       expect(await accountFamily(founder.sub)).toBe(own.id);
     });
@@ -631,7 +728,10 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       for (const table of ['join_attempts', 'join_requests'] as const) {
         await db
           .updateTable(table)
-          .set({ created_at: sql<Date>`created_at - ${interval}::interval`, denied_at: sql<Date>`denied_at - ${interval}::interval` })
+          .set({
+            created_at: sql<Date>`created_at - ${interval}::interval`,
+            denied_at: sql<Date>`denied_at - ${interval}::interval`,
+          })
           .where('cognito_sub', '=', who.sub)
           .execute();
       }
@@ -766,7 +866,13 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: parent.email });
       expect(await requestsFor(parent.familyId)).toHaveLength(1);
 
-      const own = await bootstrapFamily(db, { cognitoSub: stranger.sub, email: stranger.email, familyName: 'Mine', parentName: 'S', pin: '1234' });
+      const own = await bootstrapFamily(db, {
+        cognitoSub: stranger.sub,
+        email: stranger.email,
+        familyName: 'Mine',
+        parentName: 'S',
+        pin: '1234',
+      });
       families.push(own.id);
       expect(await requestsFor(parent.familyId)).toEqual([]);
       expect(await accountFamily(stranger.sub)).toBe(own.id);

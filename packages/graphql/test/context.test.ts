@@ -100,7 +100,9 @@ describe('buildContext: filling in an account’s email', () => {
 
   it('shares one Cognito lookup between the backfill and a field that asks for the email', async () => {
     findFamilyIdForAccount.mockResolvedValue('family-1');
-    backfillAccountEmail.mockImplementation(async (_db, _sub, lookup: () => Promise<string | null>) => void (await lookup()));
+    backfillAccountEmail.mockImplementation(
+      async (_db, _sub, lookup: () => Promise<string | null>) => void (await lookup()),
+    );
     const ctx = await buildWith();
     await ctx.verifiedEmail();
     expect(emails.verifiedEmail).toHaveBeenCalledTimes(1);

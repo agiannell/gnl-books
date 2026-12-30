@@ -37,7 +37,13 @@ export class LastProfileError extends Error {
 }
 
 const columns = ['id', 'name', 'emoji', 'color', 'is_parent'] as const;
-const toProfile = (row: { id: string; name: string; emoji: string | null; color: string | null; is_parent: boolean }): Profile => ({
+const toProfile = (row: {
+  id: string;
+  name: string;
+  emoji: string | null;
+  color: string | null;
+  is_parent: boolean;
+}): Profile => ({
   id: row.id,
   name: row.name,
   emoji: row.emoji,
@@ -99,7 +105,11 @@ export async function deleteProfile(db: Db, familyId: string, profileId: string)
   await deleteProfileEntries(db, familyId, profileId);
   return withTransaction(db, async (trx) => {
     await requireAnotherProfile(trx, familyId, profileId);
-    await trx.updateTable('families').set({ name: sql<string>`name` }).where('id', '=', familyId).execute();
+    await trx
+      .updateTable('families')
+      .set({ name: sql<string>`name` })
+      .where('id', '=', familyId)
+      .execute();
     await trx.deleteFrom('reading_goals').where('profile_id', '=', profileId).execute();
     const result = await trx
       .deleteFrom('profiles')
@@ -143,7 +153,12 @@ export function renameProfile(db: Db, familyId: string, profileId: string, name:
   return updateProfile(db, familyId, profileId, { name });
 }
 
-export function editProfile(db: Db, familyId: string, profileId: string, { name, isParent }: { name: string; isParent: boolean }) {
+export function editProfile(
+  db: Db,
+  familyId: string,
+  profileId: string,
+  { name, isParent }: { name: string; isParent: boolean },
+) {
   return updateProfile(db, familyId, profileId, { name, is_parent: isParent });
 }
 

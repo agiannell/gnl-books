@@ -48,8 +48,7 @@ async function send(body: object, { headers = {} }: { headers?: Record<string, s
 const sendAs = (requestId: string, body: object) => runAsRequest(requestId, () => send(body));
 
 const FAMILY_NAME = 'query FamilyName { family { name } }';
-const databaseError = () =>
-  Object.assign(new Error('relation "families" does not exist'), { code: '42P01' });
+const databaseError = () => Object.assign(new Error('relation "families" does not exist'), { code: '42P01' });
 
 let output: ReturnType<typeof captureOutput>;
 
@@ -83,7 +82,12 @@ describe('an unexpected failure', () => {
     core.getFamily.mockRejectedValue(databaseError());
     const response = await send({ query: FAMILY_NAME });
     expect(response.errors).toEqual([
-      { message: 'Internal server error', locations: expect.any(Array), path: ['family'], extensions: { code: 'INTERNAL_SERVER_ERROR' } },
+      {
+        message: 'Internal server error',
+        locations: expect.any(Array),
+        path: ['family'],
+        extensions: { code: 'INTERNAL_SERVER_ERROR' },
+      },
     ]);
   });
 
@@ -112,19 +116,23 @@ describe('an unexpected failure', () => {
   });
 
   it('writes nothing private from the error, the headers or the variables', async () => {
-    const error = Object.assign(new Error('duplicate key value violates a unique constraint', { cause: new Error('secret-cause') }), {
-      code: '23505',
-      detail: 'Key (email)=(secret-detail@example.test) already exists.',
-      where: 'secret-where',
-      hint: 'secret-hint',
-      parameters: ['secret-parameter'],
-      query: 'secret-query',
-    });
+    const error = Object.assign(
+      new Error('duplicate key value violates a unique constraint', { cause: new Error('secret-cause') }),
+      {
+        code: '23505',
+        detail: 'Key (email)=(secret-detail@example.test) already exists.',
+        where: 'secret-where',
+        hint: 'secret-hint',
+        parameters: ['secret-parameter'],
+        query: 'secret-query',
+      },
+    );
     core.findFamilyIdForAccount.mockResolvedValue(undefined);
     core.bootstrapFamily.mockRejectedValue(error);
     await send(
       {
-        query: 'mutation Create($name: String!, $pin: String!) { createFamily(familyName: $name, parentName: $name, pin: $pin) { id } }',
+        query:
+          'mutation Create($name: String!, $pin: String!) { createFamily(familyName: $name, parentName: $name, pin: $pin) { id } }',
         variables: { name: 'secret-name', pin: '48214821' },
       },
       { headers: { authorization: 'Bearer secret-access-token', 'x-parent-token': 'secret-parent-token' } },
@@ -139,7 +147,10 @@ describe('a failure on purpose', () => {
     ['a coded error', { query: FAMILY_NAME }],
     ['a parse error', { query: '{ family {' }],
     ['a validation error', { query: '{ nothing }' }],
-    ['a variable of the wrong type', { query: 'mutation ($pin: String!) { unlockParent(pin: $pin) { token } }', variables: { pin: 4821 } }],
+    [
+      'a variable of the wrong type',
+      { query: 'mutation ($pin: String!) { unlockParent(pin: $pin) { token } }', variables: { pin: 4821 } },
+    ],
     ['an unknown operation name', { query: FAMILY_NAME, operationName: 'Other' }],
   ])('logs nothing for %s', async (_name, body) => {
     core.getFamily.mockResolvedValue(undefined);
@@ -154,7 +165,13 @@ describe('a failed catalog call', () => {
     search.mockRejectedValue(new BookSourceError('timeout', 'secret-message', { cause: new Error('secret-cause') }));
     await sendAs('request-1', { query: 'query Search { searchBooks(query: "secret-search") { title } }' });
     expect(output.lines()).toEqual([
-      { level: 'error', event: 'catalog_failed', requestId: 'request-1', operationName: 'Search', error: { code: 'timeout' } },
+      {
+        level: 'error',
+        event: 'catalog_failed',
+        requestId: 'request-1',
+        operationName: 'Search',
+        error: { code: 'timeout' },
+      },
     ]);
   });
 });

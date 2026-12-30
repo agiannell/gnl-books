@@ -25,7 +25,13 @@ const ALEX = adult('a-2', 'alex@example.test');
 const removed = { data: { removeAdult: true } };
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const renewed = () => ({
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
+  data: {
+    renewParentUnlock: {
+      __typename: 'ParentUnlock',
+      token: 'parent',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    },
+  },
 });
 
 const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
@@ -39,7 +45,11 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
   });
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/settings'] });
   render(
     <ApolloProvider client={client}>
@@ -125,7 +135,9 @@ describe('the adults section of the settings', () => {
     const { api, s } = await askToRemoveAlex({ SettingsAdults: adults(YOU, ALEX) });
     const question = s.getByRole('group', { name: /Remove access for alex@example\.test\?/ });
     expect(question.textContent).toContain('They can no longer see your family.');
-    expect(question.textContent).toContain('Every computer or phone signed in as them loses access too, including one a child uses.');
+    expect(question.textContent).toContain(
+      'Every computer or phone signed in as them loses access too, including one a child uses.',
+    );
     expect(question.textContent).toContain('No reader and no book is deleted.');
     expect(document.activeElement).toBe(question);
     expect(sent(api, 'RemoveAdult')).toEqual([]);
@@ -172,7 +184,14 @@ describe('the adults section of the settings', () => {
           family: {
             __typename: 'Family',
             id: 'f-1',
-            joinRequests: [{ __typename: 'JoinRequest', id: 'r-1', email: 'alex@example.test', requestedAt: '2026-11-11T12:00:00.000Z' }],
+            joinRequests: [
+              {
+                __typename: 'JoinRequest',
+                id: 'r-1',
+                email: 'alex@example.test',
+                requestedAt: '2026-11-11T12:00:00.000Z',
+              },
+            ],
           },
         },
       },

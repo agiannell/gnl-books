@@ -15,7 +15,13 @@ type Fields = Record<string, unknown>;
 
 const read = (id: string, dateRead: string | null = null) => ({ __typename: 'Read', id, dateStarted: null, dateRead });
 const finished = (dateRead: string) => ({ shelf: 'READ', dateRead, readCount: 1, reads: [read('r-1', dateRead)] });
-const readAgainNow = { shelf: 'CURRENTLY_READING', dateStarted: TODAY, currentPage: 0, readCount: 1, reads: [read('r-1', '2026-02-14')] };
+const readAgainNow = {
+  shelf: 'CURRENTLY_READING',
+  dateStarted: TODAY,
+  currentPage: 0,
+  readCount: 1,
+  reads: [read('r-1', '2026-02-14')],
+};
 const onRead = finished('2026-02-14');
 const justFinished = finished(TODAY);
 
@@ -54,7 +60,9 @@ const waiting = {
   book: { ...book, id: 'b-2', sourceId: 's-2', title: 'Cat Kid' },
 };
 
-const shelfReply = (...shelf: unknown[]) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', shelf } } });
+const shelfReply = (...shelf: unknown[]) => ({
+  data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', shelf } },
+});
 const pageReply = (entry: unknown) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry } } });
 const bookPage = (over: Fields = {}) => pageReply({ ...entryFields(over), book });
 const nextBooks = { data: { profile: { __typename: 'Profile', id: 'p-2', shelf: [waiting] } } };
@@ -69,7 +77,14 @@ const held = () => {
 
 const state = (over: Fields = {}) => {
   const { shelf, dateStarted, dateRead, currentPage, currentPercent, reads } = entryFields(over);
-  return { shelf, dateStarted, dateRead, currentPage, currentPercent, reads: (reads as ReturnType<typeof read>[]).map(({ __typename, ...one }) => one) };
+  return {
+    shelf,
+    dateStarted,
+    dateRead,
+    currentPage,
+    currentPercent,
+    reads: (reads as ReturnType<typeof read>[]).map(({ __typename, ...one }) => one),
+  };
 };
 
 const openAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
@@ -83,7 +98,8 @@ const openAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
       </ParentSessionProvider>
     </ApolloProvider>,
   );
-  const sent = (operation: string) => api.calls.flatMap((call, i) => (call.operationName === operation ? [api.variables[i]] : []));
+  const sent = (operation: string) =>
+    api.calls.flatMap((call, i) => (call.operationName === operation ? [api.variables[i]] : []));
   return Object.assign(api, { sent, router, user: userEvent.setup() });
 };
 
@@ -174,14 +190,17 @@ const moves: [string, Fields, string, string, Fields, (user: Api['user']) => Pro
 ];
 
 describe('undoing a move on the book page', () => {
-  it.each(moves)('after %s, sends what the book was and became', async (_name, before, operation, field, after, move) => {
-    const api = await openMove(before, operation, field, after);
-    await move(api.user);
-    await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
+  it.each(moves)(
+    'after %s, sends what the book was and became',
+    async (_name, before, operation, field, after, move) => {
+      const api = await openMove(before, operation, field, after);
+      await move(api.user);
+      await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
 
-    await screen.findByText(/^Move undone\./);
-    expect(api.sent('UndoMove')).toEqual([{ shelfEntryId: 'e-1', before: state(before), after: state(after) }]);
-  });
+      await screen.findByText(/^Move undone\./);
+      expect(api.sent('UndoMove')).toEqual([{ shelfEntryId: 'e-1', before: state(before), after: state(after) }]);
+    },
+  );
 
   it('says so, keeps focus by the words, and offers no undo of the undo', async () => {
     const api = await openMove({}, 'AddToShelf', 'addToShelf', { shelf: 'CURRENTLY_READING' });
@@ -206,7 +225,13 @@ describe('undoing a move on the book page', () => {
 
   it('sends one undo however often it is pressed, and keeps the button while it saves', async () => {
     const undo = held();
-    const api = await openMove({}, 'AddToShelf', 'addToShelf', { shelf: 'CURRENTLY_READING' }, { UndoMove: undo.handler });
+    const api = await openMove(
+      {},
+      'AddToShelf',
+      'addToShelf',
+      { shelf: 'CURRENTLY_READING' },
+      { UndoMove: undo.handler },
+    );
     await api.user.click(button('Start reading'));
     await api.user.dblClick(await screen.findByRole('button', { name: 'Undo' }));
     await api.user.keyboard('{Enter}');
@@ -229,9 +254,15 @@ describe('undoing a move on the book page', () => {
 
   it('sends the book as it was just before the move, not as the page last drew it', async () => {
     const before = { shelf: 'CURRENTLY_READING', currentPage: 90 };
-    const api = await openMove({ shelf: 'CURRENTLY_READING', currentPage: 40 }, 'AddToShelf', 'addToShelf', { shelf: 'TO_READ', currentPage: 90 }, {
-      EntryBeforeMove: bookPage(before),
-    });
+    const api = await openMove(
+      { shelf: 'CURRENTLY_READING', currentPage: 40 },
+      'AddToShelf',
+      'addToShelf',
+      { shelf: 'TO_READ', currentPage: 90 },
+      {
+        EntryBeforeMove: bookPage(before),
+      },
+    );
     await api.user.click(button('Want to read'));
     await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
 
@@ -240,7 +271,13 @@ describe('undoing a move on the book page', () => {
 
   it('reads the book only after the save ahead of the move is done', async () => {
     const rating = held();
-    const api = await openMove({ shelf: 'CURRENTLY_READING' }, 'AddToShelf', 'addToShelf', { shelf: 'TO_READ' }, { RateBook: rating.handler });
+    const api = await openMove(
+      { shelf: 'CURRENTLY_READING' },
+      'AddToShelf',
+      'addToShelf',
+      { shelf: 'TO_READ' },
+      { RateBook: rating.handler },
+    );
     await api.user.click(button('4 stars'));
     await api.user.click(button('Want to read'));
 
@@ -251,11 +288,17 @@ describe('undoing a move on the book page', () => {
 
   it('moves the book with no Undo when it cannot be read first', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const api = await openMove({}, 'AddToShelf', 'addToShelf', { shelf: 'CURRENTLY_READING' }, {
-      EntryBeforeMove: () => {
-        throw new TypeError('Failed to fetch');
+    const api = await openMove(
+      {},
+      'AddToShelf',
+      'addToShelf',
+      { shelf: 'CURRENTLY_READING' },
+      {
+        EntryBeforeMove: () => {
+          throw new TypeError('Failed to fetch');
+        },
       },
-    });
+    );
     await api.user.click(button('Start reading'));
 
     await screen.findByText('Moved to Reading now');
@@ -275,11 +318,17 @@ describe('undoing a move on the book page', () => {
     ],
     ['another move', (user: Api['user']) => user.click(button('Want to read'))],
   ])('is withdrawn by %s, and its message stays', async (_name, change) => {
-    const api = await openMove({}, 'AddToShelf', 'addToShelf', { shelf: 'CURRENTLY_READING' }, {
-      RateBook: () => new Promise(() => {}),
-      LogProgress: () => new Promise(() => {}),
-      AddToShelf: [added({ shelf: 'CURRENTLY_READING' }), () => new Promise(() => {})],
-    });
+    const api = await openMove(
+      {},
+      'AddToShelf',
+      'addToShelf',
+      { shelf: 'CURRENTLY_READING' },
+      {
+        RateBook: () => new Promise(() => {}),
+        LogProgress: () => new Promise(() => {}),
+        AddToShelf: [added({ shelf: 'CURRENTLY_READING' }), () => new Promise(() => {})],
+      },
+    );
     await api.user.click(button('Start reading'));
     await screen.findByRole('button', { name: 'Undo' });
     await change(api.user);
@@ -310,10 +359,16 @@ describe('undoing a move on the book page', () => {
   });
 
   it('says why a changed book was not undone, loads it again and withdraws Undo', async () => {
-    const api = await openMove({}, 'AddToShelf', 'addToShelf', { shelf: 'CURRENTLY_READING' }, {
-      BookPage: [bookPage(), bookPage(onRead)],
-      UndoMove: refusal('This book has changed since it was moved', 'CONFLICT'),
-    });
+    const api = await openMove(
+      {},
+      'AddToShelf',
+      'addToShelf',
+      { shelf: 'CURRENTLY_READING' },
+      {
+        BookPage: [bookPage(), bookPage(onRead)],
+        UndoMove: refusal('This book has changed since it was moved', 'CONFLICT'),
+      },
+    );
     await api.user.click(button('Start reading'));
     await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
 
@@ -328,10 +383,16 @@ describe('undoing a move on the book page', () => {
   describe('a refusal that comes after a star was pressed', () => {
     const refusedAfterAStar = async () => {
       const undo = held();
-      const api = await openMove({ shelf: 'CURRENTLY_READING' }, 'AddToShelf', 'addToShelf', { shelf: 'TO_READ' }, {
-        UndoMove: undo.handler,
-        RateBook: () => new Promise(() => {}),
-      });
+      const api = await openMove(
+        { shelf: 'CURRENTLY_READING' },
+        'AddToShelf',
+        'addToShelf',
+        { shelf: 'TO_READ' },
+        {
+          UndoMove: undo.handler,
+          RateBook: () => new Promise(() => {}),
+        },
+      );
       await api.user.click(button('Want to read'));
       await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
       await api.user.click(button('4 stars'));
@@ -360,14 +421,20 @@ describe('undoing a move on the book page', () => {
   });
 
   it('keeps Undo after a dropped connection, to try again', async () => {
-    const api = await openMove({}, 'AddToShelf', 'addToShelf', { shelf: 'CURRENTLY_READING' }, {
-      UndoMove: [
-        () => {
-          throw new TypeError('Failed to fetch');
-        },
-        reply('undoMove'),
-      ],
-    });
+    const api = await openMove(
+      {},
+      'AddToShelf',
+      'addToShelf',
+      { shelf: 'CURRENTLY_READING' },
+      {
+        UndoMove: [
+          () => {
+            throw new TypeError('Failed to fetch');
+          },
+          reply('undoMove'),
+        ],
+      },
+    );
     await api.user.click(button('Start reading'));
     await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
     await screen.findByRole('alert');
@@ -427,12 +494,18 @@ describe('undoing from the finished-book card', () => {
   describe('a book started from it', () => {
     const started = entryFields({ id: 'e-2', shelf: 'CURRENTLY_READING', dateStarted: TODAY });
     const start = async () => {
-      const api = await openMove(reading, 'FinishBook', 'finishBook', { ...justFinished, currentPage: 40 }, {
-        NextBooks: nextBooks,
-        EntryBeforeMove: [bookPage(reading), pageReply(waiting)],
-        AddToShelf: { data: { addToShelf: { ...started, dateAdded: TODAY, book: waiting.book } } },
-        UndoMove: reply('undoMove', { id: 'e-2' }),
-      });
+      const api = await openMove(
+        reading,
+        'FinishBook',
+        'finishBook',
+        { ...justFinished, currentPage: 40 },
+        {
+          NextBooks: nextBooks,
+          EntryBeforeMove: [bookPage(reading), pageReply(waiting)],
+          AddToShelf: { data: { addToShelf: { ...started, dateAdded: TODAY, book: waiting.book } } },
+          UndoMove: reply('undoMove', { id: 'e-2' }),
+        },
+      );
       await api.user.click(button('I finished it'));
       await api.user.click(await screen.findByRole('button', { name: 'Start reading Cat Kid' }));
       await screen.findByRole('button', { name: 'Undo starting Cat Kid' });
@@ -459,7 +532,17 @@ describe('undoing from the finished-book card', () => {
 });
 
 describe('undoing in the search results', () => {
-  const hit = { __typename: 'Book', sourceId: 's-1', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, releaseYear: 2016, coverUrl: null, seriesName: null, seriesPosition: null };
+  const hit = {
+    __typename: 'Book',
+    sourceId: 's-1',
+    title: 'Dog Man',
+    authors: ['Dav Pilkey'],
+    pages: 240,
+    releaseYear: 2016,
+    coverUrl: null,
+    seriesName: null,
+    seriesPosition: null,
+  };
   const moveFromSearch = async (before: Fields | null, after: Fields, shelf: string, undoReply?: unknown) => {
     const onTheShelf = before ? shelfReply({ ...entryFields(before), book }) : shelfReply();
     const api = openAt('/p/p-2/search?q=dog', {
@@ -484,7 +567,9 @@ describe('undoing in the search results', () => {
 
     const words = await screen.findByText('Move undone. Back on Want to read');
     await waitFor(() => expect(document.activeElement).toBe(words.parentElement));
-    expect(api.sent('UndoMove')).toEqual([{ shelfEntryId: 'e-1', before: state(), after: state({ shelf: 'CURRENTLY_READING' }) }]);
+    expect(api.sent('UndoMove')).toEqual([
+      { shelfEntryId: 'e-1', before: state(), after: state({ shelf: 'CURRENTLY_READING' }) },
+    ]);
     expect(undoButton()).toBeNull();
   });
 
@@ -529,7 +614,12 @@ describe('undoing in the search results', () => {
   });
 
   it('leaves a finish question, asked before the undo, unanswerable while it is sent', async () => {
-    const api = await moveFromSearch({ shelf: 'CURRENTLY_READING' }, { shelf: 'TO_READ' }, 'Want to read', () => new Promise(() => {}));
+    const api = await moveFromSearch(
+      { shelf: 'CURRENTLY_READING' },
+      { shelf: 'TO_READ' },
+      'Want to read',
+      () => new Promise(() => {}),
+    );
     await api.user.click(button('Move it'));
     await screen.findByRole('button', { name: 'Undo' });
     await api.user.click(button('Read'));

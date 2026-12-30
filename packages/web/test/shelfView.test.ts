@@ -46,8 +46,19 @@ describe('sortBooks', () => {
   const sorted = (items: ShelfItem[], order: SortOrder) => titles(sortBooks(items, order));
 
   it('sorts titles without a leading article, ignoring case and accents', () => {
-    const books = ['The Zoo', 'A Bear', 'an apple', 'Éclair', 'Theatre', 'Anne', 'Book 10', 'Book 2'].map((title) => titled(title));
-    expect(sorted(books, 'title')).toEqual(['Anne', 'an apple', 'A Bear', 'Book 2', 'Book 10', 'Éclair', 'Theatre', 'The Zoo']);
+    const books = ['The Zoo', 'A Bear', 'an apple', 'Éclair', 'Theatre', 'Anne', 'Book 10', 'Book 2'].map((title) =>
+      titled(title),
+    );
+    expect(sorted(books, 'title')).toEqual([
+      'Anne',
+      'an apple',
+      'A Bear',
+      'Book 2',
+      'Book 10',
+      'Éclair',
+      'Theatre',
+      'The Zoo',
+    ]);
   });
 
   it('sorts by the date a book was finished, newest first, with undated books last', () => {
@@ -79,7 +90,12 @@ describe('sortBooks', () => {
 
   it('sorts by the first author’s surname, past a suffix, with authorless books last', () => {
     const by = (title: string, ...authors: string[]) => titled(title, { book: { authors } });
-    const books = [by('Nobody'), by('Young', 'Bo Young', 'Al Abbot'), by('King', 'Martin Luther King Jr.'), by('Adams', 'Zed Adams')];
+    const books = [
+      by('Nobody'),
+      by('Young', 'Bo Young', 'Al Abbot'),
+      by('King', 'Martin Luther King Jr.'),
+      by('Adams', 'Zed Adams'),
+    ];
     expect(sorted(books, 'author')).toEqual(['Adams', 'King', 'Young', 'Nobody']);
   });
 

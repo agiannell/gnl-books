@@ -19,7 +19,12 @@ function open(path: string, handlers: Parameters<typeof fakeApi>[0], onNoFamily:
   const api = fakeApi(handlers);
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, onNoFamily, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    onNoFamily,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>

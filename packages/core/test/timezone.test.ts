@@ -1,4 +1,11 @@
-import { type CompiledQuery, DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from 'kysely';
+import {
+  type CompiledQuery,
+  DummyDriver,
+  Kysely,
+  PostgresAdapter,
+  PostgresIntrospector,
+  PostgresQueryCompiler,
+} from 'kysely';
 import { describe, expect, it } from 'vitest';
 import type { Db } from '../src/db';
 import { DEFAULT_TIMEZONE, InvalidTimezoneError, setFamilyTimezone, TIMEZONES } from '../src/families';
@@ -6,10 +13,20 @@ import { getFamilyToday } from '../src/shelf';
 
 // The name is checked before the database is asked, so these need no database: a Db that fails
 // the test if it is touched.
-const untouched = new Proxy({}, { get: () => () => { throw new Error('the database was asked'); } }) as unknown as Db;
+const untouched = new Proxy(
+  {},
+  {
+    get: () => () => {
+      throw new Error('the database was asked');
+    },
+  },
+) as unknown as Db;
 
 /** A database that records every query, answers each with `rows`, and fails any matching `failOn`. */
-function fakeDb(failOn?: { match: RegExp; error: Error; times?: number }, rows: (query: CompiledQuery) => object[] = () => []) {
+function fakeDb(
+  failOn?: { match: RegExp; error: Error; times?: number },
+  rows: (query: CompiledQuery) => object[] = () => [],
+) {
   const queries: CompiledQuery[] = [];
   const log: string[] = [];
   let failuresLeft = failOn?.times ?? Infinity;
@@ -100,7 +117,10 @@ describe('setFamilyTimezone', () => {
   });
 
   it('saves nothing when the database does not recognise a zone the list allowed', async () => {
-    const { db, queries } = fakeDb({ match: /at time zone/, error: Object.assign(new Error('time zone not recognized'), { code: '22023' }) });
+    const { db, queries } = fakeDb({
+      match: /at time zone/,
+      error: Object.assign(new Error('time zone not recognized'), { code: '22023' }),
+    });
     await expect(setFamilyTimezone(db, 'f-1', 'Europe/Paris')).rejects.toBeInstanceOf(InvalidTimezoneError);
     expect(queries.some((q) => /update/.test(q.sql))).toBe(false);
   });

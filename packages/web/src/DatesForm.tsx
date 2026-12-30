@@ -17,7 +17,15 @@ const DATE_WORDS = {
 export type DateField = keyof typeof DATE_WORDS;
 export type DateChanges = Partial<Record<DateField, string | null>>;
 
-export default function DatesForm({ fields, savedDates, recentStart, busy, onSave, focusOnOpen, children }: {
+export default function DatesForm({
+  fields,
+  savedDates,
+  recentStart,
+  busy,
+  onSave,
+  focusOnOpen,
+  children,
+}: {
   fields: DateField[];
   savedDates: Partial<Record<DateField, string | null>>;
   /** A book being read was started lately enough for the day to be known. */
@@ -185,7 +193,13 @@ export default function DatesForm({ fields, savedDates, recentStart, busy, onSav
           </Flex>
           <Flex ref={saveRow} gap="3" wrap="wrap">
             {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-            <Button type="submit" size="3" aria-disabled={unavailable} data-disabled={unavailable || undefined} onClick={focusClicked}>
+            <Button
+              type="submit"
+              size="3"
+              aria-disabled={unavailable}
+              data-disabled={unavailable || undefined}
+              onClick={focusClicked}
+            >
               {fields.length > 1 ? 'Save dates' : 'Save date'}
             </Button>
             {children}

@@ -14,6 +14,9 @@ export async function createDemoDatabase(): Promise<Db> {
 
   const migrations = await loadMigrations(MIGRATIONS);
   // DSQL requires `create index async`; Postgres does not know the word.
-  await migrate(db, migrations.map((m) => ({ ...m, sql: m.sql.replace(/\bindex async\b/gi, 'index') })));
+  await migrate(
+    db,
+    migrations.map((m) => ({ ...m, sql: m.sql.replace(/\bindex async\b/gi, 'index') })),
+  );
   return db;
 }

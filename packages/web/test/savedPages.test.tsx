@@ -27,14 +27,22 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
     CurrentReads: { data: { family: { __typename: 'Family', id: 'f-1', profiles: [], currentReads: [] } } },
     RenewParentUnlock: () => ({
       data: {
-        renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() },
+        renewParentUnlock: {
+          __typename: 'ParentUnlock',
+          token: 'parent',
+          expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        },
       },
     }),
     ...handlers,
   });
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>
@@ -81,7 +89,9 @@ const family = { __typename: 'Family', id: 'f-1', today: '2026-12-15' };
 const shelves = (id: string, name: string, shelf: unknown[] = [], goal: unknown = null) => ({
   data: { family, profile: { __typename: 'Profile', id, name, emoji: null, color: null, goal, shelf } },
 });
-const bookPage = (onShelf: unknown) => ({ data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: onShelf } } });
+const bookPage = (onShelf: unknown) => ({
+  data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: onShelf } },
+});
 const goal = (target: number) => ({ __typename: 'ReadingGoal', year: 2026, target, booksRead: 1 });
 const sam = shelves('p-2', 'Sam', [entry], goal(5));
 const pat = shelves('p-1', 'Pat', [], goal(9));
@@ -137,7 +147,8 @@ describe('a reader’s page seen before', () => {
 
   it('does not keep the room made on the page of the reader before', async () => {
     const { go } = renderAt('/p/p-1', { ProfilePage: [pat, sam, never] });
-    const page = () => screen.getByRole('heading', { name: /^Reading now/ }).closest('section')!.parentElement!.parentElement!;
+    const page = () =>
+      screen.getByRole('heading', { name: /^Reading now/ }).closest('section')!.parentElement!.parentElement!;
     await screen.findByRole('heading', { name: 'Pat' });
     await go('/p/p-2');
     await screen.findByRole('heading', { name: 'Sam' });
@@ -252,7 +263,14 @@ describe('a book page seen before', () => {
   });
 });
 
-const reader = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null, isParent: false });
+const reader = (id: string, name: string) => ({
+  __typename: 'Profile',
+  id,
+  name,
+  emoji: null,
+  color: null,
+  isParent: false,
+});
 const readers = (...list: ReturnType<typeof reader>[]) => ({
   data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: list } },
 });
@@ -274,13 +292,23 @@ const requests = (...emails: string[]) => ({
     family: {
       __typename: 'Family',
       id: 'f-1',
-      joinRequests: emails.map((email) => ({ __typename: 'JoinRequest', id: email, email, requestedAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-08T00:00:00Z' })),
+      joinRequests: emails.map((email) => ({
+        __typename: 'JoinRequest',
+        id: email,
+        email,
+        requestedAt: '2026-12-01T00:00:00Z',
+        expiresAt: '2026-12-08T00:00:00Z',
+      })),
     },
   },
 });
 const adults = {
   data: {
-    family: { __typename: 'Family', id: 'f-1', adults: [{ __typename: 'Adult', id: 'a-1', email: 'pat@example.com', isYou: true }] },
+    family: {
+      __typename: 'Family',
+      id: 'f-1',
+      adults: [{ __typename: 'Adult', id: 'a-1', email: 'pat@example.com', isYou: true }],
+    },
   },
 };
 const settings = {
@@ -295,7 +323,11 @@ const section = (name: string) => within(screen.getByRole('region', { name }));
 
 const SECTIONS: [name: string, operation: keyof typeof settings, shown: () => unknown][] = [
   ['Readers', 'SettingsProfiles', () => section('Readers').getByRole('button', { name: 'Edit Sam' })],
-  ['Export books', 'SettingsProfiles', () => section('Export books').getByRole('button', { name: 'Download books for Sam' })],
+  [
+    'Export books',
+    'SettingsProfiles',
+    () => section('Export books').getByRole('button', { name: 'Download books for Sam' }),
+  ],
   ['Reading goals', 'SettingsGoals', () => section('Reading goals').getByLabelText('Books to read in 2026 for Pat')],
   ['Time zone', 'SettingsTimezone', () => section('Time zone').getByText(/^Set to Chicago/)],
   ['Join requests', 'SettingsJoinRequests', () => section('Join requests').getByText('jo@example.com')],
@@ -328,7 +360,11 @@ describe.each(SECTIONS)('the “%s” settings seen before', (name, operation, s
 describe('a change made while the settings are still being asked for again', () => {
   async function revisitHolding(operation: keyof typeof settings, after: unknown, more: Record<string, unknown>) {
     const stale = later(settings[operation]);
-    const app = renderAt('/settings', { ...settings, ...more, [operation]: [settings[operation], stale.handler, after] });
+    const app = renderAt('/settings', {
+      ...settings,
+      ...more,
+      [operation]: [settings[operation], stale.handler, after],
+    });
     await screen.findByRole('button', { name: 'Download books for Sam' });
     await screen.findByLabelText('Books to read in 2026 for Pat');
     await screen.findByText('jo@example.com');

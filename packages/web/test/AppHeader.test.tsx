@@ -167,7 +167,9 @@ describe('the reader in the header', () => {
           profile: { ...reader('p-2', 'Sam', '🦊'), goal: null, shelf: [] },
         },
       },
-      UpdateProfileLook: { data: { updateProfileLook: { __typename: 'Profile', id: 'p-2', emoji: '🐢', color: null } } },
+      UpdateProfileLook: {
+        data: { updateProfileLook: { __typename: 'Profile', id: 'p-2', emoji: '🐢', color: null } },
+      },
     });
     const user = userEvent.setup();
     await switchSam();
@@ -213,11 +215,16 @@ describe('signing out', () => {
     signedInAs(undefined);
     renderAt('/');
     await userEvent.click(signOutButton());
-    expect(question()!.querySelector('p')!.textContent).toBe('Everyone using this computer will have to sign in again.');
+    expect(question()!.querySelector('p')!.textContent).toBe(
+      'Everyone using this computer will have to sign in again.',
+    );
   });
 
   it.each([
-    ['Stay signed in', (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Stay signed in' }))],
+    [
+      'Stay signed in',
+      (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Stay signed in' })),
+    ],
     ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
   ])('closes on %s, and returns to the button', async (_, answer) => {
     renderAt('/');

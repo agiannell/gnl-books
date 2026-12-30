@@ -14,7 +14,9 @@ vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
 
 const future = () => Date.now() + 600_000;
 const renewed = {
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() } },
+  data: {
+    renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() },
+  },
 };
 
 const book = {
@@ -90,7 +92,11 @@ async function removeBook(handlers: Parameters<typeof fakeApi>[0] = {}) {
   });
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: future() });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/p/p-2/book/b-1'] });
   render(
     <ApolloProvider client={client}>
@@ -103,12 +109,14 @@ async function removeBook(handlers: Parameters<typeof fakeApi>[0] = {}) {
   await user.click(await screen.findByRole('button', { name: 'Remove from shelf' }));
   await user.click(screen.getByRole('button', { name: 'Yes, remove it' }));
   await screen.findByRole('heading', { name: 'Sam' });
-  const sent = (operation: string) => api.calls.flatMap((call, i) => (call.operationName === operation ? [api.variables[i]] : []));
+  const sent = (operation: string) =>
+    api.calls.flatMap((call, i) => (call.operationName === operation ? [api.variables[i]] : []));
   return { api, client, router, session, user, sent };
 }
 
 const undoButton = () => screen.queryByRole('button', { name: 'Undo' });
-const press = async (user: ReturnType<typeof userEvent.setup>) => user.click(await screen.findByRole('button', { name: 'Undo' }));
+const press = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole('button', { name: 'Undo' }));
 
 describe('the shelves after a removal', () => {
   it('say what was removed, with an Undo', async () => {

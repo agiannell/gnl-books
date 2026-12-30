@@ -7,7 +7,7 @@ The single-page app: React 19, Vite, react-router, Apollo Client, and [Radix The
 ```bash
 yarn workspace @gnl-books/web dev        # http://localhost:5173
 yarn workspace @gnl-books/web build      # type-check, then build to dist/
-yarn workspace @gnl-books/web lint       # oxlint
+yarn lint                                # oxlint, from the repo root; `yarn format` too before committing
 yarn workspace @gnl-books/web preview    # serve the built dist/
 yarn test --project web                  # from the repo root
 ```

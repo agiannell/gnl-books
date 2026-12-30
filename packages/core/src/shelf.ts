@@ -265,7 +265,12 @@ async function addFinishedRead(
   await followReads(trx, entry.id, 'read');
 }
 
-async function removeOnlyRead(trx: Db, entryId: string, shelf: Shelf, seenRead: Read | null | undefined): Promise<void> {
+async function removeOnlyRead(
+  trx: Db,
+  entryId: string,
+  shelf: Shelf,
+  seenRead: Read | null | undefined,
+): Promise<void> {
   const [only, another] = await findReads(trx, entryId);
   if (another) {
     throw new ReadConflictError(
@@ -335,62 +340,63 @@ export async function addToShelf(
   if (!isUuid(profileId) || !isUuid(bookId)) return undefined;
   const readId = randomUUID();
   let triedInsert = false;
-  const move = () => withTransaction(db, async (trx): Promise<ShelfEntry | 'removed' | undefined> => {
-    triedInsert = false;
-    const profile = await findReaderToAddFor(trx, familyId, profileId, bookId, finish);
-    if (!profile) return undefined;
-    const today = localToday(profile.timezone);
-    const givenDate = typeof finish === 'object' ? finish.dateRead : undefined;
+  const move = () =>
+    withTransaction(db, async (trx): Promise<ShelfEntry | 'removed' | undefined> => {
+      triedInsert = false;
+      const profile = await findReaderToAddFor(trx, familyId, profileId, bookId, finish);
+      if (!profile) return undefined;
+      const today = localToday(profile.timezone);
+      const givenDate = typeof finish === 'object' ? finish.dateRead : undefined;
 
-    const existing = await findEntryOfBook(trx, familyId, profileId, bookId);
-    if (existing?.removed_at) return 'removed';
+      const existing = await findEntryOfBook(trx, familyId, profileId, bookId);
+      if (existing?.removed_at) return 'removed';
 
-    let id = existing?.id;
-    if (!existing) {
-      id = randomUUID();
-      triedInsert = true;
-      await trx
-        .insertInto('shelf_entries')
-        .values({
-          id,
-          profile_id: profileId,
-          book_id: bookId,
-          shelf,
-          ...startColumns(shelf === 'currently-reading' ? today : null),
-          ...finishColumns(shelf === 'read' && finish !== 'unknown' ? (givenDate ?? today) : null),
-          date_added: today,
-          read_count: shelf === 'read' ? 1 : 0,
-        })
-        .execute();
-      if (shelf === 'read') {
-        const dateRead = finish === 'unknown' ? null : (givenDate ?? today);
-        await insertRead(trx, id, { id: readId, dateStarted: null, dateRead });
-      }
-    } else if (existing.shelf !== shelf) {
-      if (shelf === 'read') {
-        const { dateStarted } = readingDatesOf(existing);
-        // A book on Want to read shows no start date, so a refusal over one could not be acted on.
-        if (existing.shelf !== 'to-read') {
-          refuseStartAfterFinish({ dateRead: givenDate }, { dateStarted, dateRead: null });
+      let id = existing?.id;
+      if (!existing) {
+        id = randomUUID();
+        triedInsert = true;
+        await trx
+          .insertInto('shelf_entries')
+          .values({
+            id,
+            profile_id: profileId,
+            book_id: bookId,
+            shelf,
+            ...startColumns(shelf === 'currently-reading' ? today : null),
+            ...finishColumns(shelf === 'read' && finish !== 'unknown' ? (givenDate ?? today) : null),
+            date_added: today,
+            read_count: shelf === 'read' ? 1 : 0,
+          })
+          .execute();
+        if (shelf === 'read') {
+          const dateRead = finish === 'unknown' ? null : (givenDate ?? today);
+          await insertRead(trx, id, { id: readId, dateStarted: null, dateRead });
         }
-        const entry = { id: existing.id, timezone: profile.timezone, dateStarted };
-        await addFinishedRead(trx, entry, readId, finish);
-      } else if (existing.shelf === 'read') {
-        await removeOnlyRead(trx, existing.id, shelf, seenRead);
+      } else if (existing.shelf !== shelf) {
+        if (shelf === 'read') {
+          const { dateStarted } = readingDatesOf(existing);
+          // A book on Want to read shows no start date, so a refusal over one could not be acted on.
+          if (existing.shelf !== 'to-read') {
+            refuseStartAfterFinish({ dateRead: givenDate }, { dateStarted, dateRead: null });
+          }
+          const entry = { id: existing.id, timezone: profile.timezone, dateStarted };
+          await addFinishedRead(trx, entry, readId, finish);
+        } else if (existing.shelf === 'read') {
+          await removeOnlyRead(trx, existing.id, shelf, seenRead);
+        }
+        await trx
+          .updateTable('shelf_entries')
+          .set({
+            shelf,
+            updated_at: sql`now()`,
+            ...(shelf === 'currently-reading' && startedUnlessSet(today)),
+          })
+          .where('id', '=', existing.id)
+          .execute();
       }
-      await trx
-        .updateTable('shelf_entries')
-        .set({
-          shelf,
-          updated_at: sql`now()`,
-          ...(shelf === 'currently-reading' && startedUnlessSet(today)),
-        })
-        .where('id', '=', existing.id)
-        .execute();
-    }
 
-    return getEntry(trx, familyId, id!);
-  });
+      return getEntry(trx, familyId, id!);
+    });
 
   const attempt = async (): Promise<ShelfEntry | undefined> => {
     const shelved = await findEntryOfBook(db, familyId, profileId, bookId);
@@ -596,7 +602,9 @@ export const readAgain = (db: Db, familyId: string, entryId: string) =>
     if (state.shelf !== 'read') throw new NotFinishedError();
     await requireRoomForRead(trx, entryId);
     const fromStart =
-      state.currentPercent === null ? { current_page: 0, current_percent: null } : { current_page: null, current_percent: 0 };
+      state.currentPercent === null
+        ? { current_page: 0, current_percent: null }
+        : { current_page: null, current_percent: 0 };
     return { shelf: 'currently-reading', ...startColumns(localToday(state.timezone)), ...fromStart };
   });
 
@@ -654,7 +662,10 @@ export async function removeRead(db: Db, familyId: string, readId: string, seenD
   });
 }
 
-export type MoveState = Pick<ShelfEntry, 'shelf' | 'dateStarted' | 'dateRead' | 'currentPage' | 'currentPercent' | 'reads'>;
+export type MoveState = Pick<
+  ShelfEntry,
+  'shelf' | 'dateStarted' | 'dateRead' | 'currentPage' | 'currentPercent' | 'reads'
+>;
 
 export class UndoRejectedError extends Error {
   constructor() {
@@ -664,9 +675,11 @@ export class UndoRejectedError extends Error {
 }
 
 // One message for every conflict, so a read id in use elsewhere does not show.
-const undoConflict = () => new ReadConflictError('This book has changed since it was moved, so the move was not undone');
+const undoConflict = () =>
+  new ReadConflictError('This book has changed since it was moved, so the move was not undone');
 
-const readsMissingFrom = (reads: Read[], others: Read[]) => reads.filter(({ id }) => !others.some((other) => other.id === id));
+const readsMissingFrom = (reads: Read[], others: Read[]) =>
+  reads.filter(({ id }) => !others.some((other) => other.id === id));
 
 const isSameState = (one: MoveState, other: MoveState) =>
   one.shelf === other.shelf &&
@@ -677,8 +690,11 @@ const isSameState = (one: MoveState, other: MoveState) =>
   one.reads.every((read) => other.reads.some((same) => same.id === read.id && sameDates(same, read)));
 
 function refuseWhatNoMoveDoes(before: MoveState, after: MoveState): void {
-  const changedReads = readsMissingFrom(before.reads, after.reads).length + readsMissingFrom(after.reads, before.reads).length;
-  const editsARead = before.reads.some((read) => after.reads.some((same) => same.id === read.id && !sameDates(same, read)));
+  const changedReads =
+    readsMissingFrom(before.reads, after.reads).length + readsMissingFrom(after.reads, before.reads).length;
+  const editsARead = before.reads.some((read) =>
+    after.reads.some((same) => same.id === read.id && !sameDates(same, read)),
+  );
   const repeatsARead = new Set(before.reads.map(({ id }) => id)).size < before.reads.length;
   const readWithoutAReading = before.shelf === 'read' && before.reads.length === 0;
   const malformedId = before.reads.some(({ id }) => !isUuid(id));
@@ -746,7 +762,9 @@ export { MAX_PAGE };
 export type ProgressSource = 'web';
 
 /** Where the reader says they are: on a page, that they read some pages, or a percentage in. Exactly one. */
-export type ProgressInput = ({ page: number } | { pagesRead: number } | { percent: number }) & { source: ProgressSource };
+export type ProgressInput = ({ page: number } | { pagesRead: number } | { percent: number }) & {
+  source: ProgressSource;
+};
 
 /** The entry's state makes this update impossible (a finished book, or past the last page). */
 export class ProgressRejectedError extends Error {
@@ -942,7 +960,12 @@ async function deleteRemovedEntries(
       .returning('id')
       .execute(),
   );
-  if (sealed.length > 0) await deleteEntries(db, familyId, sealed.map((entry) => entry.id));
+  if (sealed.length > 0)
+    await deleteEntries(
+      db,
+      familyId,
+      sealed.map((entry) => entry.id),
+    );
 }
 
 async function deleteExpiredRemovals(db: Db, familyId: string): Promise<void> {
@@ -955,7 +978,12 @@ async function deleteExpiredRemovals(db: Db, familyId: string): Promise<void> {
     .limit(EXPIRED_REMOVALS_BATCH)
     .execute();
   if (expired.length === 0) return;
-  await deleteRemovedEntries(db, familyId, expired.map((entry) => entry.id), { onlyExpired: true });
+  await deleteRemovedEntries(
+    db,
+    familyId,
+    expired.map((entry) => entry.id),
+    { onlyExpired: true },
+  );
 }
 
 async function deleteInBatches(db: Db, table: 'progress_events' | 'reads', entryIds: string[]): Promise<void> {
@@ -968,7 +996,14 @@ async function deleteInBatches(db: Db, table: 'progress_events' | 'reads', entry
         .limit(CHILD_DELETE_BATCH)
         .execute();
       if (batch.length === 0) return 0;
-      await trx.deleteFrom(table).where('id', 'in', batch.map((row) => row.id)).execute();
+      await trx
+        .deleteFrom(table)
+        .where(
+          'id',
+          'in',
+          batch.map((row) => row.id),
+        )
+        .execute();
       return batch.length;
     });
     if (deleted < CHILD_DELETE_BATCH) return;
@@ -1010,7 +1045,11 @@ export async function deleteProfileEntries(db: Db, familyId: string, profileId: 
       .limit(PROFILE_DELETE_BATCH)
       .execute();
     if (batch.length === 0) return;
-    await deleteEntries(db, familyId, batch.map((e) => e.id));
+    await deleteEntries(
+      db,
+      familyId,
+      batch.map((e) => e.id),
+    );
   }
 }
 
@@ -1099,6 +1138,9 @@ export async function listEntriesOfBook(
 ): Promise<ShelfEntry[]> {
   const ids = profileIds.filter(isUuid);
   if (ids.length === 0 || !isUuid(bookId)) return [];
-  const query = entries(db).where('e.profile_id', 'in', ids).where('p.family_id', '=', familyId).where('e.book_id', '=', bookId);
+  const query = entries(db)
+    .where('e.profile_id', 'in', ids)
+    .where('p.family_id', '=', familyId)
+    .where('e.book_id', '=', bookId);
   return withReads(db, familyId, await query.execute());
 }

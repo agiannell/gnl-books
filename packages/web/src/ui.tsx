@@ -14,7 +14,12 @@ export function TextLink(props: LinkProps) {
 }
 
 /** One box on a page: a labelled region (a landmark a screen reader can jump to) with its own heading. */
-export function Panel({ id, title, headingRef, children }: {
+export function Panel({
+  id,
+  title,
+  headingRef,
+  children,
+}: {
   id: string;
   title: string;
   headingRef?: Ref<HTMLHeadingElement>;
@@ -24,7 +29,14 @@ export function Panel({ id, title, headingRef, children }: {
     <Card asChild size="3">
       <section aria-labelledby={id}>
         <Flex direction="column" gap="3" className="panel">
-          <Heading as="h2" size="4" id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="below-header">
+          <Heading
+            as="h2"
+            size="4"
+            id={id}
+            ref={headingRef}
+            tabIndex={headingRef ? -1 : undefined}
+            className="below-header"
+          >
             {title}
           </Heading>
           {children}
@@ -59,7 +71,13 @@ export function ErrorAlert({ error, onRetry }: { error: unknown; onRetry?: () =>
       <Callout.Text>{describeError(error)}</Callout.Text>
       {onRetry && (
         <Flex>
-          <Button type="button" variant="soft" color="red" size="1" onClick={() => void onRetry().catch(() => undefined)}>
+          <Button
+            type="button"
+            variant="soft"
+            color="red"
+            size="1"
+            onClick={() => void onRetry().catch(() => undefined)}
+          >
             Try again
           </Button>
         </Flex>
@@ -84,7 +102,12 @@ export function Status({ children }: { children: ReactNode }) {
  * One line saying a change worked. `reserved` keeps its height while empty; `silent` is for where
  * something else announces the same words.
  */
-export function Confirmation({ children, reserved, silent, wraps }: {
+export function Confirmation({
+  children,
+  reserved,
+  silent,
+  wraps,
+}: {
   children: string | false | null;
   reserved?: boolean;
   silent?: boolean;

@@ -1,6 +1,12 @@
 import { Text } from '@radix-ui/themes';
 
-export default function PageProgress({ page, percent = null, pageCount, as, size }: {
+export default function PageProgress({
+  page,
+  percent = null,
+  pageCount,
+  as,
+  size,
+}: {
   page: number | null;
   percent?: number | null;
   pageCount: number | null;

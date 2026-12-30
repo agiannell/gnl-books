@@ -83,7 +83,10 @@ it('ignores periods and apostrophes', () => {
 
 describe('among every zone there is', () => {
   const everywhere = places(...zonesFor(Intl.supportedValuesOf('timeZone')));
-  const shown = (query: string) => findPlaces(everywhere, query).slice(0, 8).map((place) => place.city);
+  const shown = (query: string) =>
+    findPlaces(everywhere, query)
+      .slice(0, 8)
+      .map((place) => place.city);
 
   it.each([
     ['eastern time', ['New York']],

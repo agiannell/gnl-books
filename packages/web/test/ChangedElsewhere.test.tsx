@@ -156,7 +156,9 @@ describe('a removal of a read that is refused', () => {
     await waitFor(() => expect(messages()).toEqual([REFUSED]));
     expect(screen.getByRole('alert').closest('li')!.textContent).toContain('Finished Apr 1, 2026');
     expect(document.activeElement).toBe(button('Remove it'));
-    expect(sent(api, 'RemoveRead')).toEqual([{ readId: 'r-2', seenDates: { dateStarted: null, dateRead: '2026-03-05' } }]);
+    expect(sent(api, 'RemoveRead')).toEqual([
+      { readId: 'r-2', seenDates: { dateStarted: null, dateRead: '2026-03-05' } },
+    ]);
   });
 
   it('keeps the message and focus by “Add an earlier read” once only one read is left', async () => {
@@ -250,7 +252,11 @@ describe('the search page after a refusal', () => {
   });
 
   it('forgets what it had added itself, so the next press sends what is shown', async () => {
-    const added = { ...entryFields('CURRENTLY_READING', []), dateAdded: '2026-12-15', book: { ...hit, id: 'b-1', subtitle: null, description: null } };
+    const added = {
+      ...entryFields('CURRENTLY_READING', []),
+      dateAdded: '2026-12-15',
+      book: { ...hit, id: 'b-1', subtitle: null, description: null },
+    };
     const reading = { data: { addToShelf: added } };
     const { api, user } = await search({
       SearchShelf: [searchShelf(), searchShelf(shelved('READ', once))],
@@ -266,6 +272,8 @@ describe('the search page after a refusal', () => {
     await user.click(button('Move it'));
 
     await waitFor(() => expect(sent(api, 'AddToShelf')).toHaveLength(3));
-    expect(sent(api, 'AddToShelf')[2]).toMatchObject({ seenRead: { id: 'r-1', dateStarted: null, dateRead: '2025-02-14' } });
+    expect(sent(api, 'AddToShelf')[2]).toMatchObject({
+      seenRead: { id: 'r-1', dateStarted: null, dateRead: '2025-02-14' },
+    });
   });
 });

@@ -16,7 +16,12 @@ describe.skipIf(!endpoint && !localUrl)('reading goals (live)', () => {
 
   const newFamily = async () => {
     const sub = `test-${randomUUID()}`;
-    const family = await bootstrapFamily(db, { cognitoSub: sub, familyName: 'Test Family', parentName: 'Pat', pin: '4821' });
+    const family = await bootstrapFamily(db, {
+      cognitoSub: sub,
+      familyName: 'Test Family',
+      parentName: 'Pat',
+      pin: '4821',
+    });
     families.push({ familyId: family.id, sub });
     const kid = await createProfile(db, family.id, { name: 'Sam' });
     return { familyId: family.id, kidId: kid.id };
@@ -74,8 +79,18 @@ describe.skipIf(!endpoint && !localUrl)('reading goals (live)', () => {
 
   it('sets a goal, with nothing read yet', async () => {
     const { familyId, kidId } = await newFamily();
-    expect(await setGoal(db, familyId, kidId, 2026, 30)).toEqual({ profileId: kidId, year: 2026, target: 30, booksRead: 0 });
-    expect(await getGoal(db, familyId, kidId, 2026)).toEqual({ profileId: kidId, year: 2026, target: 30, booksRead: 0 });
+    expect(await setGoal(db, familyId, kidId, 2026, 30)).toEqual({
+      profileId: kidId,
+      year: 2026,
+      target: 30,
+      booksRead: 0,
+    });
+    expect(await getGoal(db, familyId, kidId, 2026)).toEqual({
+      profileId: kidId,
+      year: 2026,
+      target: 30,
+      booksRead: 0,
+    });
   });
 
   it('replaces the target for the same year and keeps other years separate', async () => {
@@ -136,7 +151,9 @@ describe.skipIf(!endpoint && !localUrl)('reading goals (live)', () => {
   it('defaults to the current year in the family’s zone', async () => {
     const { familyId, kidId } = await newFamily();
     await db.updateTable('families').set({ timezone: 'Pacific/Pago_Pago' }).where('id', '=', familyId).execute();
-    const year = (await sql<{ y: number }>`select extract(year from now() at time zone 'Pacific/Pago_Pago')::int as y`.execute(db)).rows[0]!.y;
+    const year = (
+      await sql<{ y: number }>`select extract(year from now() at time zone 'Pacific/Pago_Pago')::int as y`.execute(db)
+    ).rows[0]!.y;
     await setGoal(db, familyId, kidId, year, 12);
     expect(await getGoal(db, familyId, kidId)).toMatchObject({ year, target: 12 });
   });

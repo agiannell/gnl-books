@@ -108,7 +108,11 @@ describe('the API client and the parent token', () => {
     const session = createParentSession();
     session.set({ token: 'p-1', expiresAt: Date.now() + 1000 });
     const api = fakeApi({ Me: ME });
-    const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+    const client = createApolloClient({
+      getAccessToken: async () => 'tok',
+      getParentToken: session.getToken,
+      fetch: api.fetch,
+    });
     const { ME: query } = await import('../src/queries.ts');
     await client.query({ query });
     expect(api.calls[0]!.authorization).toBe('Bearer tok');
@@ -237,7 +241,6 @@ describe('the PIN screen at /settings', () => {
     expect(await screen.findByRole('heading', { name: 'Parents only' })).toBeTruthy();
     expect(session.getToken()).toBeUndefined();
   });
-
 });
 
 describe('keeping the unlock short', () => {
@@ -387,7 +390,11 @@ describe('getting to the screen', () => {
       Family: { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [] } } },
     });
     const session = createParentSession();
-    const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+    const client = createApolloClient({
+      getAccessToken: async () => 'tok',
+      getParentToken: session.getToken,
+      fetch: api.fetch,
+    });
     const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/'] });
     render(
       <ApolloProvider client={client}>

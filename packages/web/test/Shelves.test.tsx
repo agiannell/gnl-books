@@ -29,7 +29,9 @@ describe('Shelves', () => {
       />,
     );
     const row = (title: string) => screen.getByRole('link', { name: title }).closest('li')!;
-    expect(row('With cover').querySelector('img')!.getAttribute('src')).toBe('https://assets.hardcover.app/books/1/cover.jpg');
+    expect(row('With cover').querySelector('img')!.getAttribute('src')).toBe(
+      'https://assets.hardcover.app/books/1/cover.jpg',
+    );
     expect(row('No cover').querySelector('img')).toBeNull();
     expect(row('No cover').querySelector('.cover-placeholder')).not.toBeNull();
     expect(row('Insecure cover').querySelector('img')).toBeNull();
@@ -83,7 +85,10 @@ describe('Shelves', () => {
         ]}
       />,
     );
-    const titles = (name: RegExp) => section(name).queryAllByRole('listitem').map((li) => li.querySelector('a')?.textContent);
+    const titles = (name: RegExp) =>
+      section(name)
+        .queryAllByRole('listitem')
+        .map((li) => li.querySelector('a')?.textContent);
     expect(titles(/Reading now/)).toEqual(['Going One']);
     expect(titles(/Want to read/)).toEqual(['Waiting One', 'Waiting Two']);
     expect(titles(/^Read \(/)).toEqual(['Finished One']);
@@ -190,7 +195,10 @@ const library = () => [
 ];
 
 const shownTitles = () => screen.queryAllByRole('link').map((link) => link.textContent);
-const readTitles = () => section(/^Read \(/).queryAllByRole('link').map((link) => link.textContent);
+const readTitles = () =>
+  section(/^Read \(/)
+    .queryAllByRole('link')
+    .map((link) => link.textContent);
 const searchBox = () => screen.getByRole('searchbox', { name: 'Find on your shelves' });
 const sortBox = () => screen.getByRole('combobox', { name: 'Sort' });
 const yearSummary = (text: string) => screen.getByText(text, { selector: 'summary' });
@@ -318,7 +326,10 @@ describe('finding a book on the shelves', () => {
 
 describe('sorting the shelves', () => {
   const sortBy = (order: string) => fireEvent.change(sortBox(), { target: { value: order } });
-  const waitingTitles = () => section(/Want to read/).getAllByRole('link').map((link) => link.textContent);
+  const waitingTitles = () =>
+    section(/Want to read/)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
 
   it('starts by date', () => {
     render(<Shelves items={library()} />);

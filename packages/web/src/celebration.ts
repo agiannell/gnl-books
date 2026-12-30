@@ -33,9 +33,8 @@ function luminance(hex: string): number {
 
 export function confettiColor(color: string | null, dark: boolean): string | null {
   if (!color) return null;
-  const [lighter, darker] = [luminance(color), luminance(CARD_BACKGROUNDS[dark ? 'dark' : 'light'])].sort((a, b) => b - a) as [
-    number,
-    number,
-  ];
+  const [lighter, darker] = [luminance(color), luminance(CARD_BACKGROUNDS[dark ? 'dark' : 'light'])].sort(
+    (a, b) => b - a,
+  ) as [number, number];
   return (lighter + 0.05) / (darker + 0.05) >= LEAST_VISIBLE_CONTRAST ? color : null;
 }

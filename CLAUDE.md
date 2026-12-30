@@ -16,6 +16,8 @@ Node 24 (`.nvmrc`), Yarn 1.22 classic. Run from the repo root.
 ```bash
 yarn typecheck                                # root tsc --noEmit, then `yarn workspaces run typecheck` (deliberately not `tsc -b`)
 yarn build:web                                # builds packages/web/dist; the CDK stack publishes it, so `cdk synth`/`diff`/`deploy` fail without it (the infra tests do not need it: they set the `webDist` context to infra/placeholder)
+yarn lint                                     # oxlint, every workspace
+yarn format                                   # Prettier, rewrites; `yarn format:check` only reports
 yarn test                                     # vitest run, all projects
 yarn test --project infra                     # one project
 yarn test:watch
@@ -38,7 +40,9 @@ DATABASE_URL="postgres://admin:${E}@${H}:5432/postgres?sslmode=verify-full" yarn
 
 `jsonb` columns (`books.authors`, `shelf_entries.tags`) are written as `JSON.stringify(...)` text, because `pg` would send a JS array as a Postgres array, which `jsonb` rejects. Reads come back already parsed. The types encode this.
 
-Run tests from the repo root only. Projects are defined inline in the root `vitest.config.mts` (`infra` has the CDK cleanup setup file; `packages` is node-only and skips `packages/web`; `web` runs the SPA's tests in happy-dom with Testing Library; it was chosen because jsdom 31 needs Node 24.15 or later, which an earlier machine lacked, and nothing has needed jsdom since). `packages/web/test/auth.live.test.ts` hits the real Cognito discovery endpoint and only runs with `VITE_LIVE_COGNITO=1`. Running Vitest from inside a workspace finds no config and silently drops the setup file and timeout, so workspaces have no `test` script. Every workspace needs a `typecheck` script, or the root `yarn workspaces run typecheck` errors. `vitest run` exits 1 when a project has no tests yet. Only the web workspace has a lint script (`yarn workspace @gnl-books/web lint`, oxlint); CI does not run it.
+Run tests from the repo root only. Projects are defined inline in the root `vitest.config.mts` (`infra` has the CDK cleanup setup file; `packages` is node-only and skips `packages/web`; `web` runs the SPA's tests in happy-dom with Testing Library; it was chosen because jsdom 31 needs Node 24.15 or later, which an earlier machine lacked, and nothing has needed jsdom since). `packages/web/test/auth.live.test.ts` hits the real Cognito discovery endpoint and only runs with `VITE_LIVE_COGNITO=1`. Running Vitest from inside a workspace finds no config and silently drops the setup file and timeout, so workspaces have no `test` script. Every workspace needs a `typecheck` script, or the root `yarn workspaces run typecheck` errors. `vitest run` exits 1 when a project has no tests yet.
+
+Run `yarn lint` and `yarn format` before committing; CI runs neither yet (#136). `yarn lint` is oxlint over every workspace (`.oxlintrc.json`; the React rules apply to `packages/web` only), and errors fail it. `yarn format` rewrites with Prettier and `yarn format:check` only reports. `.prettierignore` leaves out generated files, Markdown, HTML, SQL, `.github/` and, until #136, the high-risk paths.
 
 ## Architecture (big picture)
 

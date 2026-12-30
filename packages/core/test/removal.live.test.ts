@@ -106,7 +106,12 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
   const rowsOf = async (entryId: string) => ({
     entry: await db.selectFrom('shelf_entries').selectAll().where('id', '=', entryId).execute(),
     reads: await db.selectFrom('reads').selectAll().where('shelf_entry_id', '=', entryId).orderBy('id').execute(),
-    events: await db.selectFrom('progress_events').selectAll().where('shelf_entry_id', '=', entryId).orderBy('id').execute(),
+    events: await db
+      .selectFrom('progress_events')
+      .selectAll()
+      .where('shelf_entry_id', '=', entryId)
+      .orderBy('id')
+      .execute(),
   });
   const NO_ROWS = { entry: [], reads: [], events: [] };
 
@@ -145,7 +150,9 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
     return db.withPlugin(plugin);
   };
   const selects = (table: string, column: string) => (node: RootOperationNode) =>
-    node.kind === 'SelectQueryNode' && JSON.stringify(node.from).includes(table) && JSON.stringify(node.selections).includes(column);
+    node.kind === 'SelectQueryNode' &&
+    JSON.stringify(node.from).includes(table) &&
+    JSON.stringify(node.selections).includes(column);
 
   describe('a removed book', () => {
     const removed = async () => {
@@ -214,7 +221,13 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
       [
         'an undone move',
         (s) =>
-          undoMove(db, s.familyId, s.entry.id, { ...moveState(s.entry), shelf: 'read', dateRead: readOf(s).dateRead }, moveState(s.entry)),
+          undoMove(
+            db,
+            s.familyId,
+            s.entry.id,
+            { ...moveState(s.entry), shelf: 'read', dateRead: readOf(s).dateRead },
+            moveState(s.entry),
+          ),
       ],
     ])('refuses %s, as a missing book does', async (_name, change) => {
       const s = await removed();
@@ -415,7 +428,10 @@ describe.skipIf(!endpoint && !localUrl)('removing a book and putting it back (li
       for (let round = 0; round < 8; round++) {
         const s = await shelved();
         await remove(s);
-        const [undone, added] = await Promise.allSettled([undo(s), addToShelf(db, s.familyId, s.kidId, s.bookId, 'currently-reading')]);
+        const [undone, added] = await Promise.allSettled([
+          undo(s),
+          addToShelf(db, s.familyId, s.kidId, s.bookId, 'currently-reading'),
+        ]);
         expect(added.status).toBe('fulfilled');
         const [entry] = await listShelf(db, s.familyId, s.kidId);
         if (entry!.id === s.entry.id) expect(entry).toMatchObject({ rating: 4, readCount: 1, currentPage: 30 });

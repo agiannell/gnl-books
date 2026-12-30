@@ -192,7 +192,7 @@ const db = {} as Db;
 const expiresAt = new Date('2026-11-08T12:02:00Z');
 const parentTokens = { issue: vi.fn(), verify: vi.fn() };
 const books = { name: 'hardcover' as const, search: vi.fn(), getById: vi.fn() };
-const run =(source: string, context: Partial<Context> = {}) =>
+const run = (source: string, context: Partial<Context> = {}) =>
   graphql({
     schema,
     source,
@@ -298,7 +298,6 @@ describe('me', () => {
     const result = await run('{ me { familyId } }', { familyId: 'family-1' });
     expect(result).toEqual({ data: { me: { familyId: 'family-1' } } });
   });
-
 });
 
 describe('joinRequestDenied', () => {
@@ -403,7 +402,9 @@ describe('family.currentReads', () => {
 
   it('lists the books of the family named by the context', async () => {
     getFamily.mockResolvedValue({ id: 'fam-1', name: 'The Gnls' });
-    listCurrentReads.mockResolvedValue([{ profileId: 'p-1', book: { id: 'b-1', title: 'Holes', authors: ['Louis Sachar'] } }]);
+    listCurrentReads.mockResolvedValue([
+      { profileId: 'p-1', book: { id: 'b-1', title: 'Holes', authors: ['Louis Sachar'] } },
+    ]);
 
     const result = await run('{ family { currentReads { profileId book { id title authors } } } }', inFamily);
 
@@ -532,11 +533,14 @@ describe('unlockParent', () => {
     expect(parentTokens.issue).not.toHaveBeenCalled();
   });
 
-  it.each(['123', '123456789', 'abcd', ''])('rejects the malformed PIN %j without counting it as a guess', async (pin) => {
-    const result = await run(unlock(pin), member);
-    expect(result.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
-    expect(attemptParentUnlock).not.toHaveBeenCalled();
-  });
+  it.each(['123', '123456789', 'abcd', ''])(
+    'rejects the malformed PIN %j without counting it as a guess',
+    async (pin) => {
+      const result = await run(unlock(pin), member);
+      expect(result.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+      expect(attemptParentUnlock).not.toHaveBeenCalled();
+    },
+  );
 
   it('is FORBIDDEN before there is a family to unlock', async () => {
     const result = await run(unlock());
@@ -627,7 +631,12 @@ describe('createProfile', () => {
     createProfile.mockResolvedValue(made);
     const result = await run(create('{ name: "  Alex  ", emoji: "🦊", color: "#3366CC" }'), parent);
     expect(result.errors).toBeUndefined();
-    expect(createProfile).toHaveBeenCalledWith(db, 'family-1', { name: 'Alex', emoji: '🦊', color: '#3366CC', isParent: false });
+    expect(createProfile).toHaveBeenCalledWith(db, 'family-1', {
+      name: 'Alex',
+      emoji: '🦊',
+      color: '#3366CC',
+      isParent: false,
+    });
   });
 
   it('can make a second adult a parent profile', async () => {
@@ -639,7 +648,12 @@ describe('createProfile', () => {
   it('treats a blank emoji or color as not given', async () => {
     createProfile.mockResolvedValue(made);
     await run(create('{ name: "Alex", emoji: "  ", color: "" }'), parent);
-    expect(createProfile).toHaveBeenCalledWith(db, 'family-1', { name: 'Alex', emoji: undefined, color: undefined, isParent: false });
+    expect(createProfile).toHaveBeenCalledWith(db, 'family-1', {
+      name: 'Alex',
+      emoji: undefined,
+      color: undefined,
+      isParent: false,
+    });
   });
 
   it.each([
@@ -753,12 +767,15 @@ describe('editProfile', () => {
     `mutation { editProfile(profileId: "p-1", name: "${name}", isParent: ${isParent}) { id name isParent } }`;
   const parent = { familyId: 'family-1', isParent: true };
 
-  it.each([true, false])('saves the trimmed name and a parent label of %s for the caller’s family', async (isParent) => {
-    editProfile.mockResolvedValue({ id: 'p-1', name: 'Sam', emoji: null, color: null, isParent });
-    const result = await run(edit('  Sam  ', isParent), parent);
-    expect(result.data).toEqual({ editProfile: { id: 'p-1', name: 'Sam', isParent } });
-    expect(editProfile).toHaveBeenCalledWith(db, 'family-1', 'p-1', { name: 'Sam', isParent });
-  });
+  it.each([true, false])(
+    'saves the trimmed name and a parent label of %s for the caller’s family',
+    async (isParent) => {
+      editProfile.mockResolvedValue({ id: 'p-1', name: 'Sam', emoji: null, color: null, isParent });
+      const result = await run(edit('  Sam  ', isParent), parent);
+      expect(result.data).toEqual({ editProfile: { id: 'p-1', name: 'Sam', isParent } });
+      expect(editProfile).toHaveBeenCalledWith(db, 'family-1', 'p-1', { name: 'Sam', isParent });
+    },
+  );
 
   it.each([
     ['a blank name', '   '],
@@ -782,7 +799,8 @@ describe('editProfile', () => {
 });
 
 describe('searchBooks', () => {
-  const search = (query: string) => `{ searchBooks(query: ${JSON.stringify(query)}) { id sourceId title authors pages seriesPosition coverUrl } }`;
+  const search = (query: string) =>
+    `{ searchBooks(query: ${JSON.stringify(query)}) { id sourceId title authors pages seriesPosition coverUrl } }`;
   const hit = { sourceId: '101', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, seriesPosition: 1 };
 
   it('returns the catalog hits with no library id, and writes nothing', async () => {
@@ -790,7 +808,17 @@ describe('searchBooks', () => {
     const result = await run(search('dog man'), { familyId: 'family-1' });
     expect(result.errors).toBeUndefined();
     expect(result.data).toEqual({
-      searchBooks: [{ id: null, sourceId: '101', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, seriesPosition: 1, coverUrl: null }],
+      searchBooks: [
+        {
+          id: null,
+          sourceId: '101',
+          title: 'Dog Man',
+          authors: ['Dav Pilkey'],
+          pages: 240,
+          seriesPosition: 1,
+          coverUrl: null,
+        },
+      ],
     });
     expect(cacheHardcoverBook).not.toHaveBeenCalled();
   });
@@ -801,14 +829,15 @@ describe('searchBooks', () => {
     expect(books.search).toHaveBeenCalledWith('dog man');
   });
 
-  it.each([['an empty query', ''], ['a blank query', '   '], ['an over-long query', 'x'.repeat(201)]])(
-    'rejects %s as bad input without calling the catalog',
-    async (_name, query) => {
-      const result = await run(search(query), { familyId: 'family-1' });
-      expect(result.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
-      expect(books.search).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    ['an empty query', ''],
+    ['a blank query', '   '],
+    ['an over-long query', 'x'.repeat(201)],
+  ])('rejects %s as bad input without calling the catalog', async (_name, query) => {
+    const result = await run(search(query), { familyId: 'family-1' });
+    expect(result.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+    expect(books.search).not.toHaveBeenCalled();
+  });
 
   it('is FORBIDDEN before there is a family, and never calls the catalog', async () => {
     const result = await run(search('dog man'));
@@ -821,16 +850,21 @@ describe('searchBooks', () => {
     ['rate_limited', 'BOOK_SOURCE_RATE_LIMITED', 'busy'],
     ['timeout', 'BOOK_SOURCE_TIMEOUT', 'too long'],
     ['unavailable', 'BOOK_SOURCE_UNAVAILABLE', 'unavailable'],
-  ] as const)('reports a %s catalog failure as %s, without the catalog’s own message', async (code, graphqlCode, text) => {
-    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    books.search.mockRejectedValue(new BookSourceError(code, 'api.hardcover.app said token abc123 is bad', { retryAfterSeconds: 7 }));
-    const result = await run(search('dog man'), { familyId: 'family-1' });
-    const [error] = result.errors ?? [];
-    expect(error?.extensions?.code).toBe(graphqlCode);
-    expect(error?.message).toContain(text);
-    expect(error?.message).not.toContain('abc123');
-    expect(error?.extensions?.retryAfterSeconds).toBe(7);
-  });
+  ] as const)(
+    'reports a %s catalog failure as %s, without the catalog’s own message',
+    async (code, graphqlCode, text) => {
+      vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      books.search.mockRejectedValue(
+        new BookSourceError(code, 'api.hardcover.app said token abc123 is bad', { retryAfterSeconds: 7 }),
+      );
+      const result = await run(search('dog man'), { familyId: 'family-1' });
+      const [error] = result.errors ?? [];
+      expect(error?.extensions?.code).toBe(graphqlCode);
+      expect(error?.message).toContain(text);
+      expect(error?.message).not.toContain('abc123');
+      expect(error?.extensions?.retryAfterSeconds).toBe(7);
+    },
+  );
 });
 
 describe('importBook', () => {
@@ -842,7 +876,9 @@ describe('importBook', () => {
     cacheHardcoverBook.mockResolvedValue('book-uuid');
     const result = await run(imp, { familyId: 'family-1' });
     expect(result.errors).toBeUndefined();
-    expect(result.data).toEqual({ importBook: { id: 'book-uuid', sourceId: '101', title: 'Dog Man', publisher: 'Graphix' } });
+    expect(result.data).toEqual({
+      importBook: { id: 'book-uuid', sourceId: '101', title: 'Dog Man', publisher: 'Graphix' },
+    });
     expect(books.getById).toHaveBeenCalledWith('101');
     expect(cacheHardcoverBook).toHaveBeenCalledWith(db, detail);
   });
@@ -936,7 +972,8 @@ describe('addToShelf', () => {
   describe('when the book was finished', () => {
     const addRead = (args = '', shelf = 'READ') =>
       `mutation { addToShelf(profileId: "p-1", bookId: "b-1", shelf: ${shelf}${args}) { id } }`;
-    const codeOf = async (source: string) => (await run(source, { familyId: 'family-1' })).errors?.[0]?.extensions?.code;
+    const codeOf = async (source: string) =>
+      (await run(source, { familyId: 'family-1' })).errors?.[0]?.extensions?.code;
 
     it.each([
       ['nothing is said', '', 'today'],
@@ -988,7 +1025,11 @@ describe('the read the caller was shown', () => {
   it.each([
     ['left out', '', undefined],
     ['null', ', seenRead: null', null],
-    ['a read', ', seenRead: { id: "r-1", dateRead: "2026-02-14" }', { id: 'r-1', dateStarted: null, dateRead: '2026-02-14' }],
+    [
+      'a read',
+      ', seenRead: { id: "r-1", dateRead: "2026-02-14" }',
+      { id: 'r-1', dateStarted: null, dateRead: '2026-02-14' },
+    ],
   ])('reaches addToShelf as %s is sent', async (_name, args, expected) => {
     expect((await run(move(args), family)).errors).toBeUndefined();
     expect(seenRead()).toEqual(expected);
@@ -1075,7 +1116,10 @@ describe('setReadingDates', () => {
     setReadingDates.mockResolvedValue(saved);
     const result = await run(set(', dateStarted: " 2026-02-01 ", dateRead: "2026-02-14"'), family);
     expect(result.data).toEqual({ setReadingDates: { dateStarted: '2026-02-01', dateRead: null } });
-    expect(setReadingDates).toHaveBeenCalledWith(db, 'family-1', 'e-1', { dateStarted: '2026-02-01', dateRead: '2026-02-14' });
+    expect(setReadingDates).toHaveBeenCalledWith(db, 'family-1', 'e-1', {
+      dateStarted: '2026-02-01',
+      dateRead: '2026-02-14',
+    });
   });
 
   it('leaves a date that is left out as it is', async () => {
@@ -1090,10 +1134,13 @@ describe('setReadingDates', () => {
     expect(sent()).toEqual({ dateStarted: null, dateRead: null });
   });
 
-  it.each(['dateStarted', 'dateRead'])('refuses a %s that is not a real date, without touching the database', async (name) => {
-    expect(await codeOf(set(`, ${name}: "2026-02-30"`))).toBe('BAD_USER_INPUT');
-    expect(setReadingDates).not.toHaveBeenCalled();
-  });
+  it.each(['dateStarted', 'dateRead'])(
+    'refuses a %s that is not a real date, without touching the database',
+    async (name) => {
+      expect(await codeOf(set(`, ${name}: "2026-02-30"`))).toBe('BAD_USER_INPUT');
+      expect(setReadingDates).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ['a future date', new DateInFutureError('started')],
@@ -1139,12 +1186,15 @@ describe('reads', () => {
   const send = (call: string, context: Partial<Context> = family) =>
     run(`mutation { ${call} { id reads { id dateStarted dateRead } } }`, context);
 
-  it.each(mutations)('%s acts in the caller’s family and returns the entry with its reads', async (name, core, call, args) => {
-    core.mockResolvedValue(saved);
-    const result = await send(call);
-    expect(result.data).toEqual({ [name]: saved });
-    expect(core).toHaveBeenCalledWith(db, 'family-1', ...args);
-  });
+  it.each(mutations)(
+    '%s acts in the caller’s family and returns the entry with its reads',
+    async (name, core, call, args) => {
+      core.mockResolvedValue(saved);
+      const result = await send(call);
+      expect(result.data).toEqual({ [name]: saved });
+      expect(core).toHaveBeenCalledWith(db, 'family-1', ...args);
+    },
+  );
 
   it.each(mutations)('%s is NOT_FOUND for what is not the family’s', async (_name, core, call) => {
     core.mockResolvedValue(undefined);
@@ -1231,10 +1281,16 @@ describe('undoMove', () => {
     ['a read id that is not a UUID', undo({ before: '{ shelf: READ, reads: [{ id: "r-1" }] }' })],
     ['a day that does not exist', undo({ before: '{ shelf: READ, dateStarted: "2026-02-30", reads: [] }' })],
     ['a date that is not one', undo({ after: '{ shelf: READ, dateRead: "yesterday", reads: [] }' })],
-    ['a read with a date that is not one', undo({ before: `{ shelf: READ, reads: [{ id: "${readId}", dateRead: "" }] }` })],
+    [
+      'a read with a date that is not one',
+      undo({ before: `{ shelf: READ, reads: [{ id: "${readId}", dateRead: "" }] }` }),
+    ],
     ['a page below zero', undo({ before: '{ shelf: TO_READ, currentPage: -1, reads: [] }' })],
     ['a page past the last one', undo({ before: '{ shelf: TO_READ, currentPage: 100001, reads: [] }' })],
-    ['more reads than a book can have', undo({ before: `{ shelf: READ, reads: [${`{ id: "${readId}" }`.repeat(101)}] }` })],
+    [
+      'more reads than a book can have',
+      undo({ before: `{ shelf: READ, reads: [${`{ id: "${readId}" }`.repeat(101)}] }` }),
+    ],
     ['a percentage below zero', undo({ before: '{ shelf: TO_READ, currentPercent: -1, reads: [] }' })],
     ['a percentage over 100', undo({ before: '{ shelf: TO_READ, currentPercent: 101, reads: [] }' })],
   ])('refuses %s as BAD_USER_INPUT, without touching the database', async (_name, source) => {
@@ -1395,7 +1451,10 @@ describe('goal and shelf for several readers', () => {
     getGoals.mockImplementation(async (_db, _familyId, ids: string[], year?: number) =>
       ids.map((id) => goalFor(id, year)),
     );
-    const result = await run(profiles('now: goal { year } same: goal(year: null) { year } old: goal(year: 2024) { year }'), family);
+    const result = await run(
+      profiles('now: goal { year } same: goal(year: null) { year } old: goal(year: 2024) { year }'),
+      family,
+    );
     const answer = { now: { year: 2026 }, same: { year: 2026 }, old: { year: 2024 } };
     expect(result.data).toEqual({ family: { profiles: [answer, answer, answer] } });
     expect(getGoals.mock.calls.map((call) => call[3])).toEqual([undefined, 2024]);
@@ -1449,7 +1508,8 @@ describe('rating, reviewing and finishing', () => {
   };
   const family = { familyId: 'family-1' };
   const rate = (rating: string) => `mutation { rateBook(shelfEntryId: "e-1", rating: ${rating}) { rating } }`;
-  const review = (text: string) => `mutation { reviewBook(shelfEntryId: "e-1", review: ${JSON.stringify(text)}) { review } }`;
+  const review = (text: string) =>
+    `mutation { reviewBook(shelfEntryId: "e-1", review: ${JSON.stringify(text)}) { review } }`;
   const finish = (args = '') => `mutation { finishBook(shelfEntryId: "e-1"${args}) { shelf dateRead rating } }`;
   const code = (r: { errors?: readonly { extensions?: Record<string, unknown> }[] }) => r.errors?.[0]?.extensions?.code;
 
@@ -1527,13 +1587,18 @@ describe('rating, reviewing and finishing', () => {
       expect(finishEntry).toHaveBeenCalledWith(db, 'family-1', 'e-1', { dateRead: '2025-02-28', rating: 5 });
     });
 
-    it.each(['2026-02-30', '2026-13-01', '26-1-1', 'yesterday', '2026-11-08T10:00:00Z', '0001-01-01', "2026-01-01'; --"])(
-      'refuses the date %j as BAD_USER_INPUT, without touching the database',
-      async (date) => {
-        expect(code(await run(finish(`, dateRead: ${JSON.stringify(date)}`), family))).toBe('BAD_USER_INPUT');
-        expect(finishEntry).not.toHaveBeenCalled();
-      },
-    );
+    it.each([
+      '2026-02-30',
+      '2026-13-01',
+      '26-1-1',
+      'yesterday',
+      '2026-11-08T10:00:00Z',
+      '0001-01-01',
+      "2026-01-01'; --",
+    ])('refuses the date %j as BAD_USER_INPUT, without touching the database', async (date) => {
+      expect(code(await run(finish(`, dateRead: ${JSON.stringify(date)}`), family))).toBe('BAD_USER_INPUT');
+      expect(finishEntry).not.toHaveBeenCalled();
+    });
 
     it('accepts 29 February in a leap year', async () => {
       finishEntry.mockResolvedValue(entry);
@@ -1616,7 +1681,10 @@ describe('rating, reviewing and finishing', () => {
     it('returns the percentage of an entry', async () => {
       logProgress.mockResolvedValue({ ...moved, currentPage: null, currentPercent: 40 });
 
-      const result = await run('mutation { logProgress(shelfEntryId: "e-1", percent: 40, source: WEB) { currentPercent } }', family);
+      const result = await run(
+        'mutation { logProgress(shelfEntryId: "e-1", percent: 40, source: WEB) { currentPercent } }',
+        family,
+      );
 
       expect(result.data).toEqual({ logProgress: { currentPercent: 40 } });
     });
@@ -1753,7 +1821,9 @@ describe('addManualBook', () => {
   it('stores the book and returns it with our id and no catalog id, trimmed', async () => {
     addManualBook.mockResolvedValue('book-uuid');
     const result = await run(
-      add('title: "  Homemade  ", authors: [" Me ", "You"], subtitle: " A tale ", pages: 120, releaseYear: 2020, publisher: " Home Press "'),
+      add(
+        'title: "  Homemade  ", authors: [" Me ", "You"], subtitle: " A tale ", pages: 120, releaseYear: 2020, publisher: " Home Press "',
+      ),
       family,
     );
     expect(result.errors).toBeUndefined();
@@ -1793,7 +1863,10 @@ describe('addManualBook', () => {
   it('normalises ISBNs: hyphens and spaces dropped, a trailing x upper-cased', async () => {
     addManualBook.mockResolvedValue('book-uuid');
     await run(add(`${base}, isbn13: "978-0-545-58160-8", isbn10: "0 8044 2957 x"`), family);
-    expect(addManualBook).toHaveBeenCalledWith(db, expect.objectContaining({ isbn13: '9780545581608', isbn10: '080442957X' }));
+    expect(addManualBook).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ isbn13: '9780545581608', isbn10: '080442957X' }),
+    );
   });
 
   it.each([
@@ -1833,18 +1906,30 @@ describe('addManualBook', () => {
 describe('editManualBook', () => {
   const family = { familyId: 'family-1' };
   const code = (r: { errors?: readonly { extensions?: Record<string, unknown> }[] }) => r.errors?.[0]?.extensions?.code;
-  const edit = (fields: string) => `mutation { editManualBook(bookId: "book-1", input: { ${fields} }) { id title subtitle pages isbn13 } }`;
+  const edit = (fields: string) =>
+    `mutation { editManualBook(bookId: "book-1", input: { ${fields} }) { id title subtitle pages isbn13 } }`;
   const base = 'title: "Homemade", authors: ["Me"]';
 
   it('changes the book for the caller’s own family and returns it as stored', async () => {
     editManualBook.mockResolvedValue(true);
-    getBook.mockResolvedValue({ id: 'book-1', title: 'Homemade', subtitle: null, authors: ['Me'], pages: 12, isbn13: '9780545581608' });
+    getBook.mockResolvedValue({
+      id: 'book-1',
+      title: 'Homemade',
+      subtitle: null,
+      authors: ['Me'],
+      pages: 12,
+      isbn13: '9780545581608',
+    });
     const result = await run(edit('title: " Homemade ", authors: [" Me "], pages: 12, subtitle: "  "'), family);
     expect(result.errors).toBeUndefined();
     expect(result.data).toEqual({
       editManualBook: { id: 'book-1', title: 'Homemade', subtitle: null, pages: 12, isbn13: '9780545581608' },
     });
-    expect(editManualBook).toHaveBeenCalledWith(db, 'family-1', 'book-1', { title: 'Homemade', authors: ['Me'], pages: 12 });
+    expect(editManualBook).toHaveBeenCalledWith(db, 'family-1', 'book-1', {
+      title: 'Homemade',
+      authors: ['Me'],
+      pages: 12,
+    });
   });
 
   it('answers NOT_FOUND for a book it may not change, without reading it', async () => {
@@ -1967,10 +2052,13 @@ describe('removeGoal', () => {
     expect(removeGoal).toHaveBeenCalledWith(db, 'family-1', 'p-1', 2026);
   });
 
-  it.each([1999, 2101, 2147483647])('refuses year %i as BAD_USER_INPUT, without touching the database', async (year) => {
-    expect(codeOf(await run(remove(year), family))).toBe('BAD_USER_INPUT');
-    expect(removeGoal).not.toHaveBeenCalled();
-  });
+  it.each([1999, 2101, 2147483647])(
+    'refuses year %i as BAD_USER_INPUT, without touching the database',
+    async (year) => {
+      expect(codeOf(await run(remove(year), family))).toBe('BAD_USER_INPUT');
+      expect(removeGoal).not.toHaveBeenCalled();
+    },
+  );
 
   it('is NOT_FOUND when there is no such goal or profile, and FORBIDDEN with no family', async () => {
     removeGoal.mockResolvedValue(false);
@@ -2093,13 +2181,18 @@ describe('requestToJoin', () => {
     expect(real).toEqual(fake);
   });
 
-  it.each(['', '   ', 'no-at-sign', 'a@b', 'two@@example.test', 'sp ace@example.test', `${'x'.repeat(250)}@example.test`])(
-    'rejects the email %j with BAD_USER_INPUT before touching the database',
-    async (email) => {
-      expect(codeOf(await run(ask(email)))).toBe('BAD_USER_INPUT');
-      expect(requestToJoin).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    '',
+    '   ',
+    'no-at-sign',
+    'a@b',
+    'two@@example.test',
+    'sp ace@example.test',
+    `${'x'.repeat(250)}@example.test`,
+  ])('rejects the email %j with BAD_USER_INPUT before touching the database', async (email) => {
+    expect(codeOf(await run(ask(email)))).toBe('BAD_USER_INPUT');
+    expect(requestToJoin).not.toHaveBeenCalled();
+  });
 
   it('is BAD_USER_INPUT when the caller has no verified email of their own', async () => {
     const result = await run(ask(), { verifiedEmail: async () => null });
@@ -2190,7 +2283,7 @@ describe('join requests, as a parent sees them', () => {
 });
 
 describe('deleteProfile', () => {
-  const del ='mutation { deleteProfile(profileId: "p-1") }';
+  const del = 'mutation { deleteProfile(profileId: "p-1") }';
 
   it('deletes the profile for an unlocked parent, in the caller’s family', async () => {
     deleteProfile.mockResolvedValue(true);

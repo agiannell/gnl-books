@@ -65,8 +65,14 @@ const added = {
       readCount: 0,
       reads: [],
       currentPage: null,
-  currentPercent: null,
-      book: { ...shelved('b-1', 'TO_READ').book, sourceId: 's-1', subtitle: null, releaseYear: null, description: null },
+      currentPercent: null,
+      book: {
+        ...shelved('b-1', 'TO_READ').book,
+        sourceId: 's-1',
+        subtitle: null,
+        releaseYear: null,
+        description: null,
+      },
     },
   },
 };
@@ -154,7 +160,12 @@ describe('what the family is reading, on a reader’s page', () => {
     expect(screen.getByRole('heading', { name: 'Want to read (1)' })).toBeTruthy();
     const [row] = await rows();
     expect(row!.contains(document.activeElement)).toBe(true);
-    expect(api.variables[operations(api).indexOf('AddToShelf')]).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'TO_READ', seenRead: null });
+    expect(api.variables[operations(api).indexOf('AddToShelf')]).toEqual({
+      profileId: 'p-2',
+      bookId: 'b-1',
+      shelf: 'TO_READ',
+      seenRead: null,
+    });
   });
 
   it('does not move a book shelved since the page loaded', async () => {

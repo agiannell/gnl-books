@@ -3,7 +3,7 @@ import { GraphQLError } from 'graphql';
 import { builder, EXPENSIVE } from './builder';
 import { requirePin } from './validation';
 
-const ParentUnlockRef =builder.objectRef<{ token: string; expiresAt: Date }>('ParentUnlock');
+const ParentUnlockRef = builder.objectRef<{ token: string; expiresAt: Date }>('ParentUnlock');
 ParentUnlockRef.implement({
   fields: (t) => ({
     // Send this back in the X-Parent-Token header on parent-only calls. It is

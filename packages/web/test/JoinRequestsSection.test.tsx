@@ -28,7 +28,13 @@ const requests = (...items: ReturnType<typeof request>[]) => ({
 });
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const renewed = () => ({
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
+  data: {
+    renewParentUnlock: {
+      __typename: 'ParentUnlock',
+      token: 'parent',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    },
+  },
 });
 
 const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
@@ -42,7 +48,11 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
   });
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/settings'] });
   render(
     <ApolloProvider client={client}>

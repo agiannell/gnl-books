@@ -107,9 +107,27 @@ const savePage = async (user: User, text: string) => {
 
 describe('after a save that works', () => {
   it.each([
-    ['Rating saved', 'Rating', { RateBook: reply('rateBook', { rating: 4 }) }, {}, (user: User) => user.click(button('4 stars'))],
-    ['Rating cleared', 'Rating', { RateBook: reply('rateBook') }, { rating: 4 }, (user: User) => user.click(button('Clear rating'))],
-    ['Review saved', 'Review', { ReviewBook: reply('reviewBook', { review: 'Fun' }) }, {}, (user: User) => saveReview(user, 'Fun')],
+    [
+      'Rating saved',
+      'Rating',
+      { RateBook: reply('rateBook', { rating: 4 }) },
+      {},
+      (user: User) => user.click(button('4 stars')),
+    ],
+    [
+      'Rating cleared',
+      'Rating',
+      { RateBook: reply('rateBook') },
+      { rating: 4 },
+      (user: User) => user.click(button('Clear rating')),
+    ],
+    [
+      'Review saved',
+      'Review',
+      { ReviewBook: reply('reviewBook', { review: 'Fun' }) },
+      {},
+      (user: User) => saveReview(user, 'Fun'),
+    ],
     [
       'Review removed',
       'Review',
@@ -121,7 +139,13 @@ describe('after a save that works', () => {
         await user.click(button('Remove it'));
       },
     ],
-    ['Page saved', 'Progress', { LogProgress: reply('logProgress', { currentPage: 12 }) }, {}, (user: User) => savePage(user, '12')],
+    [
+      'Page saved',
+      'Progress',
+      { LogProgress: reply('logProgress', { currentPage: 12 }) },
+      {},
+      (user: User) => savePage(user, '12'),
+    ],
     [
       'Moved to Want to read',
       'Move to',
@@ -154,7 +178,10 @@ describe('after a save that works', () => {
   });
 
   it('leaves the confirming of a finish to the card when it opens', async () => {
-    const { user } = await open({ BookPage: bookPage(), FinishBook: reply('finishBook', { shelf: 'READ', dateRead: TODAY }) });
+    const { user } = await open({
+      BookPage: bookPage(),
+      FinishBook: reply('finishBook', { shelf: 'READ', dateRead: TODAY }),
+    });
     await user.click(button('I finished it'));
     await screen.findByRole('heading', { name: /you finished/i });
     expect(screen.queryByText(/Moved to/)).toBeNull();
@@ -196,8 +223,18 @@ describe('after a save that works', () => {
   });
 
   it.each([
-    ['Review', { ReviewBook: reply('reviewBook', { review: 'Fun' }) }, (user: User) => saveReview(user, 'Fun'), reviewBox],
-    ['Progress', { LogProgress: reply('logProgress', { currentPage: 12 }) }, (user: User) => savePage(user, '12'), pageBox],
+    [
+      'Review',
+      { ReviewBook: reply('reviewBook', { review: 'Fun' }) },
+      (user: User) => saveReview(user, 'Fun'),
+      reviewBox,
+    ],
+    [
+      'Progress',
+      { LogProgress: reply('logProgress', { currentPage: 12 }) },
+      (user: User) => savePage(user, '12'),
+      pageBox,
+    ],
   ])('drops the message in the %s panel once the reader types there', async (name, handlers, change, box) => {
     const { user } = await open({ BookPage: bookPage(), ...handlers });
     await change(user);

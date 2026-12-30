@@ -12,10 +12,23 @@ import { fakeApi } from './fakeApi.ts';
 vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
 
 const renewed = () => ({
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
+  data: {
+    renewParentUnlock: {
+      __typename: 'ParentUnlock',
+      token: 'parent',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    },
+  },
 });
 
-const reader = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null, isParent: false });
+const reader = (id: string, name: string) => ({
+  __typename: 'Profile',
+  id,
+  name,
+  emoji: null,
+  color: null,
+  isParent: false,
+});
 const PAT = reader('p-1', 'Pat');
 const SAM = reader('p-2', 'Sam');
 const readers = { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [PAT, SAM] } } };
@@ -47,7 +60,11 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
   });
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/settings'] });
   render(
     <ApolloProvider client={client}>
@@ -65,7 +82,9 @@ const row = (text: RegExp) => (_content: string, element: Element | null) =>
   element?.tagName === 'LI' && text.test(element.textContent ?? '');
 // The requests this section makes, in order, with their variables.
 const goalCalls = (api: ReturnType<typeof fakeApi>) =>
-  api.calls.flatMap((c, i) => (/Goal/.test(c.operationName) ? [{ name: c.operationName, variables: api.variables[i] }] : []));
+  api.calls.flatMap((c, i) =>
+    /Goal/.test(c.operationName) ? [{ name: c.operationName, variables: api.variables[i] }] : [],
+  );
 const thisYear = 2027;
 
 describe('the goals section of the settings', () => {
@@ -116,7 +135,13 @@ describe('the goals section of the settings', () => {
       await user.click(s.getByRole('button', { name: 'Later year' }));
       await waitFor(() => expect(s.getByText(String(thisYear), { selector: 'strong' })).toBeTruthy());
       // Back on this year it asks again, rather than trusting what it saw earlier.
-      await waitFor(() => expect(goalCalls(api).map((c) => c.variables)).toEqual([{ year: null }, { year: thisYear - 1 }, { year: thisYear }]));
+      await waitFor(() =>
+        expect(goalCalls(api).map((c) => c.variables)).toEqual([
+          { year: null },
+          { year: thisYear - 1 },
+          { year: thisYear },
+        ]),
+      );
       expect(await s.findByText(row(/Pat: no goal/))).toBeTruthy();
     });
 
@@ -164,7 +189,10 @@ describe('the goals section of the settings', () => {
       await user.type(s.getByLabelText(`Books to read in ${thisYear} for Pat`), ' 24 ');
       await user.click(s.getByRole('button', { name: 'Set goal for Pat' }));
       expect(await s.findByText(row(/Pat: 2 of 24 books read/))).toBeTruthy();
-      expect(goalCalls(api)[1]).toEqual({ name: 'SetGoal', variables: { profileId: 'p-1', year: thisYear, target: 24 } });
+      expect(goalCalls(api)[1]).toEqual({
+        name: 'SetGoal',
+        variables: { profileId: 'p-1', year: thisYear, target: 24 },
+      });
       expect((s.getByLabelText(`Books to read in ${thisYear} for Pat`) as HTMLInputElement).value).toBe('24');
     });
 
@@ -179,7 +207,10 @@ describe('the goals section of the settings', () => {
       await user.type(s.getByLabelText(`Books to read in ${thisYear} for Sam`), '7');
       await user.click(s.getByRole('button', { name: 'Set goal for Sam' }));
       await s.findByText(row(/Sam: 0 of 7 books read/));
-      expect(goalCalls(api)[1]).toEqual({ name: 'SetGoal', variables: { profileId: 'p-2', year: thisYear, target: 7 } });
+      expect(goalCalls(api)[1]).toEqual({
+        name: 'SetGoal',
+        variables: { profileId: 'p-2', year: thisYear, target: 7 },
+      });
       expect(s.getByText(row(/Pat: no goal/))).toBeTruthy();
     });
 
@@ -220,7 +251,10 @@ describe('the goals section of the settings', () => {
     });
 
     it('accepts the largest goal the API allows', async () => {
-      const api = renderSettings({ SettingsGoals: [goals(null), goals(goal(thisYear, 1000))], SetGoal: { data: { setGoal: goal(thisYear, 1000) } } });
+      const api = renderSettings({
+        SettingsGoals: [goals(null), goals(goal(thisYear, 1000))],
+        SetGoal: { data: { setGoal: goal(thisYear, 1000) } },
+      });
       const user = userEvent.setup();
       const s = await section();
       await s.findByText(row(/Pat: no goal/));
@@ -242,7 +276,10 @@ describe('the goals section of the settings', () => {
     });
 
     it('clears a "whole number" message once a goal is accepted', async () => {
-      renderSettings({ SettingsGoals: [goals(null), goals(goal(thisYear, 12))], SetGoal: { data: { setGoal: goal(thisYear, 12) } } });
+      renderSettings({
+        SettingsGoals: [goals(null), goals(goal(thisYear, 12))],
+        SetGoal: { data: { setGoal: goal(thisYear, 12) } },
+      });
       const user = userEvent.setup();
       const s = await section();
       await s.findByText(row(/Pat: no goal/));
@@ -354,7 +391,10 @@ describe('the goals section of the settings', () => {
     });
 
     it('moves the focus to the reader’s line after "yes", without waiting for the reload', async () => {
-      const api = renderSettings({ SettingsGoals: [both(), never] as never, RemoveGoal: { data: { removeGoal: true } } });
+      const api = renderSettings({
+        SettingsGoals: [both(), never] as never,
+        RemoveGoal: { data: { removeGoal: true } },
+      });
       const user = userEvent.setup();
       const s = await section();
       await user.click(await s.findByRole('button', { name: 'Remove goal for Pat' }));
@@ -398,7 +438,9 @@ describe('the goals section of the settings', () => {
       await press('Later year');
       await s.findByText(row(/Pat: 0 of 5 /));
       await act(async () => refuse());
-      await waitFor(() => expect(s.getByRole('button', { name: 'Remove goal for Pat' }).getAttribute('aria-disabled')).toBe('false'));
+      await waitFor(() =>
+        expect(s.getByRole('button', { name: 'Remove goal for Pat' }).getAttribute('aria-disabled')).toBe('false'),
+      );
       expect(s.queryByRole('alert')).toBeNull();
       await press('Earlier year');
       expect((await s.findByRole('alert')).textContent).toBe('Goal not found');
@@ -574,7 +616,10 @@ describe('the goals section of the settings', () => {
     });
 
     it('keeps what was typed when the year is the same', async () => {
-      const api = renderSettings({ ...newZone(), SettingsGoals: [goals(goal(thisYear, 12)), goals(goal(thisYear, 12, 1))] });
+      const api = renderSettings({
+        ...newZone(),
+        SettingsGoals: [goals(goal(thisYear, 12)), goals(goal(thisYear, 12, 1))],
+      });
       const user = userEvent.setup();
       const s = await section();
       await s.findByText(row(/Pat: 0 of 12 books read/));

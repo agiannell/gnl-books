@@ -5,7 +5,14 @@ import { Link } from 'react-router';
 import { confettiColor, type GoalStep } from './celebration.ts';
 import { focusBelowHeader, focusClicked, focusIfLost } from './focus.ts';
 import { makeMove } from './moveMade.ts';
-import { ADD_TO_SHELF, FINISHED_CARD_RATING, idOfShelvedBook, type NextBook, NEXT_BOOKS, RATE_BOOK } from './queries.ts';
+import {
+  ADD_TO_SHELF,
+  FINISHED_CARD_RATING,
+  idOfShelvedBook,
+  type NextBook,
+  NEXT_BOOKS,
+  RATE_BOOK,
+} from './queries.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation } from './ui.tsx';
@@ -24,7 +31,11 @@ function Confetti({ color }: { color: string | null }) {
   const dark = useDarkMode();
   const visible = confettiColor(color, dark);
   return (
-    <div className="confetti" aria-hidden="true" style={visible ? ({ '--confetti-color': visible } as CSSProperties) : undefined}>
+    <div
+      className="confetti"
+      aria-hidden="true"
+      style={visible ? ({ '--confetti-color': visible } as CSSProperties) : undefined}
+    >
       {PIECES.map((style, index) => (
         <i key={index} style={style} />
       ))}
@@ -163,7 +174,13 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
             )}
           </Flex>
         ) : (
-          <Button type="button" variant="soft" highContrast aria-label={`Start reading ${book.title}`} onClick={() => void start()}>
+          <Button
+            type="button"
+            variant="soft"
+            highContrast
+            aria-label={`Start reading ${book.title}`}
+            onClick={() => void start()}
+          >
             Start reading
           </Button>
         )}
@@ -185,7 +202,9 @@ function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn })
   }, [error]);
 
   // Room is kept before the answer, so that “Undo” and the page below rarely move when it comes.
-  return <div className="next-books">{shown && <Suggestions profileId={profileId} books={shown} inTurn={inTurn} />}</div>;
+  return (
+    <div className="next-books">{shown && <Suggestions profileId={profileId} books={shown} inTurn={inTurn} />}</div>
+  );
 }
 
 function Suggestions({ profileId, books, inTurn }: { profileId: string; books: NextBook[]; inTurn: InTurn }) {
@@ -214,7 +233,13 @@ function Suggestions({ profileId, books, inTurn }: { profileId: string; books: N
   );
 }
 
-export default function FinishedCard({ title, celebration, confirmation, suggestNextFor, onClose }: {
+export default function FinishedCard({
+  title,
+  celebration,
+  confirmation,
+  suggestNextFor,
+  onClose,
+}: {
   title: string;
   celebration: Celebration;
   confirmation?: ReactNode;
@@ -238,7 +263,14 @@ export default function FinishedCard({ title, celebration, confirmation, suggest
         <Confetti color={celebration.color} />
         <Flex direction="column" gap="4" position="relative">
           <Flex gap="3" align="start" justify="between" wrap="wrap">
-            <Heading as="h2" size="5" id={headingId} ref={heading} tabIndex={-1} className="below-header finished-title">
+            <Heading
+              as="h2"
+              size="5"
+              id={headingId}
+              ref={heading}
+              tabIndex={-1}
+              className="below-header finished-title"
+            >
               You finished <em>{title}</em>!
             </Heading>
             <Button type="button" variant="soft" color="gray" highContrast onClick={onClose}>

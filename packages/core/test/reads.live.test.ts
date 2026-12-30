@@ -99,13 +99,21 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
     return { ...family, entry: await shelve(family, 'read', { dateRead }) };
   };
 
-  const move = (f: Reader & { entry: { book: { id: string } } }, shelf: 'to-read' | 'currently-reading' | 'read', finish?: Finish) =>
-    addToShelf(db, f.familyId, f.kidId, f.entry.book.id, shelf, finish);
+  const move = (
+    f: Reader & { entry: { book: { id: string } } },
+    shelf: 'to-read' | 'currently-reading' | 'read',
+    finish?: Finish,
+  ) => addToShelf(db, f.familyId, f.kidId, f.entry.book.id, shelf, finish);
 
   const current = async (f: Reader) => (await listShelf(db, f.familyId, f.kidId))[0]!;
 
   const rowsOf = (entryId: string) =>
-    db.selectFrom('reads').select(['id', 'date_started', 'date_read']).where('shelf_entry_id', '=', entryId).orderBy('date_read').execute();
+    db
+      .selectFrom('reads')
+      .select(['id', 'date_started', 'date_read'])
+      .where('shelf_entry_id', '=', entryId)
+      .orderBy('date_read')
+      .execute();
 
   const legacy = async (dates: { dateStarted?: string; dateRead?: string } = {}) => {
     const family = await newReader();
@@ -126,7 +134,10 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       expect(added).toMatchObject({ readCount: 1, reads: [{ dateRead: await today() }] });
       const moved = await shelve(f, 'currently-reading');
       expect(moved).toMatchObject({ readCount: 0, reads: [] });
-      expect(await finishEntry(db, f.familyId, moved.id)).toMatchObject({ readCount: 1, reads: [{ dateStarted: await today() }] });
+      expect(await finishEntry(db, f.familyId, moved.id)).toMatchObject({
+        readCount: 1,
+        reads: [{ dateStarted: await today() }],
+      });
     });
 
     it('starts again from page 0 today, keeping the earlier read and its finish date', async () => {
@@ -223,7 +234,9 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
     it('keeps the only read of a book on Read, which removing would move', async () => {
       const f = await read();
       const before = await current(f);
-      await expect(removeRead(db, f.familyId, f.entry.reads[0]!.id, f.entry.reads[0])).rejects.toThrow(ReadConflictError);
+      await expect(removeRead(db, f.familyId, f.entry.reads[0]!.id, f.entry.reads[0])).rejects.toThrow(
+        ReadConflictError,
+      );
       expect(await current(f)).toEqual(before);
     });
 
@@ -239,7 +252,9 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       const theirs = await read();
       const [shown] = theirs.entry.reads;
       expect(await removeRead(db, mine.familyId, shown!.id, { ...shown!, dateRead: null })).toBeUndefined();
-      expect(await addToShelf(db, mine.familyId, theirs.kidId, theirs.entry.book.id, 'to-read', 'today', null)).toBeUndefined();
+      expect(
+        await addToShelf(db, mine.familyId, theirs.kidId, theirs.entry.book.id, 'to-read', 'today', null),
+      ).toBeUndefined();
     });
   });
 
@@ -270,7 +285,9 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       const f = await read('2025-03-10');
       const added = await addRead(db, f.familyId, f.entry.id, { dateRead: '2024-01-01' });
       const older = added!.reads[1]!.id;
-      expect(await updateRead(db, f.familyId, older, { dateRead: '2025-06-01' })).toMatchObject({ dateRead: '2025-06-01' });
+      expect(await updateRead(db, f.familyId, older, { dateRead: '2025-06-01' })).toMatchObject({
+        dateRead: '2025-06-01',
+      });
       expect(await updateRead(db, f.familyId, older, { dateRead: null })).toMatchObject({ dateRead: '2025-03-10' });
     });
 
@@ -285,11 +302,15 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       const f = await read();
       const [own] = f.entry.reads;
       await expect(addRead(db, f.familyId, f.entry.id, { dateRead: '2999-01-01' })).rejects.toThrow(DateInFutureError);
-      await expect(updateRead(db, f.familyId, own!.id, { dateStarted: '2999-01-01' })).rejects.toThrow(DateInFutureError);
-      await expect(addRead(db, f.familyId, f.entry.id, { dateStarted: '2025-02-02', dateRead: '2025-02-01' })).rejects.toThrow(
+      await expect(updateRead(db, f.familyId, own!.id, { dateStarted: '2999-01-01' })).rejects.toThrow(
+        DateInFutureError,
+      );
+      await expect(
+        addRead(db, f.familyId, f.entry.id, { dateStarted: '2025-02-02', dateRead: '2025-02-01' }),
+      ).rejects.toThrow(StartAfterFinishError);
+      await expect(updateRead(db, f.familyId, own!.id, { dateStarted: '2025-03-11' })).rejects.toThrow(
         StartAfterFinishError,
       );
-      await expect(updateRead(db, f.familyId, own!.id, { dateStarted: '2025-03-11' })).rejects.toThrow(StartAfterFinishError);
       expect(await rowsOf(f.entry.id)).toHaveLength(1);
     });
 
@@ -358,7 +379,9 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
 
     it('can have that read changed by the entry’s id', async () => {
       const f = await legacy({ dateRead: '2025-01-05' });
-      expect(await updateRead(db, f.familyId, f.entry.id, { dateRead: '2025-02-02' })).toMatchObject({ dateRead: '2025-02-02' });
+      expect(await updateRead(db, f.familyId, f.entry.id, { dateRead: '2025-02-02' })).toMatchObject({
+        dateRead: '2025-02-02',
+      });
     });
 
     it('keeps that read when a past one is added', async () => {
@@ -457,7 +480,10 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
     it('keeps a book off the shelf when it is removed as a read is added', async () => {
       await pairs(async () => {
         const f = await read();
-        const [added] = await Promise.all([addRead(db, f.familyId, f.entry.id, {}), removeEntry(db, f.familyId, f.entry.id)]);
+        const [added] = await Promise.all([
+          addRead(db, f.familyId, f.entry.id, {}),
+          removeEntry(db, f.familyId, f.entry.id),
+        ]);
         expect(await listShelf(db, f.familyId, f.kidId)).toEqual([]);
         expect(await rowsOf(f.entry.id)).toHaveLength(added ? 2 : 1);
       });
@@ -477,7 +503,10 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
 
   it('deletes a removed book with more reads than one batch', async () => {
     const f = await read();
-    const rows = Array.from({ length: CHILD_DELETE_BATCH + 200 }, () => ({ id: randomUUID(), shelf_entry_id: f.entry.id }));
+    const rows = Array.from({ length: CHILD_DELETE_BATCH + 200 }, () => ({
+      id: randomUUID(),
+      shelf_entry_id: f.entry.id,
+    }));
     await db.insertInto('reads').values(rows).execute();
     const removeNext = await removedLongAgo(f);
     await removeNext();
@@ -493,7 +522,9 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
       const undated = await legacy();
       await run(COPY);
       await run(COPY);
-      expect(await rowsOf(dated.entry.id)).toEqual([{ id: dated.entry.id, date_started: '2025-01-01', date_read: '2025-01-05' }]);
+      expect(await rowsOf(dated.entry.id)).toEqual([
+        { id: dated.entry.id, date_started: '2025-01-01', date_read: '2025-01-05' },
+      ]);
       expect(await rowsOf(undated.entry.id)).toEqual([{ id: undated.entry.id, date_started: null, date_read: null }]);
     });
 
@@ -540,7 +571,11 @@ describe.skipIf(!endpoint && !localUrl)('reads (live)', () => {
     };
 
     it.each([
-      ['a finish with a new date', (f: Awaited<ReturnType<typeof legacy>>) => finishEntry(db, f.familyId, f.entry.id, { dateRead: '2025-02-02' }), 1],
+      [
+        'a finish with a new date',
+        (f: Awaited<ReturnType<typeof legacy>>) => finishEntry(db, f.familyId, f.entry.id, { dateRead: '2025-02-02' }),
+        1,
+      ],
       ['reading it again', (f: Awaited<ReturnType<typeof legacy>>) => readAgain(db, f.familyId, f.entry.id), 1],
       ['a move off Read', (f: Awaited<ReturnType<typeof legacy>>) => move(f, 'to-read'), 0],
       // The one read stays for an undo.

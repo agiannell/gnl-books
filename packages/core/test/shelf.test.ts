@@ -105,7 +105,9 @@ function fakeDb(...script: Attempt[]) {
       if (sql.includes('from "books"')) return rows({ id: bookId });
       if (sql.startsWith('insert into "progress_events"')) return rows();
       if (sql.includes('"e"."removed_at" from')) {
-        return current.existing ? rows({ id: entryId, shelf: current.existing, removed_at: null, ...recorded }) : rows();
+        return current.existing
+          ? rows({ id: entryId, shelf: current.existing, removed_at: null, ...recorded })
+          : rows();
       }
       if (sql.includes('from "shelf_entries" as "e"')) {
         return rows({ id: entryId, shelf: current.existing, series_position: null, pages: null, ...recorded });
@@ -218,7 +220,8 @@ describe('setReadingDates', () => {
   const entry = { existing: 'read' as const, dateStarted: '2026-02-01', dateRead: '2026-02-14' };
   const outOfOrder = { existing: 'read' as const, dateStarted: '2026-03-01', dateRead: '2026-02-14' };
   const set = (db: Db, dates: ReadingDates) => setReadingDates(db, familyId, entryId, dates);
-  const written = ({ sql }: CompiledQuery) => ['date_started', 'date_read'].filter((column) => sql.includes(`"${column}" =`));
+  const written = ({ sql }: CompiledQuery) =>
+    ['date_started', 'date_read'].filter((column) => sql.includes(`"${column}" =`));
 
   it.each([
     ['only the start', { dateStarted: '2026-02-03' }, ['date_started']],
@@ -364,7 +367,11 @@ describe('going to Read with no date given', () => {
     ['finishEntry', 'currently-reading', (db) => finishEntry(db, familyId, entryId)],
     ['addToShelf from Reading now', 'currently-reading', (db) => add(db, 'read')],
     ['addToShelf from Want to read', 'to-read', (db) => add(db, 'read')],
-    ['addToShelf with an unknown date', 'currently-reading', (db) => addToShelf(db, familyId, profileId, bookId, 'read', 'unknown')],
+    [
+      'addToShelf with an unknown date',
+      'currently-reading',
+      (db) => addToShelf(db, familyId, profileId, bookId, 'read', 'unknown'),
+    ],
   ];
 
   // A start after today can only be left from before, and the finish is today.
@@ -388,7 +395,10 @@ describe('going to Read with no date given', () => {
 
   it('decides from the dates as read again when the transaction is retried', async () => {
     const existing = 'currently-reading' as const;
-    const { db, readInserts } = fakeDb({ existing, ...notLater, commitError: dbError('40001') }, { existing, ...later });
+    const { db, readInserts } = fakeDb(
+      { existing, ...notLater, commitError: dbError('40001') },
+      { existing, ...later },
+    );
     await finishEntry(db, familyId, entryId);
     expect(startOfRead(readInserts[1]!)).toBeNull();
   });

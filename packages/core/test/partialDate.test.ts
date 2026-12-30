@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { finishColumns, inWords, isInFuture, readingDatesOf, startColumns, startsAfter } from '../src/partialDate';
 
 const stored = (day: string | null, precision: 'year' | 'month' | 'day' | null) =>
-  readingDatesOf({ date_started: day, date_started_precision: precision, date_read: day, date_read_precision: precision });
+  readingDatesOf({
+    date_started: day,
+    date_started_precision: precision,
+    date_read: day,
+    date_read_precision: precision,
+  });
 
 describe('readingDatesOf', () => {
   it.each([

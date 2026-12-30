@@ -20,7 +20,12 @@ export interface RefusedDate {
 
 const NOTHING_ENTERED = { month: 'Enter the year you finished it', day: 'Pick the day you finished it' };
 
-function PickedDate({ refused, disabled, onPick, onCancel }: {
+function PickedDate({
+  refused,
+  disabled,
+  onPick,
+  onCancel,
+}: {
   refused?: RefusedDate;
   disabled: boolean;
   onPick: (date: string) => void;
@@ -32,6 +37,7 @@ function PickedDate({ refused, disabled, onPick, onCancel }: {
 
   useEffect(() => {
     if (refused?.takeFocus) focusProblem(firstField.current!);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only as the form opens
   }, []);
 
   function save(event: FormEvent) {

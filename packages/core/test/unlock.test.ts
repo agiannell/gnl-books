@@ -98,7 +98,11 @@ describe('decideUnlock', () => {
     const locked: PinState = { failedAttempts: 0, lockedUntil: inMs(60_000), lockoutsInARow: 2 };
 
     it('refuses even the right PIN', () => {
-      expect(decideUnlock(locked, true, now).result).toEqual({ ok: false, reason: 'locked', until: locked.lockedUntil });
+      expect(decideUnlock(locked, true, now).result).toEqual({
+        ok: false,
+        reason: 'locked',
+        until: locked.lockedUntil,
+      });
     });
 
     it('does not extend the lock or change any state, however many guesses', () => {

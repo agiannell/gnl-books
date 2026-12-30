@@ -28,11 +28,21 @@ export function SearchBox({ search, onSearch }: { search: string; onSearch: (sea
   );
 }
 
-export function SortChoice({ order, onSort }: { order: SortOrder; onSort: (order: SortOrder, select: Element) => void }) {
+export function SortChoice({
+  order,
+  onSort,
+}: {
+  order: SortOrder;
+  onSort: (order: SortOrder, select: Element) => void;
+}) {
   return (
     <div className="find-sort">
       <Field label="Sort">
-        <select className="native" value={order} onChange={(event) => onSort(event.target.value as SortOrder, event.target)}>
+        <select
+          className="native"
+          value={order}
+          onChange={(event) => onSort(event.target.value as SortOrder, event.target)}
+        >
           {Object.entries(SORT_NAMES).map(([value, name]) => (
             <option key={value} value={value}>
               {name}
@@ -53,7 +63,11 @@ export function SearchResult({ search, message }: { search: string; message: str
 
   return (
     <>
-      {message && <p className="find-result" aria-hidden="true">{message}</p>}
+      {message && (
+        <p className="find-result" aria-hidden="true">
+          {message}
+        </p>
+      )}
       <VisuallyHidden role="status">{pausedAt === search ? message : ''}</VisuallyHidden>
     </>
   );

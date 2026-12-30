@@ -37,7 +37,9 @@ export function fakeApi(handlers: Record<string, unknown>) {
     const handler = handlers[operationName];
     const picked = Array.isArray(handler) ? (handler.length > 1 ? handler.shift() : handler[0]) : handler;
     const reply =
-      typeof picked === 'function' ? await (picked as (asked: Record<string, unknown>) => unknown)(body.variables ?? {}) : picked;
+      typeof picked === 'function'
+        ? await (picked as (asked: Record<string, unknown>) => unknown)(body.variables ?? {})
+        : picked;
     if (reply instanceof Response) return reply;
     return new Response(JSON.stringify(reply), { status: 200, headers: { 'content-type': 'application/json' } });
   });

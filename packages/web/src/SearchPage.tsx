@@ -54,9 +54,7 @@ function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedS
 
 /** What happened the last time a button on this hit was pressed. */
 type Outcome =
-  | { kind: 'adding' }
-  | { kind: 'added'; shelf: ShelfName; text: string }
-  | { kind: 'failed'; message: string };
+  { kind: 'adding' } | { kind: 'added'; shelf: ShelfName; text: string } | { kind: 'failed'; message: string };
 
 type CachedShelfEntry = NonNullable<SearchShelfQuery['profile']>['shelf'][number];
 
@@ -117,7 +115,9 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   }, [pending]);
 
   const moveQuestionFor = (shelf: ShelfName) =>
-    shelved && !keptOnReadNotice(shelved.shelf, shelf, shelved.readCount) ? moveQuestion(shelved.shelf, shelf, shelved) : null;
+    shelved && !keptOnReadNotice(shelved.shelf, shelf, shelved.readCount)
+      ? moveQuestion(shelved.shelf, shelf, shelved)
+      : null;
 
   function choose(shelf: ShelfName) {
     if (shelf === 'READ' && currentShelf !== 'CURRENTLY_READING') {
@@ -242,7 +242,10 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   {pending?.kind !== 'kept' && (
                     <>
                       {' · '}
-                      <TextLink to={`/p/${profileId}/book/${shelved.book.id}`} aria-label={`Open the book: ${hit.title}`}>
+                      <TextLink
+                        to={`/p/${profileId}/book/${shelved.book.id}`}
+                        aria-label={`Open the book: ${hit.title}`}
+                      >
                         Open the book
                       </TextLink>
                     </>
@@ -260,7 +263,9 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     size="2"
                     variant="soft"
                     disabled={!hit.sourceId || !shelfLoaded || outcome?.kind === 'adding' || shelf === currentShelf}
-                    aria-expanded={moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined}
+                    aria-expanded={
+                      moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined
+                    }
                     // Not `disabled`, which would drop the focus of someone who goes to a button meanwhile.
                     aria-disabled={undo.undoing || undefined}
                     data-disabled={undo.undoing || undefined}
@@ -325,7 +330,13 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
           </Flex>
         )}
         {showsCardPlace && (
-          <Flex ref={cardPlace} className="kept-place" direction="column" mt="3" style={{ height: keptHeight ?? undefined }}>
+          <Flex
+            ref={cardPlace}
+            className="kept-place"
+            direction="column"
+            mt="3"
+            style={{ height: keptHeight ?? undefined }}
+          >
             {celebration ? (
               <FinishedCard
                 title={hit.title}
@@ -463,7 +474,8 @@ export default function SearchPage() {
           </ul>
         ))}
       <Text>
-        Can’t find it? <TextLink to={{ pathname: `/p/${profileId}/add`, search: addressSearch }}>Add it yourself</TextLink>
+        Can’t find it?{' '}
+        <TextLink to={{ pathname: `/p/${profileId}/add`, search: addressSearch }}>Add it yourself</TextLink>
       </Text>
       <Flex>
         <Button asChild variant="ghost" color="gray">

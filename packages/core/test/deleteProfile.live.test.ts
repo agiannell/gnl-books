@@ -15,7 +15,12 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
 
   const newFamily = async () => {
     const sub = `test-${randomUUID()}`;
-    const family = await bootstrapFamily(db, { cognitoSub: sub, familyName: 'Test Family', parentName: 'Pat', pin: '4821' });
+    const family = await bootstrapFamily(db, {
+      cognitoSub: sub,
+      familyName: 'Test Family',
+      parentName: 'Pat',
+      pin: '4821',
+    });
     families.push({ familyId: family.id, sub });
     const [parent] = await listProfiles(db, family.id);
     const kid = await createProfile(db, family.id, { name: 'Sam' });
@@ -30,9 +35,21 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
 
   const n = (row: { n: string }) => Number(row.n);
   const entryCount = async (profileId: string) =>
-    n(await db.selectFrom('shelf_entries').select((eb) => eb.fn.countAll<string>().as('n')).where('profile_id', '=', profileId).executeTakeFirstOrThrow());
+    n(
+      await db
+        .selectFrom('shelf_entries')
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .where('profile_id', '=', profileId)
+        .executeTakeFirstOrThrow(),
+    );
   const eventCount = async (entryId: string) =>
-    n(await db.selectFrom('progress_events').select((eb) => eb.fn.countAll<string>().as('n')).where('shelf_entry_id', '=', entryId).executeTakeFirstOrThrow());
+    n(
+      await db
+        .selectFrom('progress_events')
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .where('shelf_entry_id', '=', entryId)
+        .executeTakeFirstOrThrow(),
+    );
   const readCount = async (profileId: string) =>
     n(
       await db
@@ -43,7 +60,13 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
         .executeTakeFirstOrThrow(),
     );
   const goalCount = async (profileId: string) =>
-    n(await db.selectFrom('reading_goals').select((eb) => eb.fn.countAll<string>().as('n')).where('profile_id', '=', profileId).executeTakeFirstOrThrow());
+    n(
+      await db
+        .selectFrom('reading_goals')
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .where('profile_id', '=', profileId)
+        .executeTakeFirstOrThrow(),
+    );
 
   beforeAll(() => {
     db = openLiveDatabase(6);
@@ -56,15 +79,39 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
       const entryIds = db.selectFrom('shelf_entries').select('id').where('profile_id', 'in', profiles);
       // In batches: a test that fails midway can leave more events than one transaction may delete.
       for (;;) {
-        const batch = await db.selectFrom('progress_events').select('id').where('shelf_entry_id', 'in', entryIds).limit(1000).execute();
+        const batch = await db
+          .selectFrom('progress_events')
+          .select('id')
+          .where('shelf_entry_id', 'in', entryIds)
+          .limit(1000)
+          .execute();
         if (batch.length === 0) break;
-        await db.deleteFrom('progress_events').where('id', 'in', batch.map((e) => e.id)).execute();
+        await db
+          .deleteFrom('progress_events')
+          .where(
+            'id',
+            'in',
+            batch.map((e) => e.id),
+          )
+          .execute();
       }
       await db.deleteFrom('reads').where('shelf_entry_id', 'in', entryIds).execute();
       for (;;) {
-        const batch = await db.selectFrom('shelf_entries').select('id').where('profile_id', 'in', profiles).limit(1000).execute();
+        const batch = await db
+          .selectFrom('shelf_entries')
+          .select('id')
+          .where('profile_id', 'in', profiles)
+          .limit(1000)
+          .execute();
         if (batch.length === 0) break;
-        await db.deleteFrom('shelf_entries').where('id', 'in', batch.map((e) => e.id)).execute();
+        await db
+          .deleteFrom('shelf_entries')
+          .where(
+            'id',
+            'in',
+            batch.map((e) => e.id),
+          )
+          .execute();
       }
       await db.deleteFrom('reading_goals').where('profile_id', 'in', profiles).execute();
       await db.deleteFrom('alexa_devices').where('family_id', 'in', ids).execute();
@@ -73,7 +120,10 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
       await db.deleteFrom('families').where('id', 'in', ids).execute();
     }
     for (let i = 0; i < bookIds.length; i += 500) {
-      await db.deleteFrom('books').where('id', 'in', bookIds.slice(i, i + 500)).execute();
+      await db
+        .deleteFrom('books')
+        .where('id', 'in', bookIds.slice(i, i + 500))
+        .execute();
     }
     await db.destroy();
   }, 300_000);
@@ -114,16 +164,28 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
   it('deletes a profile an Alexa device still names, and the database unassigns the device', async () => {
     const f = await newFamily();
     const deviceId = `test-device-${randomUUID()}`;
-    await db.insertInto('alexa_devices').values({ device_id: deviceId, family_id: f.familyId, profile_id: f.kidId, label: 'Kitchen' }).execute();
+    await db
+      .insertInto('alexa_devices')
+      .values({ device_id: deviceId, family_id: f.familyId, profile_id: f.kidId, label: 'Kitchen' })
+      .execute();
     await deleteProfile(db, f.familyId, f.kidId);
-    const device = await db.selectFrom('alexa_devices').selectAll().where('device_id', '=', deviceId).executeTakeFirst();
+    const device = await db
+      .selectFrom('alexa_devices')
+      .selectAll()
+      .where('device_id', '=', deviceId)
+      .executeTakeFirst();
     expect(device).toMatchObject({ family_id: f.familyId, profile_id: null, label: 'Kitchen' });
   });
 
   it('reads and deletes progress logged as alexa or widget', async () => {
     const f = await newFamily();
     const entry = (await addToShelf(db, f.familyId, f.kidId, await newBook(), 'currently-reading'))!;
-    const events = (['alexa', 'widget'] as const).map((source) => ({ id: randomUUID(), shelf_entry_id: entry.id, page: 10, source }));
+    const events = (['alexa', 'widget'] as const).map((source) => ({
+      id: randomUUID(),
+      shelf_entry_id: entry.id,
+      page: 10,
+      source,
+    }));
     await db.insertInto('progress_events').values(events).execute();
     expect(await listProgressDays(db, f.familyId, entry.id)).toMatchObject([{ page: 10 }]);
 
@@ -144,14 +206,33 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
       title: `Test Book ${i}`,
       authors: JSON.stringify(['A']),
     }));
-    const entries = books.map((b) => ({ id: randomUUID(), profile_id: f.kidId, book_id: b.id, shelf: 'to-read' as const }));
+    const entries = books.map((b) => ({
+      id: randomUUID(),
+      profile_id: f.kidId,
+      book_id: b.id,
+      shelf: 'to-read' as const,
+    }));
     bookIds.push(...books.map((b) => b.id));
     for (let i = 0; i < total; i += 250) {
-      await db.insertInto('books').values(books.slice(i, i + 250)).execute();
-      await db.insertInto('shelf_entries').values(entries.slice(i, i + 250)).execute();
+      await db
+        .insertInto('books')
+        .values(books.slice(i, i + 250))
+        .execute();
+      await db
+        .insertInto('shelf_entries')
+        .values(entries.slice(i, i + 250))
+        .execute();
     }
-    const events = Array.from({ length: 1200 }, () => ({ id: randomUUID(), shelf_entry_id: entries[0]!.id, source: 'web' as const }));
-    for (let i = 0; i < events.length; i += 400) await db.insertInto('progress_events').values(events.slice(i, i + 400)).execute();
+    const events = Array.from({ length: 1200 }, () => ({
+      id: randomUUID(),
+      shelf_entry_id: entries[0]!.id,
+      source: 'web' as const,
+    }));
+    for (let i = 0; i < events.length; i += 400)
+      await db
+        .insertInto('progress_events')
+        .values(events.slice(i, i + 400))
+        .execute();
     expect(await entryCount(f.kidId)).toBe(total);
 
     expect(await deleteProfile(db, f.familyId, f.kidId)).toBe(true);
@@ -177,7 +258,10 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
     const races = await Promise.all(
       Array.from({ length: 10 }, async () => {
         const f = await newFamily();
-        const results = await Promise.allSettled([deleteProfile(db, f.familyId, f.parentId), deleteProfile(db, f.familyId, f.kidId)]);
+        const results = await Promise.allSettled([
+          deleteProfile(db, f.familyId, f.parentId),
+          deleteProfile(db, f.familyId, f.kidId),
+        ]);
         return { f, results };
       }),
     );

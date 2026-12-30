@@ -29,7 +29,9 @@ function readName({ dateStarted, dateRead }: Read): string {
 }
 
 function splitReads(reads: Read[], editing: { id: string; order: string[] } | null) {
-  const ordered = editing ? [...reads].sort((a, b) => editing.order.indexOf(a.id) - editing.order.indexOf(b.id)) : reads;
+  const ordered = editing
+    ? [...reads].sort((a, b) => editing.order.indexOf(a.id) - editing.order.indexOf(b.id))
+    : reads;
   const ownLine = (read: Read) => hasDate(read) || read.id === editing?.id;
   return { lines: ordered.filter(ownLine), undated: ordered.filter((read) => !ownLine(read)) };
 }
@@ -40,7 +42,16 @@ function undatedText(undated: number, alone: boolean): string {
   return undated === 1 ? 'Date not known' : 'Dates not known';
 }
 
-export default function ReadsPanel({ entry, profileId, edit, busy, answered, listRef, onReadsChanging, onPanelGone }: {
+export default function ReadsPanel({
+  entry,
+  profileId,
+  edit,
+  busy,
+  answered,
+  listRef,
+  onReadsChanging,
+  onPanelGone,
+}: {
   entry: BookPageEntry;
   profileId: string;
   edit: Edit;
@@ -100,7 +111,7 @@ export default function ReadsPanel({ entry, profileId, edit, busy, answered, lis
     // `useHeldPosition` may have put focus on its row already.
     const lost = document.activeElement === document.body || document.activeElement === addRow.current;
     if (lost) focusBelowHeader(buttons.current.get(focusRequest.button) ?? buttons.current.get('add') ?? null);
-  }, [focusRequest]);
+  }, [focusRequest, addRow]);
 
   const buttonRef = (name: string) => (button: HTMLButtonElement | null) => void buttons.current.set(name, button);
   const reportAt = (line: string) => (message: string) => setProblem({ line, message });

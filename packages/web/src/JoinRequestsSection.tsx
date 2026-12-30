@@ -4,12 +4,7 @@ import { useRef, useState } from 'react';
 import { isNotFound } from './errors.ts';
 import { focusBelowHeader } from './focus.ts';
 import { formatLocalDay } from './format.ts';
-import {
-  APPROVE_JOIN_REQUEST,
-  DENY_JOIN_REQUEST,
-  SETTINGS_ADULTS,
-  SETTINGS_JOIN_REQUESTS,
-} from './queries.ts';
+import { APPROVE_JOIN_REQUEST, DENY_JOIN_REQUEST, SETTINGS_ADULTS, SETTINGS_JOIN_REQUESTS } from './queries.ts';
 import type { SettingsJoinRequestsQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { scrollWithinSight } from './scrollWithinSight.ts';
@@ -43,7 +38,14 @@ const ANSWERS = {
 const goneText = (email: string) =>
   `The request from ${email} is no longer there. It may have been answered already, or have run out.`;
 
-function RequestRow({ request, asking, busy, problem, onAsk, onAnswer }: {
+function RequestRow({
+  request,
+  asking,
+  busy,
+  problem,
+  onAsk,
+  onAnswer,
+}: {
   request: JoinRequest;
   asking: Choice | undefined;
   busy: boolean;

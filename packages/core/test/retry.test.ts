@@ -110,10 +110,7 @@ describe('withRetry', () => {
 
   it('applies jitter within the ceiling', async () => {
     const sleep = vi.fn(async (_ms: number) => {});
-    const fn = vi
-      .fn<() => Promise<string>>()
-      .mockRejectedValueOnce(conflict())
-      .mockResolvedValue('ok');
+    const fn = vi.fn<() => Promise<string>>().mockRejectedValueOnce(conflict()).mockResolvedValue('ok');
     await withRetry(fn, { sleep, random: () => 0.5, baseDelayMs: 100 });
     expect(sleep).toHaveBeenCalledWith(50);
   });

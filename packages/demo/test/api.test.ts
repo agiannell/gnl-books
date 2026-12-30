@@ -131,7 +131,9 @@ describe('the demo API', () => {
 
   it('shows an added book on the next read', async () => {
     const { importBook } = await ask('mutation { importBook(sourceId: "1006") { id } }');
-    await ask(`mutation { addToShelf(profileId: "${READERS.sam.id}", bookId: "${importBook.id}", shelf: TO_READ) { id } }`);
+    await ask(
+      `mutation { addToShelf(profileId: "${READERS.sam.id}", bookId: "${importBook.id}", shelf: TO_READ) { id } }`,
+    );
 
     const { profile } = await ask(`{ profile(id: "${READERS.sam.id}") { shelf { book { title } } } }`);
 

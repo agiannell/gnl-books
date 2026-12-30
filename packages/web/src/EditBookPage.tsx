@@ -55,7 +55,13 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
             <BookFields values={fields} onChange={setFields} problem={invalid} />
             <Flex>
               {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-              <Button type="submit" size="3" aria-disabled={busy} data-disabled={busy || undefined} onClick={focusClicked}>
+              <Button
+                type="submit"
+                size="3"
+                aria-disabled={busy}
+                data-disabled={busy || undefined}
+                onClick={focusClicked}
+              >
                 Save changes
               </Button>
             </Flex>

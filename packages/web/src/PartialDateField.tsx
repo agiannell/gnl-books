@@ -21,7 +21,17 @@ const MONTHS = [
 
 const SWITCH_WORDS = { month: 'I know the exact day', day: 'I only know the month or year' };
 
-export default function PartialDateField({ title, name, entry, problem, onChange, firstFieldRef, autoFocus, style, children }: {
+export default function PartialDateField({
+  title,
+  name,
+  entry,
+  problem,
+  onChange,
+  firstFieldRef,
+  autoFocus,
+  style,
+  children,
+}: {
   title: string;
   name: 'Start date' | 'Finish date';
   entry: DateEntry;
@@ -47,7 +57,14 @@ export default function PartialDateField({ title, name, entry, problem, onChange
   }
 
   return (
-    <Flex ref={container} direction="column" gap="2" role="group" aria-label={name} style={{ maxWidth: '22rem', ...style }}>
+    <Flex
+      ref={container}
+      direction="column"
+      gap="2"
+      role="group"
+      aria-label={name}
+      style={{ maxWidth: '22rem', ...style }}
+    >
       <Flex direction="column" gap="2" className="below-header">
         <Text size="2" weight="bold">
           {title}
@@ -71,7 +88,11 @@ export default function PartialDateField({ title, name, entry, problem, onChange
             </div>
             <div style={{ flex: '2 1 7rem', minWidth: 0 }}>
               <Field label="Month">
-                <select className="native" value={entry.month} onChange={(event) => onChange({ ...entry, month: event.target.value })}>
+                <select
+                  className="native"
+                  value={entry.month}
+                  onChange={(event) => onChange({ ...entry, month: event.target.value })}
+                >
                   <option value="">Not sure</option>
                   {MONTHS.map((month, index) => (
                     <option key={month} value={String(index + 1).padStart(2, '0')}>

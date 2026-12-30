@@ -76,12 +76,7 @@ describe.skipIf(!localUrl)('createDb when the database closes a connection (live
     await vi.waitFor(() => expect(closedPids).toContain(pid));
   }
 
-  async function cutDuringQuery(
-    executor: Kysely<any>,
-    pid: number,
-    cut: () => unknown,
-    reason: string,
-  ): Promise<void> {
+  async function cutDuringQuery(executor: Kysely<any>, pid: number, cut: () => unknown, reason: string): Promise<void> {
     const query = sql`select pg_sleep(10)`.execute(executor);
     const rejected = expect(query).rejects.toThrow(reason);
 

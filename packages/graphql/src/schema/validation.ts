@@ -137,7 +137,8 @@ export function requirePercent(percent: number): number {
 export function requireMoveState(input: typeof MoveStateInput.$inferInput): MoveState {
   const currentPercent = input.currentPercent == null ? null : requirePercent(input.currentPercent);
   const currentPage = input.currentPage ?? null;
-  if (currentPage !== null && (currentPage < 0 || currentPage > MAX_PAGE)) throw badInput(`Page must be 0 to ${MAX_PAGE}`);
+  if (currentPage !== null && (currentPage < 0 || currentPage > MAX_PAGE))
+    throw badInput(`Page must be 0 to ${MAX_PAGE}`);
   if (input.reads.length > MAX_READS) throw badInput(`A book can have at most ${MAX_READS} reads`);
   return {
     shelf: input.shelf,

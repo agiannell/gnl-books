@@ -19,7 +19,12 @@ describe.skipIf(!endpoint && !localUrl)('attemptParentUnlock (live)', () => {
 
   async function newFamily() {
     const sub = `test-${randomUUID()}`;
-    const family = await bootstrapFamily(db, { cognitoSub: sub, familyName: 'Unlock Test', parentName: 'Pat', pin: RIGHT });
+    const family = await bootstrapFamily(db, {
+      cognitoSub: sub,
+      familyName: 'Unlock Test',
+      parentName: 'Pat',
+      pin: RIGHT,
+    });
     created.push({ familyId: family.id, sub });
     return family.id;
   }
@@ -105,10 +110,19 @@ describe.skipIf(!endpoint && !localUrl)('attemptParentUnlock (live)', () => {
     const during = await attemptParentUnlock(db, familyId, RIGHT, () => new Date(start.getTime() + 60_000));
     expect(during).toMatchObject({ ok: false, reason: 'locked' });
 
-    const after = await attemptParentUnlock(db, familyId, RIGHT, () => new Date(start.getTime() + LOCKOUT_DURATIONS_MS[0]! + 1000));
+    const after = await attemptParentUnlock(
+      db,
+      familyId,
+      RIGHT,
+      () => new Date(start.getTime() + LOCKOUT_DURATIONS_MS[0]! + 1000),
+    );
     expect(after).toEqual({ ok: true });
 
-    const row = await db.selectFrom('families').select(['failed_pin_attempts', 'pin_locked_until', 'pin_lockouts_in_a_row']).where('id', '=', familyId).executeTakeFirstOrThrow();
+    const row = await db
+      .selectFrom('families')
+      .select(['failed_pin_attempts', 'pin_locked_until', 'pin_lockouts_in_a_row'])
+      .where('id', '=', familyId)
+      .executeTakeFirstOrThrow();
     expect(row).toEqual({ failed_pin_attempts: 0, pin_locked_until: null, pin_lockouts_in_a_row: 0 });
   });
 
@@ -121,7 +135,11 @@ describe.skipIf(!endpoint && !localUrl)('attemptParentUnlock (live)', () => {
     for (let i = 1; i < MAX_PIN_ATTEMPTS; i++) await attemptParentUnlock(db, familyId, WRONG, () => later);
     const second = await attemptParentUnlock(db, familyId, WRONG, () => later);
 
-    expect(second).toEqual({ ok: false, reason: 'locked', until: new Date(later.getTime() + LOCKOUT_DURATIONS_MS[1]!) });
+    expect(second).toEqual({
+      ok: false,
+      reason: 'locked',
+      until: new Date(later.getTime() + LOCKOUT_DURATIONS_MS[1]!),
+    });
   });
 
   it('reports an unknown family as an error, not as a wrong PIN', async () => {

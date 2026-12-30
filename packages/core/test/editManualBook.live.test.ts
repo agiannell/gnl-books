@@ -13,7 +13,12 @@ describe.skipIf(!endpoint && !localUrl)('editing a book entered by hand (live)',
   const bookIds: string[] = [];
 
   const newFamily = async () => {
-    const family = await bootstrapFamily(db, { cognitoSub: `test-${randomUUID()}`, familyName: 'Test Family', parentName: 'Pat', pin: '4821' });
+    const family = await bootstrapFamily(db, {
+      cognitoSub: `test-${randomUUID()}`,
+      familyName: 'Test Family',
+      parentName: 'Pat',
+      pin: '4821',
+    });
     familyIds.push(family.id);
     const [parent] = await listProfiles(db, family.id);
     return { familyId: family.id, readerId: parent!.id };
@@ -60,7 +65,9 @@ describe.skipIf(!endpoint && !localUrl)('editing a book entered by hand (live)',
   it('replaces the details, and stores null for each one emptied', async () => {
     const bookId = await newBook();
     await addToShelf(db, ours.familyId, ours.readerId, bookId, 'to-read');
-    await expect(editManualBook(db, ours.familyId, bookId, { title: 'Our Magazine', authors: ['Sam', 'Ann'] })).resolves.toBe(true);
+    await expect(
+      editManualBook(db, ours.familyId, bookId, { title: 'Our Magazine', authors: ['Sam', 'Ann'] }),
+    ).resolves.toBe(true);
     expect(await getBook(db, bookId)).toMatchObject({
       title: 'Our Magazine',
       authors: ['Sam', 'Ann'],
@@ -77,7 +84,12 @@ describe.skipIf(!endpoint && !localUrl)('editing a book entered by hand (live)',
     await addToShelf(db, ours.familyId, ours.readerId, bookId, 'to-read');
     await editManualBook(db, ours.familyId, bookId, { title: 'T', authors: ['A'] });
     expect(await getBook(db, bookId)).toMatchObject({ isbn13: '9780545581608', isbn10: '080442957X' });
-    await editManualBook(db, ours.familyId, bookId, { title: 'T', authors: ['A'], isbn13: '9781338741070', isbn10: '1338741071' });
+    await editManualBook(db, ours.familyId, bookId, {
+      title: 'T',
+      authors: ['A'],
+      isbn13: '9781338741070',
+      isbn10: '1338741071',
+    });
     expect(await getBook(db, bookId)).toMatchObject({ isbn13: '9781338741070', isbn10: '1338741071' });
   });
 
@@ -98,7 +110,9 @@ describe.skipIf(!endpoint && !localUrl)('editing a book entered by hand (live)',
   };
 
   it('refuses a catalog book on our shelf', async () => {
-    const bookId = track(await cacheHardcoverBook(db, { sourceId: `test-${randomUUID()}`, title: 'Dog Man', authors: ['Dav'] }));
+    const bookId = track(
+      await cacheHardcoverBook(db, { sourceId: `test-${randomUUID()}`, title: 'Dog Man', authors: ['Dav'] }),
+    );
     await addToShelf(db, ours.familyId, ours.readerId, bookId, 'to-read');
     await refused(bookId);
   });

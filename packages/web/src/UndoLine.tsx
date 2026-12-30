@@ -5,9 +5,16 @@ import { Alert, Confirmation } from './ui.tsx';
 import { useHeldPosition } from './useHeldPosition.ts';
 import type { Undo } from './useUndo.ts';
 
-export default function UndoLine({ message, undo, onPress = () => void undo?.undo(), reserved, wraps }: {
+export default function UndoLine({
+  message,
+  undo,
+  onPress = () => void undo?.undo(),
+  reserved,
+  wraps,
+}: {
   message: string | null;
-  undo: (Pick<Undo, 'offered' | 'available' | 'undoing' | 'undone' | 'problem'> & { undo: () => Promise<unknown> }) | null;
+  undo:
+    (Pick<Undo, 'offered' | 'available' | 'undoing' | 'undone' | 'problem'> & { undo: () => Promise<unknown> }) | null;
   onPress?: (() => void) | undefined;
   reserved?: boolean;
   wraps?: boolean;
@@ -44,6 +51,7 @@ export default function UndoLine({ message, undo, onPress = () => void undo?.und
               if (undo.undoing) return;
               focusClicked(event);
               // What is said next can be shorter, and the line must not shrink under what is below it.
+              // oxlint-disable-next-line react/immutability -- a DOM node from a ref, which the rule mistakes for state
               row.current!.style.minHeight = `${row.current!.getBoundingClientRect().height}px`;
               hold();
               onPress();

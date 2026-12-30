@@ -9,7 +9,7 @@ Workspace guide for `packages/web` (`@gnl-books/web`): the single-page app. Reac
 ```bash
 yarn workspace @gnl-books/web dev        # Vite on :5173 (strictPort: Cognito lists this exact callback URL)
 yarn workspace @gnl-books/web build      # tsc -b && vite build; from the root, `yarn build:web`
-yarn workspace @gnl-books/web lint       # oxlint (CI does not run it yet)
+yarn lint                                # from the repo root, before committing, with `yarn format`
 yarn workspace @gnl-books/web typecheck  # fails if queries.generated.ts is out of date, then tsc -b
 yarn test --project web                  # from the repo root (happy-dom + Testing Library); -t "name" or a path for one
 ```

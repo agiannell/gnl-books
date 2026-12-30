@@ -79,7 +79,8 @@ describe('the API client', () => {
         getAccessToken: async () => 'tok',
         getParentToken: () => parentToken,
         fetch: ((url: unknown, init?: RequestInit) => {
-          if (String(init?.body).includes('query Me')) parentTokens.push(new Headers(init?.headers).get('x-parent-token'));
+          if (String(init?.body).includes('query Me'))
+            parentTokens.push(new Headers(init?.headers).get('x-parent-token'));
           return api.fetch(url as string, init);
         }) as typeof fetch,
       });
@@ -121,7 +122,9 @@ describe('the API client', () => {
 
     it('is reported when the API answers a plain 401', async () => {
       const onUnauthenticated = vi.fn();
-      const api = fakeApi({ Me: () => new Response('Unauthorized', { status: 401, headers: { 'content-type': 'text/plain' } }) });
+      const api = fakeApi({
+        Me: () => new Response('Unauthorized', { status: 401, headers: { 'content-type': 'text/plain' } }),
+      });
       const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch, onUnauthenticated });
       await expect(client.query({ query: ME })).rejects.toThrow();
       expect(onUnauthenticated).toHaveBeenCalledTimes(1);
