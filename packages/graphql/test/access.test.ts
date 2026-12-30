@@ -76,7 +76,16 @@ async function request(init: { headers?: Record<string, string>; method?: string
       search: '',
       body: init.body,
     },
-    context: () => buildContext({ db: {} as Db, verifier, emails, parentTokens, books, authorization, parentToken: init.headers?.['x-parent-token'] }),
+    context: () =>
+      buildContext({
+        db: {} as Db,
+        verifier,
+        emails,
+        parentTokens,
+        books,
+        authorization,
+        parentToken: init.headers?.['x-parent-token'],
+      }),
   });
   return { status: res.status ?? 200, body: res.body.kind === 'complete' ? res.body.string : '' };
 }
@@ -88,34 +97,40 @@ describe('unauthenticated access', () => {
   it.each([
     ['a query', { query: '{ me { familyId } }' }],
     ['introspection', { query: '{ __schema { types { name } } }' }],
-    ['the bootstrap mutation', { query: 'mutation { createFamily(familyName: "x", parentName: "y", pin: "1234") { id } }' }],
+    [
+      'the bootstrap mutation',
+      { query: 'mutation { createFamily(familyName: "x", parentName: "y", pin: "1234") { id } }' },
+    ],
     ['a book search', { query: '{ searchBooks(query: "dog man") { title } }' }],
     ['a book import', { query: 'mutation { importBook(sourceId: "1") { id } }' }],
     ['the family’s date', { query: '{ family { today } }' }],
     ['what the family is reading', { query: '{ family { currentReads { book { title } } } }' }],
     ['a reader’s copy of a book', { query: '{ profile(id: "p") { entry(bookId: "b") { id } } }' }],
-    ['a book’s progress',{ query: '{ readingProgress(shelfEntryId: "e") { page } }' }],
+    ['a book’s progress', { query: '{ readingProgress(shelfEntryId: "e") { page } }' }],
     ['a profile lookup', { query: '{ profile(id: "p-1") { name } }' }],
     ['a profile creation', { query: 'mutation { createProfile(input: { name: "A" }) { id } }' }],
     ['rating a book', { query: 'mutation { rateBook(shelfEntryId: "e", rating: 5) { id } }' }],
     ['reviewing a book', { query: 'mutation { reviewBook(shelfEntryId: "e", review: "x") { id } }' }],
     ['logging progress', { query: 'mutation { logProgress(shelfEntryId: "e", pagesRead: 5, source: WEB) { id } }' }],
     ['adding a book by hand', { query: 'mutation { addManualBook(input: { title: "T", authors: ["A"] }) { id } }' }],
-    ['editing a book added by hand', { query: 'mutation { editManualBook(bookId: "b", input: { title: "T", authors: ["A"] }) { id } }' }],
+    [
+      'editing a book added by hand',
+      { query: 'mutation { editManualBook(bookId: "b", input: { title: "T", authors: ["A"] }) { id } }' },
+    ],
     ['looking up a book', { query: '{ book(id: "b") { title } }' }],
     ['removing a goal', { query: 'mutation { removeGoal(profileId: "p", year: 2026) }' }],
     ['changing a look', { query: 'mutation { updateProfileLook(profileId: "p") { id } }' }],
     ['renaming a profile', { query: 'mutation { renameProfile(profileId: "p", name: "A") { id } }' }],
     ['editing a profile', { query: 'mutation { editProfile(profileId: "p", name: "A", isParent: true) { id } }' }],
-    ['deleting a profile',{ query: 'mutation { deleteProfile(profileId: "p") }' }],
+    ['deleting a profile', { query: 'mutation { deleteProfile(profileId: "p") }' }],
     ['setting the time zone', { query: 'mutation { setTimezone(timezone: "UTC") { id } }' }],
-    ['exporting a shelf',{ query: 'mutation { exportGoodreadsCsv(profileId: "p") }' }],
+    ['exporting a shelf', { query: 'mutation { exportGoodreadsCsv(profileId: "p") }' }],
     ['removing a book from a shelf', { query: 'mutation { removeFromShelf(shelfEntryId: "e") }' }],
     ['undoing a removal', { query: 'mutation { undoRemoval(profileId: "p", bookId: "b", shelfEntryId: "e") { id } }' }],
     ['asking whether a join request was denied', { query: '{ joinRequestDenied }' }],
     ['asking when a join request runs out', { query: '{ joinRequestExpiresAt }' }],
     ['asking how many want to join', { query: '{ family { joinRequestCount } }' }],
-    ['asking to join a family', {query: 'mutation { requestToJoin(parentEmail: "p@example.test") }' }],
+    ['asking to join a family', { query: 'mutation { requestToJoin(parentEmail: "p@example.test") }' }],
     ['approving a join request', { query: 'mutation { approveJoinRequest(requestId: "r") }' }],
     ['denying a join request', { query: 'mutation { denyJoinRequest(requestId: "r") }' }],
     ['setting a goal', { query: 'mutation { setGoal(profileId: "p", year: 2026, target: 5) { year } }' }],
@@ -124,13 +139,19 @@ describe('unauthenticated access', () => {
     ['changing the reading dates', { query: 'mutation { setReadingDates(shelfEntryId: "e") { id } }' }],
     ['reading a book again', { query: 'mutation { readAgain(shelfEntryId: "e") { id } }' }],
     ['stopping reading a book again', { query: 'mutation { stopReadingAgain(shelfEntryId: "e") { id } }' }],
-    ['undoing a move', { query: 'mutation { undoMove(shelfEntryId: "e", before: { shelf: READ, reads: [] }, after: { shelf: TO_READ, reads: [] }) { id } }' }],
+    [
+      'undoing a move',
+      {
+        query:
+          'mutation { undoMove(shelfEntryId: "e", before: { shelf: READ, reads: [] }, after: { shelf: TO_READ, reads: [] }) { id } }',
+      },
+    ],
     ['adding a past read', { query: 'mutation { addRead(shelfEntryId: "e") { id } }' }],
     ['changing a read’s dates', { query: 'mutation { setReadDates(readId: "r") { id } }' }],
     ['removing a read', { query: 'mutation { removeRead(readId: "r") { id } }' }],
     ['listing the adults', { query: '{ family { adults { email } } }' }],
     ['removing an adult', { query: 'mutation { removeAdult(accountId: "a") }' }],
-    ['shelving a book',{ query: 'mutation { addToShelf(profileId: "p", bookId: "b", shelf: READ) { id } }' }],
+    ['shelving a book', { query: 'mutation { addToShelf(profileId: "p", bookId: "b", shelf: READ) { id } }' }],
   ])('refuses %s with a 401 and no data', async (_name, body) => {
     catalogCalls.mockClear();
     const res = await request({ body });
@@ -267,8 +288,8 @@ describe('after an adult is removed from the family', () => {
   }
 
   const codeFor = async (query: string, headers: Record<string, string>) =>
-    JSON.parse((await request({ headers: { authorization: 'Bearer good', ...headers }, body: { query } })).body).errors?.[0]
-      ?.extensions?.code;
+    JSON.parse((await request({ headers: { authorization: 'Bearer good', ...headers }, body: { query } })).body)
+      .errors?.[0]?.extensions?.code;
 
   it('refuses their next request for the family', async () => {
     await removedAfterUnlocking();

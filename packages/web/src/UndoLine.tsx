@@ -5,9 +5,16 @@ import { Alert, Confirmation } from './ui.tsx';
 import { useHeldPosition } from './useHeldPosition.ts';
 import type { Undo } from './useUndo.ts';
 
-export default function UndoLine({ message, undo, onPress = () => void undo?.undo(), reserved, wraps }: {
+export default function UndoLine({
+  message,
+  undo,
+  onPress = () => void undo?.undo(),
+  reserved,
+  wraps,
+}: {
   message: string | null;
-  undo: (Pick<Undo, 'offered' | 'available' | 'undoing' | 'undone' | 'problem'> & { undo: () => Promise<unknown> }) | null;
+  undo:
+    (Pick<Undo, 'offered' | 'available' | 'undoing' | 'undone' | 'problem'> & { undo: () => Promise<unknown> }) | null;
   onPress?: (() => void) | undefined;
   reserved?: boolean;
   wraps?: boolean;

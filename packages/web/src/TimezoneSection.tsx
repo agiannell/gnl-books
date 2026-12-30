@@ -79,7 +79,9 @@ function Picker({ saved, query, onQuery }: PickerProps) {
 
   const [asking, setAsking] = useState<{ from: string; to: string } | null>(null);
   if (asking && (asking.from !== savedPlace.zone || asking.to !== chosen)) setAsking(null);
-  useFocusAfterQuestion(asking !== null, () => (saveButton.current?.disabled ? savedSentence.current : saveButton.current));
+  useFocusAfterQuestion(asking !== null, () =>
+    saveButton.current?.disabled ? savedSentence.current : saveButton.current,
+  );
 
   function keep() {
     setProblem(null);

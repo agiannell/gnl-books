@@ -31,8 +31,7 @@ builder.queryFields((t) => ({
   // families. Always false once there is a family, without looking. A root field of its own rather
   // than part of `me`, because `me` has no id for the client cache to merge a second query into.
   joinRequestDenied: t.boolean({
-    resolve: (_root, _args, ctx) =>
-      ctx.familyId === null ? wasJoinRequestDenied(ctx.db, ctx.cognitoSub) : false,
+    resolve: (_root, _args, ctx) => (ctx.familyId === null ? wasJoinRequestDenied(ctx.db, ctx.cognitoSub) : false),
   }),
   joinRequestExpiresAt: t.string({
     nullable: true,

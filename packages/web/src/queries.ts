@@ -110,4 +110,7 @@ export type SearchHit = SearchBooksQuery['searchBooks'][number];
 
 export type GoalSummary = SetGoalMutation['setGoal'];
 
-export type SavedEntry = Pick<AddToShelfMutation['addToShelf'], 'id' | 'shelf' | 'dateRead' | 'readCount' | 'reads' | 'rating'>;
+export type SavedEntry = Pick<
+  AddToShelfMutation['addToShelf'],
+  'id' | 'shelf' | 'dateRead' | 'readCount' | 'reads' | 'rating'
+>;

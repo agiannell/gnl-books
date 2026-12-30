@@ -45,7 +45,10 @@ const shownRating = (item: ShelfItem) => (item.shelf === 'READ' ? item.rating : 
 
 type Comparison = (a: ShelfItem, b: ShelfItem) => number;
 
-function missingLast<Value>(valueOf: (item: ShelfItem) => Value | null, compare: (a: Value, b: Value) => number): Comparison {
+function missingLast<Value>(
+  valueOf: (item: ShelfItem) => Value | null,
+  compare: (a: Value, b: Value) => number,
+): Comparison {
   return (a, b) => {
     const [left, right] = [valueOf(a), valueOf(b)];
     if (left === null || right === null) return Number(left === null) - Number(right === null);

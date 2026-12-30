@@ -80,7 +80,10 @@ export function worthShowing(hits: unknown[], query: string): unknown[] {
   const authors = new Set(strong.map(primaryAuthor).filter(Boolean));
   const series = new Set(strong.flatMap(seriesOf));
   const related = (hit: unknown) =>
-    strong.length === 0 || !isRecord(hit) || authors.has(primaryAuthor(hit)) || seriesOf(hit).some((name) => series.has(name));
+    strong.length === 0 ||
+    !isRecord(hit) ||
+    authors.has(primaryAuthor(hit)) ||
+    seriesOf(hit).some((name) => series.has(name));
 
   const strongSet = new Set(strong);
   const byReaders = (a: unknown, b: unknown) => (readersOf(b) ?? -1) - (readersOf(a) ?? -1);

@@ -19,7 +19,13 @@ export default function ColorChooser() {
       <Flex direction={{ initial: 'column', xs: 'row' }} gapX="5">
         {CHOICES.map(({ value, label }) => (
           <Text as="label" size="3" key={value}>
-            <input type="radio" name={name} value={value} checked={chosen === value} onChange={() => chooseColors(value)} />
+            <input
+              type="radio"
+              name={name}
+              value={value}
+              checked={chosen === value}
+              onChange={() => chooseColors(value)}
+            />
             {label}
           </Text>
         ))}

@@ -15,7 +15,13 @@ const zone = (timezone: string) => ({ data: { family: { __typename: 'Family', id
 const saved = (timezone: string) => ({ data: { setTimezone: { __typename: 'Family', id: 'f-1', timezone } } });
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const renewed = () => ({
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
+  data: {
+    renewParentUnlock: {
+      __typename: 'ParentUnlock',
+      token: 'parent',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    },
+  },
 });
 
 const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
@@ -29,7 +35,11 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
   });
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: Date.now() + 3_600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/settings'] });
   render(
     <ApolloProvider client={client}>
@@ -56,7 +66,8 @@ const count = (s: Section) => s.getByRole('status').textContent;
 const saveButton = (s: Section) => s.getByRole('button', { name: /^Save time zone/ }) as HTMLButtonElement;
 const sent = (api: ReturnType<typeof fakeApi>) =>
   api.calls.flatMap((call, i) => (call.operationName === 'SetTimezone' ? [api.variables[i]] : []));
-const calls = (api: ReturnType<typeof fakeApi>, name: string) => api.calls.filter((c) => c.operationName === name).length;
+const calls = (api: ReturnType<typeof fakeApi>, name: string) =>
+  api.calls.filter((c) => c.operationName === name).length;
 
 async function choose(user: ReturnType<typeof userEvent.setup>, s: Section, query: string, name: string) {
   await user.type(searchBox(s), query);
@@ -254,7 +265,10 @@ describe('the time zone section of the settings', () => {
   it('sends one save however often the button is pressed', async () => {
     let release: (value: unknown) => void = () => {};
     const held = new Promise((resolve) => (release = resolve));
-    const api = renderSettings({ SettingsTimezone: [zone('America/Chicago'), zone('Europe/Paris')], SetTimezone: () => held });
+    const api = renderSettings({
+      SettingsTimezone: [zone('America/Chicago'), zone('Europe/Paris')],
+      SetTimezone: () => held,
+    });
     const user = userEvent.setup();
     const s = await loaded();
     await choose(user, s, 'paris', 'Paris Europe');
@@ -447,7 +461,10 @@ describe('the time zone section of the settings', () => {
 
   it('does not scroll the page on saving a zone chosen with the search box empty', async () => {
     vi.stubEnv('TZ', 'Asia/Tokyo');
-    renderSettings({ SettingsTimezone: [zone('America/Chicago'), zone('Asia/Tokyo')], SetTimezone: saved('Asia/Tokyo') });
+    renderSettings({
+      SettingsTimezone: [zone('America/Chicago'), zone('Asia/Tokyo')],
+      SetTimezone: saved('Asia/Tokyo'),
+    });
     const user = userEvent.setup();
     const s = await loaded();
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
@@ -475,7 +492,9 @@ describe('the time zone section of the settings', () => {
       const api = renderSettings({ SettingsTimezone: zone('America/Chicago') });
       const user = userEvent.setup();
       const s = await loaded();
-      expect(s.getByText(/This device is set to/).textContent).toBe('This device is set to Tokyo (Japan Standard Time).');
+      expect(s.getByText(/This device is set to/).textContent).toBe(
+        'This device is set to Tokyo (Japan Standard Time).',
+      );
       const use = s.getByRole('button', { name: 'Use Tokyo' });
       expect(use.compareDocumentPosition(searchBox(s)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       await user.click(use);

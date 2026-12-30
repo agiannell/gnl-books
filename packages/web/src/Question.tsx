@@ -3,7 +3,17 @@ import { useEffect, useId, useRef } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
 import { DOUBLE_PRESS_MS, pageJustMoved, scrollWithinSight } from './scrollWithinSight.ts';
 
-export default function Question({ question, yes, no, about, busy = false, yesUnavailable = false, danger = false, onYes, onNo }: {
+export default function Question({
+  question,
+  yes,
+  no,
+  about,
+  busy = false,
+  yesUnavailable = false,
+  danger = false,
+  onYes,
+  onNo,
+}: {
   question: string;
   yes: string;
   no: string;

@@ -18,10 +18,16 @@ function typeChecks() {
 
   // jsonb columns are written as JSON text and read back as parsed arrays.
   db.insertInto('books').values({ id: 'a', source: 'manual', title: 'T', authors: JSON.stringify(['A']) });
-  db.selectFrom('books').select('authors').executeTakeFirstOrThrow().then((row) => row.authors.map((a) => a.toUpperCase()));
+  db.selectFrom('books')
+    .select('authors')
+    .executeTakeFirstOrThrow()
+    .then((row) => row.authors.map((a) => a.toUpperCase()));
 
   // date columns are plain strings, matching `typeParsers`.
-  db.selectFrom('shelf_entries').select('date_added').executeTakeFirstOrThrow().then((row) => row.date_added.slice(0, 4));
+  db.selectFrom('shelf_entries')
+    .select('date_added')
+    .executeTakeFirstOrThrow()
+    .then((row) => row.date_added.slice(0, 4));
 
   // @ts-expect-error not a Goodreads Exclusive Shelf value
   db.insertInto('shelf_entries').values({ id: 'a', profile_id: 'b', book_id: 'c', shelf: 'finished' });

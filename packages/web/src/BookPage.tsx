@@ -257,13 +257,20 @@ const PROGRESS_KINDS = {
   },
 } as const;
 
-function Progress({ entry, inTurn, headingRef }: {
+function Progress({
+  entry,
+  inTurn,
+  headingRef,
+}: {
   entry: BookPageEntry;
   inTurn: InTurn;
   headingRef: Ref<HTMLHeadingElement>;
 }) {
   // No kind until the reader types or switches, so that a newer answer can still change what it opens on.
-  const [field, setField] = useState<{ kind: keyof typeof PROGRESS_KINDS | null; text: string }>({ kind: null, text: '' });
+  const [field, setField] = useState<{ kind: keyof typeof PROGRESS_KINDS | null; text: string }>({
+    kind: null,
+    text: '',
+  });
   const [savesMade, setSavesMade] = useState(0);
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const { sending, saved, problem, save, forget, refuse } = useSave<string>(inTurn);
@@ -298,7 +305,13 @@ function Progress({ entry, inTurn, headingRef }: {
 
   return (
     <Panel id="progress-heading" title="Progress" headingRef={headingRef}>
-      <PageProgress page={entry.currentPage} percent={entry.currentPercent} pageCount={entry.book.pages} as="p" size="3" />
+      <PageProgress
+        page={entry.currentPage}
+        percent={entry.currentPercent}
+        pageCount={entry.book.pages}
+        as="p"
+        size="3"
+      />
       <form onSubmit={(event) => void submit(event)}>
         <Flex direction="column" gap="3" align="start">
           <Flex gap="3" align="end" wrap="wrap" width="100%">
@@ -347,7 +360,10 @@ function Progress({ entry, inTurn, headingRef }: {
   );
 }
 
-function Finish({ finish, busy }: {
+function Finish({
+  finish,
+  busy,
+}: {
   finish: (dateRead: string | null, reportFailure: (message: string) => void) => Promise<boolean>;
   busy: boolean;
 }) {
@@ -409,7 +425,13 @@ function Finish({ finish, busy }: {
   );
 }
 
-function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
+function EditDates({
+  entry,
+  profileId,
+  edit,
+  busy,
+  onFinishDateSaved,
+}: {
   entry: BookPageEntry;
   profileId: string;
   edit: Edit;
@@ -429,7 +451,10 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
     };
     return read
       ? edit({ mutation: SET_READ_DATES, variables: { readId: read.id, ...changes }, ...onSaved }, reportFailure)
-      : edit({ mutation: SET_READING_DATES, variables: { shelfEntryId: entry.id, ...changes }, ...onSaved }, reportFailure);
+      : edit(
+          { mutation: SET_READING_DATES, variables: { shelfEntryId: entry.id, ...changes }, ...onSaved },
+          reportFailure,
+        );
   }
 
   return (
@@ -445,14 +470,30 @@ function EditDates({ entry, profileId, edit, busy, onFinishDateSaved }: {
   );
 }
 
-function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, confirmation, undo, onMoved, onAsk }: {
+function Move({
+  entry,
+  move,
+  readAgain,
+  showReads,
+  headingRef,
+  busy,
+  answered,
+  confirmation,
+  undo,
+  onMoved,
+  onAsk,
+}: {
   entry: BookPageEntry;
   confirmation: string | null;
   undo: Undo | null;
   onMoved: (shelf: ShelfName) => void;
   onAsk: () => void;
   /** Resolves to whether the panel has a move to confirm, as `readAgain` does. */
-  move: (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => Promise<boolean>;
+  move: (
+    shelf: ShelfName,
+    reportFailure: (message: string) => void,
+    finishedOn?: ReturnType<typeof finishVariables>,
+  ) => Promise<boolean>;
   readAgain: (reportFailure: (message: string) => void) => Promise<boolean>;
   showReads: () => void;
   headingRef: Ref<HTMLHeadingElement>;
@@ -475,7 +516,8 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
   const { row: shelfButtons, hold } = useHeldPosition<HTMLDivElement>(!busy);
   const question = confirming && moveQuestion(entry.shelf, confirming, entry);
   const notice = keptFrom && keptOnReadNotice(entry.shelf, keptFrom, entry.reads.length);
-  const asksFirst = (shelf: ShelfName) => entry.shelf === 'READ' && !keptOnReadNotice(entry.shelf, shelf, entry.reads.length);
+  const asksFirst = (shelf: ShelfName) =>
+    entry.shelf === 'READ' && !keptOnReadNotice(entry.shelf, shelf, entry.reads.length);
 
   useEffect(() => {
     if (keptFrom) focusBelowHeader(showReadsButton.current);
@@ -540,7 +582,10 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
     setAsking(false);
     // The question is about to go; keep focus here without scrolling the page.
     shelfButtons.current?.focus({ preventScroll: true });
-    void confirmMove('READ', move('READ', (message) => reportFinishFailure(answer, message), finishVariables(answer)));
+    void confirmMove(
+      'READ',
+      move('READ', (message) => reportFinishFailure(answer, message), finishVariables(answer)),
+    );
   }
 
   function reportFinishFailure(answer: FinishAnswer, message: string) {
@@ -583,7 +628,13 @@ function Move({ entry, move, readAgain, showReads, headingRef, busy, answered, c
         ))}
       </Flex>
       {asking && (
-        <FinishQuestion firstChoice={firstChoice} refused={refused} disabled={busy} onAnswer={finish} onCancel={cancel} />
+        <FinishQuestion
+          firstChoice={firstChoice}
+          refused={refused}
+          disabled={busy}
+          onAnswer={finish}
+          onCancel={cancel}
+        />
       )}
       {confirming && question && (
         <div {...trackFocus}>
@@ -695,7 +746,11 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const seriesText = seriesLabel(book);
   const readSeveralTimes = entry.shelf === 'READ' && entry.reads.length > 1;
   const readingAgain = entry.shelf === 'CURRENTLY_READING' && entry.reads.length > 0;
-  const move = async (shelf: ShelfName, reportFailure: (message: string) => void, finishedOn?: ReturnType<typeof finishVariables>) => {
+  const move = async (
+    shelf: ShelfName,
+    reportFailure: (message: string) => void,
+    finishedOn?: ReturnType<typeof finishVariables>,
+  ) => {
     setKeptHeight(null);
     forgetMove();
     let cardShown = false;

@@ -35,8 +35,7 @@ export const builder = new SchemaBuilder<{
     }),
     // Without this a refused field is reported as INTERNAL_SERVER_ERROR, which
     // a client cannot tell apart from the server breaking.
-    unauthorizedError: () =>
-      new GraphQLError('Not authorized', { extensions: { code: 'FORBIDDEN' } }),
+    unauthorizedError: () => new GraphQLError('Not authorized', { extensions: { code: 'FORBIDDEN' } }),
   },
 });
 

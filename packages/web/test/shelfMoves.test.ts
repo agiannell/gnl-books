@@ -19,8 +19,12 @@ describe('moveQuestion', () => {
   });
 
   it('warns that a book moved off Read no longer counts as read', () => {
-    expect(moveQuestion('READ', 'TO_READ', once)).toBe('Move it from Read to Want to read? It won’t count as read any more.');
-    expect(moveQuestion('READ', 'CURRENTLY_READING', once)).toBe('Move it from Read to Reading now? It won’t count as read any more.');
+    expect(moveQuestion('READ', 'TO_READ', once)).toBe(
+      'Move it from Read to Want to read? It won’t count as read any more.',
+    );
+    expect(moveQuestion('READ', 'CURRENTLY_READING', once)).toBe(
+      'Move it from Read to Reading now? It won’t count as read any more.',
+    );
   });
 
   it('names the finish date that will be removed', () => {
@@ -28,7 +32,6 @@ describe('moveQuestion', () => {
       'Move it from Read to Want to read? It won’t count as read any more, and its finish date, Feb 14, 2026, will be removed.',
     );
   });
-
 });
 
 describe('keptOnReadNotice', () => {

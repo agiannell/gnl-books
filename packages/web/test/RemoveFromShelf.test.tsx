@@ -13,7 +13,9 @@ vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
 
 const future = () => Date.now() + 600_000;
 const renewed = () => ({
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() } },
+  data: {
+    renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() },
+  },
 });
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0], options: { unlocked?: boolean } = {}) => {
@@ -83,11 +85,14 @@ const bookPage = (onShelf: ReturnType<typeof entry> | null) => ({
 });
 const removed = { data: { removeFromShelf: true } };
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
-const unlockReply = { data: { unlockParent: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() } } };
+const unlockReply = {
+  data: { unlockParent: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(future()).toISOString() } },
+};
 const PATH = '/p/p-2/book/b-1';
 
 const card = async () => within(await screen.findByRole('region', { name: 'Remove from shelf' }));
-const operations = (r: ReturnType<typeof renderAt>) => r.api.calls.map((c) => c.operationName).filter((n) => n !== 'RenewParentUnlock');
+const operations = (r: ReturnType<typeof renderAt>) =>
+  r.api.calls.map((c) => c.operationName).filter((n) => n !== 'RenewParentUnlock');
 
 describe('removing a book from a shelf', () => {
   describe('while the app is locked', () => {
@@ -199,7 +204,9 @@ describe('removing a book from a shelf', () => {
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
       await screen.findByRole('heading', { name: 'Sam' });
-      expect(r.api.variables[r.api.calls.findIndex((x) => x.operationName === 'RemoveFromShelf')]).toEqual({ shelfEntryId: 'e-2' });
+      expect(r.api.variables[r.api.calls.findIndex((x) => x.operationName === 'RemoveFromShelf')]).toEqual({
+        shelfEntryId: 'e-2',
+      });
       expect(await screen.findByRole('link', { name: 'Dog Man' })).toBeTruthy();
       expect(screen.queryByRole('link', { name: 'Cat Kid' })).toBeNull();
     });
@@ -284,7 +291,11 @@ describe('removing a book from a shelf', () => {
     it('shows the API’s reason and stays on the book, with the question still open to try again', async () => {
       const r = renderAt(
         PATH,
-        { BookPage: bookPage(entry()), ProfilePage: profile([]), RemoveFromShelf: [failure('Shelf entry not found'), removed] },
+        {
+          BookPage: bookPage(entry()),
+          ProfilePage: profile([]),
+          RemoveFromShelf: [failure('Shelf entry not found'), removed],
+        },
         { unlocked: true },
       );
       const user = userEvent.setup();

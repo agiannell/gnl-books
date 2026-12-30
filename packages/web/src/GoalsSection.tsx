@@ -19,7 +19,16 @@ const books = (count: number) => `${count} ${count === 1 ? 'book' : 'books'}`;
 
 const goalKey = ({ id, goal }: Reader, year: number | null) => `${id}-${year}-${goal?.target ?? 'none'}`;
 
-function GoalForm({ profileId, name, year, goal, edit, busy, onSaving, children }: {
+function GoalForm({
+  profileId,
+  name,
+  year,
+  goal,
+  edit,
+  busy,
+  onSaving,
+  children,
+}: {
   profileId: string;
   name: string;
   year: number;
@@ -50,7 +59,12 @@ function GoalForm({ profileId, name, year, goal, edit, busy, onSaving, children 
       <Flex gap="3" align="end" wrap="wrap">
         <div style={{ flex: '1 1 10rem' }}>
           <Field label={`Books to read in ${year} for ${name}`}>
-            <TextField.Root size="3" value={text} inputMode="numeric" onChange={(event) => setText(event.target.value)} />
+            <TextField.Root
+              size="3"
+              value={text}
+              inputMode="numeric"
+              onChange={(event) => setText(event.target.value)}
+            />
           </Field>
         </div>
         <Button type="submit" size="3" disabled={busy}>
@@ -67,7 +81,15 @@ function GoalForm({ profileId, name, year, goal, edit, busy, onSaving, children 
   );
 }
 
-function Goal({ reader, year, edit, busy, problem, onClearProblem, onRemove }: {
+function Goal({
+  reader,
+  year,
+  edit,
+  busy,
+  problem,
+  onClearProblem,
+  onRemove,
+}: {
   reader: Reader;
   year: number;
   edit: Edit;
@@ -173,7 +195,9 @@ export default function GoalsSection() {
           ? {
               family: {
                 ...saved.family,
-                profiles: saved.family.profiles.map((reader) => (reader.id === profileId ? { ...reader, goal: null } : reader)),
+                profiles: saved.family.profiles.map((reader) =>
+                  reader.id === profileId ? { ...reader, goal: null } : reader,
+                ),
               },
             }
           : undefined,
@@ -187,13 +211,23 @@ export default function GoalsSection() {
   return (
     <Panel id="goals-heading" title="Reading goals" headingRef={heading}>
       <Flex align="center" gap="3" wrap="wrap">
-        <Button type="button" variant="soft" disabled={year === null || year <= MIN_GOAL_YEAR} onClick={() => setPickedYear(year! - 1)}>
+        <Button
+          type="button"
+          variant="soft"
+          disabled={year === null || year <= MIN_GOAL_YEAR}
+          onClick={() => setPickedYear(year! - 1)}
+        >
           Earlier year
         </Button>
         <Text size="5">
           <Strong>{year}</Strong>
         </Text>
-        <Button type="button" variant="soft" disabled={year === null || year >= MAX_GOAL_YEAR} onClick={() => setPickedYear(year! + 1)}>
+        <Button
+          type="button"
+          variant="soft"
+          disabled={year === null || year >= MAX_GOAL_YEAR}
+          onClick={() => setPickedYear(year! + 1)}
+        >
           Later year
         </Button>
       </Flex>

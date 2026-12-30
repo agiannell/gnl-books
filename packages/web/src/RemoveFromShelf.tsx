@@ -68,14 +68,18 @@ export default function RemoveFromShelf({
     <Panel id="remove-heading" title="Remove from shelf">
       {!unlocked ? (
         <Flex direction="column" gap="3" align="start">
-          <Text color="gray">Only a parent can take a book off a shelf. Unlock in Settings, then come back to this page.</Text>
+          <Text color="gray">
+            Only a parent can take a book off a shelf. Unlock in Settings, then come back to this page.
+          </Text>
           <Button asChild variant="soft" color="gray" size="3">
             <Link to="/settings">Go to Settings</Link>
           </Button>
         </Flex>
       ) : (
         <Flex direction="column" gap="3" align="start">
-          <Text color="gray">Take this book off {readerName}’s shelf, with its rating, review and reading history.</Text>
+          <Text color="gray">
+            Take this book off {readerName}’s shelf, with its rating, review and reading history.
+          </Text>
           {/* Not `disabled`, which would drop the focus while the book is removed. */}
           <Button
             ref={removeButton}

@@ -142,7 +142,11 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
     const f = await finishedLongAgo();
     const before = await current(f);
     await undo(f, before, await moveTo(f, 'to-read'));
-    const rows = await db.selectFrom('reads').select(['id', 'date_started', 'date_read']).where('shelf_entry_id', '=', f.entry.id).execute();
+    const rows = await db
+      .selectFrom('reads')
+      .select(['id', 'date_started', 'date_read'])
+      .where('shelf_entry_id', '=', f.entry.id)
+      .execute();
     expect(rows).toEqual([{ id: before.reads[0]!.id, date_started: '2025-03-01', date_read: '2025-03-10' }]);
   });
 
@@ -186,7 +190,12 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
     expect(await undo(f, told, after)).toEqual(before);
   });
 
-  const refusedUnchanged = async (f: Shelved, before: MoveState, after: MoveState, error: new (...args: never[]) => Error) => {
+  const refusedUnchanged = async (
+    f: Shelved,
+    before: MoveState,
+    after: MoveState,
+    error: new (...args: never[]) => Error,
+  ) => {
     const entry = await current(f);
     await expect(undo(f, before, after)).rejects.toThrow(error);
     expect(await current(f)).toEqual(entry);
@@ -232,7 +241,9 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
 
     const outcomes = await Promise.allSettled([undo(f, before, after), undo(f, before, after)]);
     expect(outcomes.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
-    expect((outcomes.find(({ status }) => status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(ReadConflictError);
+    expect((outcomes.find(({ status }) => status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(
+      ReadConflictError,
+    );
     expect(await current(f)).toEqual(before);
   });
 
@@ -241,7 +252,9 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
     ['another family’s book with no read row', async () => (await shelved('read')).entry.id],
   ])('is refused when the id to write is that of %s', async (_name, otherEntry) => {
     const other = await otherEntry();
-    const taken = (await db.selectFrom('reads').select('id').where('shelf_entry_id', '=', other).executeTakeFirstOrThrow()).id;
+    const taken = (
+      await db.selectFrom('reads').select('id').where('shelf_entry_id', '=', other).executeTakeFirstOrThrow()
+    ).id;
     const f = await finishedLongAgo();
     const before = await current(f);
     const after = await moveTo(f, 'to-read');
@@ -275,9 +288,21 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
 
   it.each<[string, (before: ShelfEntry) => Partial<MoveState>, new (...args: never[]) => Error]>([
     ['a finish in the future', (b) => ({ reads: [{ ...b.reads[0]!, dateRead: FUTURE }] }), DateInFutureError],
-    ['a start in the future', (b) => ({ reads: [{ ...b.reads[0]!, dateStarted: FUTURE, dateRead: null }] }), DateInFutureError],
-    ['a start after the finish', (b) => ({ reads: [{ ...b.reads[0]!, dateStarted: '2025-04-01' }] }), StartAfterFinishError],
-    ['a start in the future off Read', () => ({ shelf: 'currently-reading', reads: [], dateStarted: FUTURE }), DateInFutureError],
+    [
+      'a start in the future',
+      (b) => ({ reads: [{ ...b.reads[0]!, dateStarted: FUTURE, dateRead: null }] }),
+      DateInFutureError,
+    ],
+    [
+      'a start after the finish',
+      (b) => ({ reads: [{ ...b.reads[0]!, dateStarted: '2025-04-01' }] }),
+      StartAfterFinishError,
+    ],
+    [
+      'a start in the future off Read',
+      () => ({ shelf: 'currently-reading', reads: [], dateStarted: FUTURE }),
+      DateInFutureError,
+    ],
     ['a page past the end', () => ({ currentPage: 121 }), ProgressRejectedError],
   ])('refuses to write %s', async (_name, told, error) => {
     const f = await finishedLongAgo();
@@ -289,7 +314,10 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
 
   it.each<[string, (before: ShelfEntry, after: ShelfEntry) => Partial<MoveState>]>([
     ['the shelf the book is on', (_before, after) => ({ shelf: after.shelf })],
-    ['a second read at once', (b) => ({ reads: [...b.reads, { id: randomUUID(), dateStarted: null, dateRead: null }] })],
+    [
+      'a second read at once',
+      (b) => ({ reads: [...b.reads, { id: randomUUID(), dateStarted: null, dateRead: null }] }),
+    ],
     ['one read twice', (b) => ({ reads: [...b.reads, ...b.reads] })],
     ['a book on Read with no read', () => ({ reads: [] })],
     ['a read id that is not one', (b) => ({ reads: [{ ...b.reads[0]!, id: 'r-1' }] })],
@@ -318,7 +346,11 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
       .execute();
     await db.updateTable('shelf_entries').set({ shelf: 'to-read' }).where('id', '=', f.entry.id).execute();
     const after = await current(f);
-    const before = { ...after, shelf: 'read' as const, reads: [...after.reads, { id: randomUUID(), dateStarted: null, dateRead: null }] };
+    const before = {
+      ...after,
+      shelf: 'read' as const,
+      reads: [...after.reads, { id: randomUUID(), dateStarted: null, dateRead: null }],
+    };
 
     await refusedUnchanged(f, before, after, TooManyReadsError);
   });

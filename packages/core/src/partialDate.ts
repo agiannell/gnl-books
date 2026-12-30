@@ -35,9 +35,7 @@ const precisionOf = (date: string): Precision => {
 type DateToStore = string | RawBuilder<string> | null;
 
 const toColumns = (date: DateToStore) =>
-  typeof date === 'string'
-    ? { day: firstDayOf(date), precision: precisionOf(date) }
-    : { day: date, precision: null };
+  typeof date === 'string' ? { day: firstDayOf(date), precision: precisionOf(date) } : { day: date, precision: null };
 
 export function startColumns(date: DateToStore) {
   const { day, precision } = toColumns(date);

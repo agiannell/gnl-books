@@ -135,7 +135,12 @@ function scrollClearOf(header: Element, element: Element) {
 function CurrentReader({ reader }: { reader: ProfileSummary }) {
   return (
     <Button asChild variant="soft" color="gray" highContrast>
-      <Link to="/" className="header-reader" aria-label={`${reader.name} is reading. Switch reader`} title="Switch reader">
+      <Link
+        to="/"
+        className="header-reader"
+        aria-label={`${reader.name} is reading. Switch reader`}
+        title="Switch reader"
+      >
         <ReaderAvatar reader={reader} size="xs" />
         <span className="header-reader-name">{reader.name}</span>
       </Link>
@@ -143,10 +148,24 @@ function CurrentReader({ reader }: { reader: ProfileSummary }) {
   );
 }
 
-function SignOutQuestion({ email, onSignOut, onStay }: { email?: string; onSignOut: () => Promise<void>; onStay: () => void }) {
+function SignOutQuestion({
+  email,
+  onSignOut,
+  onStay,
+}: {
+  email?: string;
+  onSignOut: () => Promise<void>;
+  onStay: () => void;
+}) {
   const questionId = useId();
   return (
-    <div ref={focusWithoutScrolling} className="sign-out-question" role="group" aria-labelledby={questionId} tabIndex={-1}>
+    <div
+      ref={focusWithoutScrolling}
+      className="sign-out-question"
+      role="group"
+      aria-labelledby={questionId}
+      tabIndex={-1}
+    >
       <Text as="p" size="3" id={questionId}>
         {email && `You’re signed in as ${email}. `}Everyone using this computer will have to sign in again.
       </Text>

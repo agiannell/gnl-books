@@ -2,7 +2,9 @@ import type { ShelfItem } from '../src/queries.ts';
 
 let made = 0;
 
-export const shelfItem = (over: Partial<Omit<ShelfItem, 'book'>> & { book?: Partial<ShelfItem['book']> } = {}): ShelfItem => {
+export const shelfItem = (
+  over: Partial<Omit<ShelfItem, 'book'>> & { book?: Partial<ShelfItem['book']> } = {},
+): ShelfItem => {
   made += 1;
   const { book, ...rest } = over;
   return {
@@ -14,7 +16,16 @@ export const shelfItem = (over: Partial<Omit<ShelfItem, 'book'>> & { book?: Part
     readCount: 0,
     currentPage: null,
     currentPercent: null,
-    book: { id: `b-${made}`, title: `Book ${made}`, authors: ['Ann Lee'], pages: null, coverUrl: null, seriesName: null, seriesPosition: null, ...book },
+    book: {
+      id: `b-${made}`,
+      title: `Book ${made}`,
+      authors: ['Ann Lee'],
+      pages: null,
+      coverUrl: null,
+      seriesName: null,
+      seriesPosition: null,
+      ...book,
+    },
     ...rest,
   };
 };

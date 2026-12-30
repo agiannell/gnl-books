@@ -21,7 +21,10 @@ import { isRecord, num } from './values';
 /** What this file uses of the SDK client, so tests can stand in for it. */
 export interface HardcoverClientLike {
   search: {
-    books(query: string, options?: { perPage?: number; page?: number; filterBy?: string }): Promise<{ hits: unknown[] }>;
+    books(
+      query: string,
+      options?: { perPage?: number; page?: number; filterBy?: string },
+    ): Promise<{ hits: unknown[] }>;
   };
   books: {
     get(id: number): Promise<unknown>;

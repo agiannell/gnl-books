@@ -30,10 +30,7 @@ export interface Family {
 }
 
 /** The family a Cognito user belongs to, or undefined before first-run bootstrap. */
-export async function findFamilyIdForAccount(
-  db: Db,
-  cognitoSub: string,
-): Promise<string | undefined> {
+export async function findFamilyIdForAccount(db: Db, cognitoSub: string): Promise<string | undefined> {
   const row = await db
     .selectFrom('accounts')
     .select('family_id')
@@ -52,7 +49,11 @@ export async function backfillAccountEmail(
   cognitoSub: string,
   lookup: () => Promise<string | null>,
 ): Promise<void> {
-  const account = await db.selectFrom('accounts').select('email').where('cognito_sub', '=', cognitoSub).executeTakeFirst();
+  const account = await db
+    .selectFrom('accounts')
+    .select('email')
+    .where('cognito_sub', '=', cognitoSub)
+    .executeTakeFirst();
   if (!account || account.email !== null) return;
   const email = await lookup();
   if (!email) return;
@@ -113,7 +114,11 @@ export async function removeAccount(db: Db, familyId: string, callerSub: string,
     if (removed === callerSub) throw new RemoveSelfError();
 
     // DSQL only notices conflicting writes: without this one, two adults could remove each other at once.
-    await trx.updateTable('families').set({ name: sql<string>`name` }).where('id', '=', familyId).execute();
+    await trx
+      .updateTable('families')
+      .set({ name: sql<string>`name` })
+      .where('id', '=', familyId)
+      .execute();
     await trx.deleteFrom('accounts').where('cognito_sub', '=', removed).where('family_id', '=', familyId).execute();
     // An approved request's attempt would otherwise show them as still waiting.
     await trx.deleteFrom('join_attempts').where('cognito_sub', '=', removed).where('denied_at', 'is', null).execute();
@@ -141,7 +146,9 @@ export async function setFamilyTimezone(db: Db, familyId: string, timezone: stri
     if ((error as { code?: string }).code === '22023') throw new InvalidTimezoneError();
     throw error;
   }
-  await withTransaction(db, (trx) => trx.updateTable('families').set({ timezone }).where('id', '=', familyId).execute());
+  await withTransaction(db, (trx) =>
+    trx.updateTable('families').set({ timezone }).where('id', '=', familyId).execute(),
+  );
 }
 
 // `parent_pin_hash` is deliberately not selected: it never leaves the data layer.

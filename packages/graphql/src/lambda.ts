@@ -13,8 +13,7 @@ const graphql = startServerAndCreateLambdaHandler(
   handlers.createAPIGatewayProxyEventV2RequestHandler(),
   // API Gateway v2 lowercases header names.
   {
-    context: async ({ event }) =>
-      app.context(event.headers.authorization, event.headers['x-parent-token']),
+    context: async ({ event }) => app.context(event.headers.authorization, event.headers['x-parent-token']),
   },
 );
 

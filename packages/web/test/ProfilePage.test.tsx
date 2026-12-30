@@ -161,7 +161,8 @@ const preview = () => screen.getByRole('img', { name: /^Preview/ });
 const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
 const otherEmoji = () => screen.getByLabelText('Other emoji') as HTMLInputElement;
 const colorChoice = () => screen.getByLabelText('Color') as HTMLSelectElement;
-const headerEmoji = () => screen.getByRole('heading', { level: 1 }).closest('.page-title')?.querySelector('.reader-avatar')?.textContent;
+const headerEmoji = () =>
+  screen.getByRole('heading', { level: 1 }).closest('.page-title')?.querySelector('.reader-avatar')?.textContent;
 
 describe('changing a reader’s look', () => {
   const openLook = async (over: Record<string, unknown> = {}, handlers: Parameters<typeof fakeApi>[0] = {}) => {
@@ -225,7 +226,10 @@ describe('changing a reader’s look', () => {
   });
 
   it('sets a look for a reader who had none', async () => {
-    const { api, user } = await openLook({ emoji: null, color: null }, { UpdateProfileLook: lookSaved('🐱', '#d64545') });
+    const { api, user } = await openLook(
+      { emoji: null, color: null },
+      { UpdateProfileLook: lookSaved('🐱', '#d64545') },
+    );
     expect(pressed('None')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'Cat' }));
     await user.selectOptions(colorChoice(), 'Red');
@@ -421,7 +425,9 @@ describe('setting and changing a goal on the reader’s page', () => {
     const { user } = await openInvitation({ SetGoal: () => held });
     await user.type(box(), '5');
     await user.click(screen.getByRole('button', { name: 'Save goal' }));
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Save goal' }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Save goal' }) as HTMLButtonElement).disabled).toBe(true),
+    );
     const shelves = screen.getByText('Want to read (0)');
     release({ data: { setGoal: goal(2027, 5) } });
     await screen.findByText('2027 goal: 0 of 5 books');
@@ -488,7 +494,11 @@ describe('where focus goes when the goal form closes', () => {
   const button = (name: string) => screen.getByRole('button', { name });
   const announced = () => screen.getByRole('status').textContent;
 
-  const open = async (name: string, over: Record<string, unknown> = {}, handlers: Parameters<typeof fakeApi>[0] = {}) => {
+  const open = async (
+    name: string,
+    over: Record<string, unknown> = {},
+    handlers: Parameters<typeof fakeApi>[0] = {},
+  ) => {
     renderAt('/p/p-2', { ProfilePage: newYear(over), LastYearGoal: lastYear(null), ...handlers });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name }));
@@ -535,7 +545,11 @@ describe('where focus goes when the goal form closes', () => {
   });
 
   it('empties the announcement when the form is opened again', async () => {
-    const user = await open('Change goal', { goal: goal(2027, 12) }, { SetGoal: { data: { setGoal: goal(2027, 12) } } });
+    const user = await open(
+      'Change goal',
+      { goal: goal(2027, 12) },
+      { SetGoal: { data: { setGoal: goal(2027, 12) } } },
+    );
     await save(user, '12');
     await user.click(button('Change goal'));
     expect(announced()).toBe('');
@@ -558,9 +572,13 @@ describe('where focus goes when the goal form closes', () => {
   });
 
   it('saves on a second try after a refusal, then moves to “Change goal”', async () => {
-    const user = await open('Set a goal', {}, {
-      SetGoal: [refusal('Try later'), { data: { setGoal: goal(2027, 12) } }],
-    });
+    const user = await open(
+      'Set a goal',
+      {},
+      {
+        SetGoal: [refusal('Try later'), { data: { setGoal: goal(2027, 12) } }],
+      },
+    );
     await user.type(box(), '12');
     await user.click(button('Save goal'));
     await screen.findByRole('alert');

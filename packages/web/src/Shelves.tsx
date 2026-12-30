@@ -51,7 +51,13 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
                 </Text>
               )}
               {item.shelf === 'CURRENTLY_READING' && (
-                <PageProgress page={item.currentPage} percent={item.currentPercent} pageCount={book.pages} as="div" size="2" />
+                <PageProgress
+                  page={item.currentPage}
+                  percent={item.currentPercent}
+                  pageCount={book.pages}
+                  as="div"
+                  size="2"
+                />
               )}
               {item.shelf === 'READ' && item.rating !== null && (
                 <div role="img" aria-label={`${item.rating} out of ${MAX_RATING} stars`} className="stars">
@@ -121,7 +127,9 @@ interface ShelvesProps {
 export default function Shelves({ items, profileId, readerName }: ShelvesProps) {
   const [choices, choose] = useShelfChoices(profileId);
   const searchable = items.length > MOST_BOOKS_WITHOUT_SEARCH;
-  const sortable = (['TO_READ', 'READ'] as const).some((shelf) => items.filter((item) => item.shelf === shelf).length > 1);
+  const sortable = (['TO_READ', 'READ'] as const).some(
+    (shelf) => items.filter((item) => item.shelf === shelf).length > 1,
+  );
   const order = sortable ? choices.order : 'date';
   const search = useDeferredValue(searchable ? choices.search : '');
   const searching = search.trim() !== '';
@@ -138,7 +146,8 @@ export default function Shelves({ items, profileId, readerName }: ShelvesProps) 
   const found = sections.reduce((total, section) => total + section.books.length, 0);
   let result = '';
   if (searching) {
-    result = found === 0 ? `Nothing on ${readerName}’s shelves matches` : `${found} ${found === 1 ? 'book' : 'books'} found`;
+    result =
+      found === 0 ? `Nothing on ${readerName}’s shelves matches` : `${found} ${found === 1 ? 'book' : 'books'} found`;
   }
 
   const { container, hold } = useHeldControl<HTMLDivElement>(search !== (searchable ? choices.search : ''));
@@ -152,8 +161,12 @@ export default function Shelves({ items, profileId, readerName }: ShelvesProps) 
       {(searchable || sortable) && (
         <div>
           <div className="find-row">
-            {searchable && <SearchBox search={choices.search} onSearch={(text, box) => chooseFrom(box, { search: text })} />}
-            {sortable && <SortChoice order={choices.order} onSort={(next, select) => chooseFrom(select, { order: next })} />}
+            {searchable && (
+              <SearchBox search={choices.search} onSearch={(text, box) => chooseFrom(box, { search: text })} />
+            )}
+            {sortable && (
+              <SortChoice order={choices.order} onSort={(next, select) => chooseFrom(select, { order: next })} />
+            )}
           </div>
           {searchable && <SearchResult search={search} message={result} />}
         </div>
@@ -181,7 +194,9 @@ export default function Shelves({ items, profileId, readerName }: ShelvesProps) 
                       group={group}
                       open={open}
                       locked={searching}
-                      onToggle={(summary) => chooseFrom(summary, { openYears: { ...choices.openYears, [year]: !open } })}
+                      onToggle={(summary) =>
+                        chooseFrom(summary, { openYears: { ...choices.openYears, [year]: !open } })
+                      }
                       profileId={profileId}
                     />
                   );

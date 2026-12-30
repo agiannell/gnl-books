@@ -61,7 +61,15 @@ const entry = (book: Book, id = 'e-1') => ({
 const shelfOf = (book: Book, profileId = 'p-2', name = 'Sam') => ({
   data: {
     family: { __typename: 'Family', id: 'f-1', today: '2026-12-15' },
-    profile: { __typename: 'Profile', id: profileId, name, emoji: null, color: null, goal: null, shelf: [entry(book, `e-${profileId}`)] },
+    profile: {
+      __typename: 'Profile',
+      id: profileId,
+      name,
+      emoji: null,
+      color: null,
+      goal: null,
+      shelf: [entry(book, `e-${profileId}`)],
+    },
   },
 });
 
@@ -109,7 +117,15 @@ describe('EditBookPage', () => {
     renderAt(EDIT_PATH, { EditBookPage: pageOf(zine) });
     await formShown();
     const labels = [/^title/i, /^authors/i, /^pages/i, /^year/i, /^subtitle/i, /^publisher/i, /^description/i];
-    expect(labels.map((label) => field(label).value)).toEqual(['Our Zine', 'Sam, Ann', '40', '2020', 'Issue one', 'Home', 'Drawings.']);
+    expect(labels.map((label) => field(label).value)).toEqual([
+      'Our Zine',
+      'Sam, Ann',
+      '40',
+      '2020',
+      'Issue one',
+      'Home',
+      'Drawings.',
+    ]);
     expect(document.querySelector('details')!.open).toBe(true);
     expect(screen.queryByLabelText('Shelf')).toBeNull();
   });
@@ -123,7 +139,8 @@ describe('EditBookPage', () => {
   it('sends what is left in the form, so that an emptied field is not sent', async () => {
     const api = renderAt(EDIT_PATH, { EditBookPage: pageOf(zine), EditManualBook: saved(), BookPage: pageOf(zine) });
     await formShown();
-    for (const label of [/^pages/i, /^year/i, /^subtitle/i, /^publisher/i, /^description/i]) await retype(api.user, label, '  ');
+    for (const label of [/^pages/i, /^year/i, /^subtitle/i, /^publisher/i, /^description/i])
+      await retype(api.user, label, '  ');
     await retype(api.user, /^title/i, 'Our Magazine');
     await retype(api.user, /^authors/i, 'Bo');
     await save(api.user);
@@ -206,7 +223,11 @@ describe('EditBookPage', () => {
 
   it.each([
     ['a book from the catalog', EDIT_PATH, pageOf({ ...zine, sourceId: 's-1' })],
-    ['an id that is not on the shelves', '/p/p-2/book/other/edit', { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: null } } }],
+    [
+      'an id that is not on the shelves',
+      '/p/p-2/book/other/edit',
+      { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', entry: null } } },
+    ],
   ])('says it cannot find %s', async (_name, path, answer) => {
     renderAt(path, { EditBookPage: answer });
     expect(await screen.findByRole('heading', { name: 'Book not found' })).toBeTruthy();
@@ -228,7 +249,10 @@ describe('EditBookPage', () => {
   });
 
   it('keeps what was typed and says why when the API refuses it', async () => {
-    const api = renderAt(EDIT_PATH, { EditBookPage: pageOf(zine), EditManualBook: refusal('Book not found', 'NOT_FOUND') });
+    const api = renderAt(EDIT_PATH, {
+      EditBookPage: pageOf(zine),
+      EditManualBook: refusal('Book not found', 'NOT_FOUND'),
+    });
     await formShown();
     await retype(api.user, /^title/i, 'Mine');
     await save(api.user);

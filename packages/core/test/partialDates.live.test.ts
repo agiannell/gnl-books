@@ -154,7 +154,11 @@ describe.skipIf(!endpoint && !localUrl)('partial dates (live)', () => {
     ])('stores %s as %s with precision %s, on the read and the entry', async (text, day, precision) => {
       const f = await finished(text, text);
 
-      expect(await current(f)).toMatchObject({ dateStarted: text, dateRead: text, reads: [{ dateStarted: text, dateRead: text }] });
+      expect(await current(f)).toMatchObject({
+        dateStarted: text,
+        dateRead: text,
+        reads: [{ dateStarted: text, dateRead: text }],
+      });
       const stored = columns(day, precision, day, precision);
       expect(await storedEntry(f)).toEqual(stored);
       expect(await storedReads(f)).toEqual([stored]);
@@ -316,14 +320,19 @@ describe.skipIf(!endpoint && !localUrl)('partial dates (live)', () => {
       const f = await finished(null, null);
       const nextYear = String(Number((await today()).slice(0, 4)) + 1);
 
-      await expect(setReadingDates(db, f.familyId, f.entry.id, { dateRead: nextYear })).rejects.toThrow(DateInFutureError);
+      await expect(setReadingDates(db, f.familyId, f.entry.id, { dateRead: nextYear })).rejects.toThrow(
+        DateInFutureError,
+      );
     });
   });
 
   describe('a page that is out of date', () => {
     it.each([
       ['removing a read', (f: Shelved) => removeRead(db, f.familyId, f.entry.reads[0]!.id, f.entry.reads[0])],
-      ['moving a book off Read', (f: Shelved) => addToShelf(db, f.familyId, f.kidId, f.bookId, 'to-read', 'today', f.entry.reads[0])],
+      [
+        'moving a book off Read',
+        (f: Shelved) => addToShelf(db, f.familyId, f.kidId, f.bookId, 'to-read', 'today', f.entry.reads[0]),
+      ],
     ])('is refused %s when only the precision has changed', async (_name, act) => {
       const f = await shelve('read', { dateRead: '1998-01' });
       await updateRead(db, f.familyId, f.entry.reads[0]!.id, { dateRead: '1998' });
@@ -387,7 +396,13 @@ describe.skipIf(!endpoint && !localUrl)('partial dates (live)', () => {
 
     const entry = await current(f);
 
-    const expected = [...dates.filter((date) => date !== null).sort().reverse(), null];
+    const expected = [
+      ...dates
+        .filter((date) => date !== null)
+        .sort()
+        .reverse(),
+      null,
+    ];
     expect(entry.reads.map((read) => read.dateRead)).toEqual(expected);
     expect(entry.dateRead).toBe('1999');
   });

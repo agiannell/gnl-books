@@ -31,13 +31,19 @@ async function readPng(url: string): Promise<Picture> {
 
   let header: Omit<Picture, 'pixels'> | undefined;
   const parts: Uint8Array[] = [];
-  for (let at = 8; at < bytes.length; ) {
+  for (let at = 8; at < bytes.length;) {
     const length = view.getUint32(at);
     const kind = String.fromCharCode(...bytes.slice(at + 4, at + 8));
     const body = bytes.slice(at + 8, at + 8 + length);
     if (kind === 'IHDR') {
       const h = new DataView(body.buffer, body.byteOffset);
-      header = { width: h.getUint32(0), height: h.getUint32(4), depth: body[8]!, colorType: body[9]!, interlace: body[12]! };
+      header = {
+        width: h.getUint32(0),
+        height: h.getUint32(4),
+        depth: body[8]!,
+        colorType: body[9]!,
+        interlace: body[12]!,
+      };
     }
     if (kind === 'IDAT') parts.push(body);
     at += 12 + length;
@@ -65,7 +71,14 @@ async function readPng(url: string): Promise<Picture> {
         filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >> 1 : filter === 4 ? paeth(a, b, c) : 0;
       line[x] = (line[x]! + predictor) & 255;
     }
-    pixels.push(Array.from({ length: header.width }, (_, x) => [line[x * bpp]!, line[x * bpp + 1]!, line[x * bpp + 2]!, bpp === 4 ? line[x * bpp + 3]! : 255]));
+    pixels.push(
+      Array.from({ length: header.width }, (_, x) => [
+        line[x * bpp]!,
+        line[x * bpp + 1]!,
+        line[x * bpp + 2]!,
+        bpp === 4 ? line[x * bpp + 3]! : 255,
+      ]),
+    );
     previous = line;
   }
   return { ...header, pixels };
@@ -96,13 +109,26 @@ describe('the apple-touch-icon', () => {
 
   it('fills the whole square with the app’s orange, so there are no rounded corners of its own', () => {
     const last = icon.width - 1;
-    for (const [x, y] of [[0, 0], [last, 0], [0, last], [last, last], [last, 90], [0, 90], [90, 0], [90, last]] as const) {
+    for (const [x, y] of [
+      [0, 0],
+      [last, 0],
+      [0, last],
+      [last, last],
+      [last, 90],
+      [0, 90],
+      [90, 0],
+      [90, last],
+    ] as const) {
       expect(icon.pixels[y]![x]!.slice(0, 3)).toEqual(ORANGE);
     }
   });
 
   it('has the white pages of the book in the middle', () => {
-    for (const [x, y] of [[65, 85], [115, 85]] as const) expect(icon.pixels[y]![x]!.slice(0, 3)).toEqual([255, 255, 255]);
+    for (const [x, y] of [
+      [65, 85],
+      [115, 85],
+    ] as const)
+      expect(icon.pixels[y]![x]!.slice(0, 3)).toEqual([255, 255, 255]);
   });
 
   it('is linked from the page, with its size', () => {
@@ -137,7 +163,11 @@ interface ManifestIcon {
 }
 
 const manifest = JSON.parse(manifestText) as Record<string, string> & { icons: ManifestIcon[] };
-const publicPictures = import.meta.glob<string>('../public/*.png', { query: '?inline', import: 'default', eager: true });
+const publicPictures = import.meta.glob<string>('../public/*.png', {
+  query: '?inline',
+  import: 'default',
+  eager: true,
+});
 
 const readIcon = (icon: ManifestIcon) => readPng(publicPictures[`../public${icon.src}`]!);
 const maskable = manifest.icons.filter((icon) => icon.purpose === 'maskable');
@@ -228,7 +258,9 @@ describe.each(maskable)('the icon for a round crop, $src', (entry) => {
 
   it('draws the favicon’s book', () => {
     const paths = (svg: string) =>
-      [...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('path')].map((path) => path.getAttribute('d'));
+      [...new DOMParser().parseFromString(svg, 'image/svg+xml').querySelectorAll('path')].map((path) =>
+        path.getAttribute('d'),
+      );
     expect(paths(maskableSource)).toEqual(paths(favicon));
   });
 });

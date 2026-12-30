@@ -60,7 +60,8 @@ const twice = [read('r-2', '2026-03-05'), ...once];
 const renderAt = (handlers: Parameters<typeof fakeApi>[0], saved?: Read[], path = '/p/p-2/book/b-1') => {
   const api = fakeApi({ ...finishReads, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
-  if (saved) client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(saved) } });
+  if (saved)
+    client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(saved) } });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>
@@ -73,7 +74,9 @@ const renderAt = (handlers: Parameters<typeof fakeApi>[0], saved?: Read[], path 
 };
 
 const changedElsewhere = (client: ReturnType<typeof renderAt>['client'], reads: Read[]) =>
-  act(async () => client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(reads) } }));
+  act(async () =>
+    client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(reads) } }),
+  );
 
 const held = () => {
   let release: (value: unknown) => void = () => {};
@@ -84,7 +87,8 @@ const held = () => {
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const noButton = (name: string | RegExp) => screen.queryByRole('button', { name });
 const open = () => screen.findByRole('heading', { name: 'Dog Man' });
-const sent = (api: ReturnType<typeof fakeApi>, operation: string) => api.calls.filter((call) => call.operationName === operation);
+const sent = (api: ReturnType<typeof fakeApi>, operation: string) =>
+  api.calls.filter((call) => call.operationName === operation);
 const moveGroup = () => screen.getByRole('group', { name: 'Move to' });
 const question = (name: RegExp) => screen.getByRole('group', { name });
 
@@ -143,7 +147,12 @@ describe('a question about a book whose reads then change', () => {
   it.each([
     ['a dated read', 'Remove the read finished Mar 5, 2026', twice, [read('r-2', '2024-01-01'), ...once]],
     // The first read with no date is now another one.
-    ['the reads with no date', 'Remove one', [...once, read('r-0'), read('r-00')], [...once, read('r-0', '2022-05-05'), read('r-00')]],
+    [
+      'the reads with no date',
+      'Remove one',
+      [...once, read('r-0'), read('r-00')],
+      [...once, read('r-0', '2022-05-05'), read('r-00')],
+    ],
   ])('closes the removal question for %s', async (_name, name, before, after) => {
     const { api, client, user } = renderAt({ BookPage: bookPage(before) });
     await open();
@@ -300,7 +309,16 @@ describe('removing a read', () => {
     await waitFor(() => expect(noButton(/^Remove the read/)).toBeNull());
 
     expect(warn.mock.calls.flat().join(' ')).not.toContain('Cache data may be lost');
-    expect(client.readFragment({ id: 'ShelfEntry:e-1', fragment: gql`fragment Count on ShelfEntry { readCount }` })).toEqual({
+    expect(
+      client.readFragment({
+        id: 'ShelfEntry:e-1',
+        fragment: gql`
+          fragment Count on ShelfEntry {
+            readCount
+          }
+        `,
+      }),
+    ).toEqual({
       __typename: 'ShelfEntry',
       readCount: 1,
     });

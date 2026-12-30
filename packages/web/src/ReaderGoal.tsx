@@ -11,7 +11,8 @@ import { useEdit } from './useEdit.ts';
 const books = (count: number) => `${count} ${count === 1 ? 'book' : 'books'}`;
 
 function lastYearSummary({ year, target, booksRead }: GoalSummary): string {
-  if (booksRead >= target) return `You read ${books(booksRead)} in ${year} and reached your goal of ${target}. Well done!`;
+  if (booksRead >= target)
+    return `You read ${books(booksRead)} in ${year} and reached your goal of ${target}. Well done!`;
   if (booksRead > 0) return `You read ${books(booksRead)} toward your goal of ${target} in ${year}. Every book counts!`;
   return `You set a goal of ${books(target)} in ${year}. This year is a fresh start!`;
 }
@@ -22,7 +23,12 @@ type FormToggle = {
   onClose: (announcement: string) => void;
 };
 
-function GoalForm({ profileId, year, currentTarget, onClose }: {
+function GoalForm({
+  profileId,
+  year,
+  currentTarget,
+  onClose,
+}: {
   profileId: string;
   year: number;
   currentTarget?: number;
@@ -58,7 +64,13 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
         <Flex gap="3" align="end" wrap="wrap">
           <div style={{ flex: '1 1 10rem' }}>
             <Field label={`Books to read in ${year}`}>
-              <TextField.Root autoFocus size="3" value={text} inputMode="numeric" onChange={(event) => setTyped(event.target.value)} />
+              <TextField.Root
+                autoFocus
+                size="3"
+                value={text}
+                inputMode="numeric"
+                onChange={(event) => setTyped(event.target.value)}
+              />
             </Field>
           </div>
           <Button type="submit" size="3" disabled={busy}>
@@ -74,7 +86,13 @@ function GoalForm({ profileId, year, currentTarget, onClose }: {
   );
 }
 
-function CurrentGoal({ profileId, goal, openButtonRef, onOpen, onClose }: FormToggle & {
+function CurrentGoal({
+  profileId,
+  goal,
+  openButtonRef,
+  onOpen,
+  onClose,
+}: FormToggle & {
   profileId: string;
   goal: GoalSummary;
 }) {
@@ -105,7 +123,13 @@ function CurrentGoal({ profileId, goal, openButtonRef, onOpen, onClose }: FormTo
   );
 }
 
-function GoalInvitation({ profileId, year, openButtonRef, onOpen, onClose }: FormToggle & {
+function GoalInvitation({
+  profileId,
+  year,
+  openButtonRef,
+  onOpen,
+  onClose,
+}: FormToggle & {
   profileId: string;
   year: number;
 }) {
@@ -146,7 +170,11 @@ function GoalInvitation({ profileId, year, openButtonRef, onOpen, onClose }: For
   );
 }
 
-export default function ReaderGoal({ profileId, goal, today }: {
+export default function ReaderGoal({
+  profileId,
+  goal,
+  today,
+}: {
   profileId: string;
   goal: GoalSummary | null;
   today: string;

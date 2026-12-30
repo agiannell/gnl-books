@@ -134,7 +134,11 @@ describe.skipIf(!endpoint && !localUrl)('progress by day (live)', () => {
   it('leaves out the earlier read once a book is read again', async () => {
     const id = (await newEntry()).id;
     await logAt(id, '2026-03-04T00:00:00Z', 300);
-    await db.updateTable('shelf_entries').set({ shelf: 'read', date_started: '2026-03-01' }).where('id', '=', id).execute();
+    await db
+      .updateTable('shelf_entries')
+      .set({ shelf: 'read', date_started: '2026-03-01' })
+      .where('id', '=', id)
+      .execute();
     await readAgain(db, familyId, id);
     await logProgress(db, familyId, id, { page: 12, source: 'web' });
 

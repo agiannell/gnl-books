@@ -3,10 +3,7 @@ import { Button } from '@radix-ui/themes';
 
 const RATINGS = Array.from({ length: MAX_RATING - MIN_RATING + 1 }, (_, index) => MIN_RATING + index);
 
-export default function StarButtons({ rating, onRate }: {
-  rating: number | null;
-  onRate: (rating: number) => void;
-}) {
+export default function StarButtons({ rating, onRate }: { rating: number | null; onRate: (rating: number) => void }) {
   return RATINGS.map((n) => (
     <Button
       key={n}

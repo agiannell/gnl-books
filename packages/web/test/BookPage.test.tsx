@@ -18,13 +18,23 @@ import { noProgress } from './noProgress.ts';
 // Locked by default, as a child at the computer finds it; `unlocked` starts a parent's session. The first
 // click in an unlocked session asks for a fresh token (that has its own tests), so it is answered here.
 const renewed = () => ({
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
+  data: {
+    renewParentUnlock: {
+      __typename: 'ParentUnlock',
+      token: 'parent',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    },
+  },
 });
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0], options: { unlocked?: boolean } = {}) => {
   const api = fakeApi({ RenewParentUnlock: renewed, ...finishReads, ...noProgress, ...handlers });
   const session = createParentSession();
   if (options.unlocked) session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>
@@ -36,7 +46,12 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0], options
   return Object.assign(api, { client, router });
 };
 
-const read = (id: string, dateRead: unknown = null, dateStarted: unknown = null) => ({ __typename: 'Read', id, dateStarted, dateRead });
+const read = (id: string, dateRead: unknown = null, dateStarted: unknown = null) => ({
+  __typename: 'Read',
+  id,
+  dateStarted,
+  dateRead,
+});
 
 const entryFields = (over: Record<string, unknown> = {}) => ({
   __typename: 'ShelfEntry',
@@ -109,7 +124,9 @@ describe('BookPage', () => {
   it('shows the book’s cover, or a plain tile when it has none', async () => {
     renderAt(PATH, { BookPage: bookPage({}, { coverUrl: 'https://assets.hardcover.app/books/1/cover.jpg' }) });
     await screen.findByRole('heading', { name: 'Dog Man' });
-    expect(document.querySelector('.cover img')!.getAttribute('src')).toBe('https://assets.hardcover.app/books/1/cover.jpg');
+    expect(document.querySelector('.cover img')!.getAttribute('src')).toBe(
+      'https://assets.hardcover.app/books/1/cover.jpg',
+    );
     expect(document.querySelector('.cover-lg')).not.toBeNull();
   });
 
@@ -147,7 +164,9 @@ describe('BookPage', () => {
       const user = userEvent.setup();
       await screen.findByRole('heading', { name: 'Dog Man' });
       await user.click(screen.getByRole('button', { name: '4 stars' }));
-      await waitFor(() => expect(screen.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'),
+      );
       expect(api.variables[1]).toEqual({ shelfEntryId: 'e-1', rating: 4 });
       expect(screen.getByRole('button', { name: '5 stars' }).getAttribute('aria-pressed')).toBe('false');
       expect(screen.getByText('4 out of 5 stars')).toBeTruthy();
@@ -172,7 +191,9 @@ describe('BookPage', () => {
     it('fills exactly as many stars as the rating', async () => {
       renderAt(PATH, { BookPage: bookPage({ rating: 3 }) });
       await screen.findByRole('heading', { name: 'Dog Man' });
-      const glyphs = [1, 2, 3, 4, 5].map((n) => screen.getByRole('button', { name: `${n} ${n === 1 ? 'star' : 'stars'}` }).textContent);
+      const glyphs = [1, 2, 3, 4, 5].map(
+        (n) => screen.getByRole('button', { name: `${n} ${n === 1 ? 'star' : 'stars'}` }).textContent,
+      );
       expect(glyphs).toEqual(['★', '★', '★', '☆', '☆']);
     });
 
@@ -205,7 +226,10 @@ describe('BookPage', () => {
 
   describe('edits', () => {
     it('that move the book wait for each other', async () => {
-      const api = renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING' }), AddToShelf: () => new Promise(() => {}) });
+      const api = renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'CURRENTLY_READING' }),
+        AddToShelf: () => new Promise(() => {}),
+      });
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: 'Want to read' }));
       const finished = screen.getByRole('button', { name: 'I finished it' });
@@ -257,7 +281,16 @@ describe('BookPage', () => {
         {
           ...entryFields(),
           dateRead: null,
-          book: { __typename: 'Book', id: 'b-1', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, coverUrl: null, seriesName: null, seriesPosition: null },
+          book: {
+            __typename: 'Book',
+            id: 'b-1',
+            title: 'Dog Man',
+            authors: ['Dav Pilkey'],
+            pages: 240,
+            coverUrl: null,
+            seriesName: null,
+            seriesPosition: null,
+          },
         },
       ]),
       BookPage: [bookPage({ rating: null }), bookPage({ rating: 3 })],
@@ -267,7 +300,9 @@ describe('BookPage', () => {
     await screen.findByRole('heading', { name: 'Dog Man' });
     await user.click(screen.getByRole('link', { name: 'Back to the shelves' }));
     await user.click(await screen.findByRole('link', { name: 'Dog Man' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '3 stars' }).getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '3 stars' }).getAttribute('aria-pressed')).toBe('true'),
+    );
     expect(names(api).filter((n) => n === 'BookPage')).toHaveLength(2);
   });
 
@@ -344,7 +379,9 @@ describe('BookPage', () => {
       return { ...page, release: () => saving.release(savedAs(first.trim())) };
     };
     const refresh = async (api: ReturnType<typeof renderAt>) => {
-      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
+      await act(() =>
+        api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+      );
       // The cache has the new page before React has rendered it.
       await screen.findByText('3 out of 5 stars');
     };
@@ -444,7 +481,10 @@ describe('BookPage', () => {
     });
 
     it('drops the refusal once the reader types', async () => {
-      const { user, box, save } = await open({ BookPage: bookPage({ review: 'Fun' }), ReviewBook: failure('Too long') });
+      const { user, box, save } = await open({
+        BookPage: bookPage({ review: 'Fun' }),
+        ReviewBook: failure('Too long'),
+      });
       await user.type(box, '!');
       await user.click(save);
       await screen.findByRole('alert');
@@ -474,7 +514,10 @@ describe('BookPage', () => {
     });
 
     it('drops the refusal on the next try', async () => {
-      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: [failure('Too long'), savedAs('Good')] });
+      const { user, box, save } = await open({
+        BookPage: bookPage(),
+        ReviewBook: [failure('Too long'), savedAs('Good')],
+      });
       await user.type(box, 'Good');
       await user.click(save);
       await screen.findByRole('alert');
@@ -494,7 +537,11 @@ describe('BookPage', () => {
         if (text) await user.type(box, text);
       };
       const ask = async (review: string, text: string, handlers: Parameters<typeof fakeApi>[0] = {}) => {
-        const page = await open({ BookPage: bookPage({ review }), ReviewBook: savedAs(text.trim() || null), ...handlers });
+        const page = await open({
+          BookPage: bookPage({ review }),
+          ReviewBook: savedAs(text.trim() || null),
+          ...handlers,
+        });
         await write(page.user, page.box, text);
         await page.user.click(page.save);
         return page;
@@ -732,7 +779,9 @@ describe('BookPage', () => {
       const move = screen.getByRole('region', { name: 'Move to' });
       expect({
         start: screen.queryByRole('button', { name: 'Start reading' }) !== null,
-        panels: screen.queryByRole('region', { name: 'Progress' }) !== null && screen.queryByRole('region', { name: 'Finished?' }) !== null,
+        panels:
+          screen.queryByRole('region', { name: 'Progress' }) !== null &&
+          screen.queryByRole('region', { name: 'Finished?' }) !== null,
         moves: [...move.querySelectorAll('button')].map((b) => b.textContent),
       }).toEqual(offered);
     });
@@ -802,7 +851,9 @@ describe('BookPage', () => {
       await user.click(button);
       await screen.findByRole('alert');
       button.blur();
-      await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
+      await act(() =>
+        api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+      );
       await progressHeading();
       expect(document.activeElement).toBe(document.body);
     });
@@ -914,7 +965,9 @@ describe('BookPage', () => {
       renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING' }), AddToShelf: () => new Promise(() => {}) });
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: 'Want to read' }));
-      const watcher = added.mock.calls.find(([type, , options]) => type === 'scroll' && typeof options === 'object')![1];
+      const watcher = added.mock.calls.find(
+        ([type, , options]) => type === 'scroll' && typeof options === 'object',
+      )![1];
       await user.click(screen.getByRole('link', { name: 'Back to the shelves' }));
 
       expect(removed).toHaveBeenCalledWith('scroll', watcher);
@@ -923,7 +976,6 @@ describe('BookPage', () => {
   });
 
   describe('moving between shelves', () => {
-
     const openRead = async (entry: Record<string, unknown> = {}) => {
       const api = renderAt(PATH, {
         BookPage: bookPage({ shelf: 'READ', dateRead: '2026-02-14', readCount: 1, ...entry }),
@@ -999,7 +1051,18 @@ describe('BookPage', () => {
   describe('moving a book to Read', () => {
     const movedTo = (dateRead: string | null) => ({
       data: {
-        addToShelf: { __typename: 'ShelfEntry', id: 'e-1', shelf: 'READ', rating: null, dateStarted: null, dateRead, readCount: 1, currentPage: null, currentPercent: null, reads: [read('r-1', dateRead)] },
+        addToShelf: {
+          __typename: 'ShelfEntry',
+          id: 'e-1',
+          shelf: 'READ',
+          rating: null,
+          dateStarted: null,
+          dateRead,
+          readCount: 1,
+          currentPage: null,
+          currentPercent: null,
+          reads: [read('r-1', dateRead)],
+        },
       },
     });
     const open = async (entry: Record<string, unknown> = {}) => {
@@ -1016,7 +1079,13 @@ describe('BookPage', () => {
       expect(names(api)).not.toContain('AddToShelf');
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       await waitFor(() => expect(screen.getByText(/On Sam’s shelf:/).textContent).toBe('On Sam’s shelf: Read'));
-      expect(lastCall(api)).toEqual({ profileId: 'p-2', bookId: 'b-1', shelf: 'READ', dateUnknown: true, seenRead: null });
+      expect(lastCall(api)).toEqual({
+        profileId: 'p-2',
+        bookId: 'b-1',
+        shelf: 'READ',
+        dateUnknown: true,
+        seenRead: null,
+      });
       expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Move to' }));
     });
 
@@ -1194,7 +1263,8 @@ describe('BookPage', () => {
 
   describe('the start date', () => {
     const reading = (dateStarted: string | null) => bookPage({ shelf: 'CURRENTLY_READING', dateStarted });
-    const read = (dateStarted: string | null, dateRead: string | null) => bookPage({ shelf: 'READ', dateStarted, dateRead });
+    const read = (dateStarted: string | null, dateRead: string | null) =>
+      bookPage({ shelf: 'READ', dateStarted, dateRead });
     // A read book's dates are those of its one read, so they are saved to it.
     const savedAs = (over: Record<string, unknown>) =>
       reply(over.shelf === 'READ' ? 'setReadDates' : 'setReadingDates', { shelf: 'CURRENTLY_READING', ...over });
@@ -1233,7 +1303,16 @@ describe('BookPage', () => {
     });
 
     it('shows as soon as a book is started', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, currentPercent: null, reads: [] };
+      const moved = {
+        __typename: 'ShelfEntry',
+        id: 'e-1',
+        shelf: 'CURRENTLY_READING',
+        rating: null,
+        readCount: 0,
+        currentPage: null,
+        currentPercent: null,
+        reads: [],
+      };
       renderAt(PATH, {
         BookPage: bookPage(),
         AddToShelf: { data: { addToShelf: { ...moved, dateStarted: '2026-02-01', dateRead: null } } },
@@ -1414,7 +1493,9 @@ describe('BookPage', () => {
         const { user } = await ask();
         const finished = within(screen.getByRole('group', { name: 'Finish date' }));
         await user.click(finished.getByRole('button', { name: 'I don’t remember' }));
-        expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Clear the date finished, Feb 14, 2026?' }));
+        expect(document.activeElement).toBe(
+          screen.getByRole('group', { name: 'Clear the date finished, Feb 14, 2026?' }),
+        );
         expect(screen.queryByRole('group', { name: STARTED })).toBeNull();
       });
 
@@ -1431,7 +1512,9 @@ describe('BookPage', () => {
         const user = userEvent.setup();
         const group = within(await screen.findByRole('group', { name: 'Start date' }));
         await user.click(group.getByRole('button', { name: 'I don’t remember' }));
-        await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
+        await act(() =>
+          api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+        );
         await waitFor(() => expect(question()).toBeNull());
         expect(document.activeElement).toBe(group.getByRole('button', { name: 'I don’t remember' }));
       });
@@ -1455,7 +1538,16 @@ describe('BookPage', () => {
     });
 
     it('forgets what was typed in a finish box once the book leaves Read', async () => {
-      const moved = { __typename: 'ShelfEntry', id: 'e-1', shelf: 'CURRENTLY_READING', rating: null, readCount: 0, currentPage: null, currentPercent: null, reads: [] };
+      const moved = {
+        __typename: 'ShelfEntry',
+        id: 'e-1',
+        shelf: 'CURRENTLY_READING',
+        rating: null,
+        readCount: 0,
+        currentPage: null,
+        currentPercent: null,
+        reads: [],
+      };
       renderAt(PATH, {
         BookPage: read(null, '2026-02-14'),
         AddToShelf: { data: { addToShelf: { ...moved, dateStarted: null, dateRead: null } } },
@@ -1566,7 +1658,10 @@ describe('BookPage', () => {
   describe('a finish date refused from “I finished it”', () => {
     const refusal = failure('This book was started on Feb 1, 2026, so it cannot be finished before that');
     const press = async (saved: unknown) => {
-      renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING', dateStarted: '2026-02-01' }), FinishBook: saved });
+      renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'CURRENTLY_READING', dateStarted: '2026-02-01' }),
+        FinishBook: saved,
+      });
       const user = userEvent.setup();
       const date = dayBox('Finish date', await findInPanel('Finished?', 'Finish date'));
       await user.type(date, '2026-01-01');
@@ -1599,8 +1694,17 @@ describe('BookPage', () => {
       dateRead: null,
       readCount: 0,
       currentPage: null,
-  currentPercent: null,
-      book: { __typename: 'Book', id: 'b-1', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, coverUrl: null, seriesName: null, seriesPosition: null },
+      currentPercent: null,
+      book: {
+        __typename: 'Book',
+        id: 'b-1',
+        title: 'Dog Man',
+        authors: ['Dav Pilkey'],
+        pages: 240,
+        coverUrl: null,
+        seriesName: null,
+        seriesPosition: null,
+      },
       ...over,
     });
     const profile = (shelf: unknown[]) => ({

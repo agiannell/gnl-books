@@ -3,13 +3,7 @@ import { MAX_NAME_CHARACTERS } from '@gnl-books/limits';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
-import {
-  CREATE_PROFILE,
-  DELETE_PROFILE,
-  EDIT_PROFILE,
-  SETTINGS_PROFILES,
-  type SettingsProfile,
-} from './queries.ts';
+import { CREATE_PROFILE, DELETE_PROFILE, EDIT_PROFILE, SETTINGS_PROFILES, type SettingsProfile } from './queries.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
 import Question from './Question.tsx';
 import { COLORS, emojiProblem } from './readerLook.ts';
@@ -26,7 +20,12 @@ function ParentCheckbox({ checked, onChange }: { checked: boolean; onChange: (ch
     <Flex direction="column" gap="1">
       <Text as="label" size="3">
         <Flex align="center" gap="2">
-          <input type="checkbox" aria-describedby={noteId} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+          <input
+            type="checkbox"
+            aria-describedby={noteId}
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+          />
           This reader is a parent
         </Flex>
       </Text>
@@ -71,10 +70,20 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
           Add a reader
         </Heading>
         <Field label="Name">
-          <TextField.Root size="3" value={name} maxLength={MAX_NAME_CHARACTERS} onChange={(e) => setName(e.target.value)} />
+          <TextField.Root
+            size="3"
+            value={name}
+            maxLength={MAX_NAME_CHARACTERS}
+            onChange={(e) => setName(e.target.value)}
+          />
         </Field>
         <Field label="Emoji (optional)">
-          <TextField.Root size="3" value={emoji} onChange={(e) => setEmoji(e.target.value)} style={{ maxWidth: '8rem' }} />
+          <TextField.Root
+            size="3"
+            value={emoji}
+            onChange={(e) => setEmoji(e.target.value)}
+            style={{ maxWidth: '8rem' }}
+          />
         </Field>
         <Field label="Color">
           <select className="native" value={color} onChange={(e) => setColor(e.target.value)}>
@@ -126,7 +135,10 @@ function EditForm({
 
   async function save() {
     setProblem(null);
-    const saved = await edit({ mutation: EDIT_PROFILE, variables: { profileId: profile.id, name, isParent } }, setProblem);
+    const saved = await edit(
+      { mutation: EDIT_PROFILE, variables: { profileId: profile.id, name, isParent } },
+      setProblem,
+    );
     if (saved) onSaved(name);
   }
 
@@ -161,7 +173,14 @@ function EditForm({
         {problem && <Alert>{problem}</Alert>}
         <Flex gap="3">
           {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-          <Button ref={saveButton} type="submit" size="3" className="below-header" aria-expanded={asking !== null} aria-disabled={busy}>
+          <Button
+            ref={saveButton}
+            type="submit"
+            size="3"
+            className="below-header"
+            aria-expanded={asking !== null}
+            aria-disabled={busy}
+          >
             Save
           </Button>
           <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onCancel}>
@@ -307,13 +326,7 @@ export default function ProfilesSection() {
       {error && <ErrorAlert error={error} onRetry={refetch} />}
       <ul className="card-list">
         {profiles.map((profile) => (
-          <Reader
-            key={profile.id}
-            profile={profile}
-            onlyOne={profiles.length === 1}
-            edit={edit}
-            busy={busy}
-          />
+          <Reader key={profile.id} profile={profile} onlyOne={profiles.length === 1} edit={edit} busy={busy} />
         ))}
       </ul>
       {editError && <Alert>{editError}</Alert>}

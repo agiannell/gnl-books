@@ -10,7 +10,11 @@ import {
 } from '../src/config.ts';
 import { testSettings } from './signInSettings.ts';
 
-const answering = (response: Response) => vi.stubGlobal('fetch', vi.fn(async () => response));
+const answering = (response: Response) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => response),
+  );
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -59,7 +63,9 @@ describe('readSignInSettings', () => {
   });
 
   it('refuses a sign-in address without https', () => {
-    expect(() => readSignInSettings({ ...testSettings, signInUrl: 'books-auth.gnlfamily.com' })).toThrow('without https');
+    expect(() => readSignInSettings({ ...testSettings, signInUrl: 'books-auth.gnlfamily.com' })).toThrow(
+      'without https',
+    );
   });
 });
 

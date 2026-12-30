@@ -6,22 +6,14 @@ import ColorChooser from './ColorChooser.tsx';
 import Cover from './Cover.tsx';
 import { type LatestRead, latestReads } from './currentReads.ts';
 import PageHeading from './PageHeading.tsx';
-import {
-  CURRENT_READS,
-  JOIN_REQUEST_COUNT,
-  type ProfileSummary,
-} from './queries.ts';
+import { CURRENT_READS, JOIN_REQUEST_COUNT, type ProfileSummary } from './queries.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
 import { readerColor } from './readerLook.ts';
 
 function ReaderCard({ profile, reading }: { profile: ProfileSummary; reading: LatestRead | undefined }) {
   return (
     <Card asChild size="3">
-      <Link
-        to={`/p/${profile.id}`}
-        className="reader-card"
-        style={readerColor(profile.color)}
-      >
+      <Link to={`/p/${profile.id}`} className="reader-card" style={readerColor(profile.color)}>
         <Flex align="center" gap="4" height="100%">
           <ReaderAvatar reader={profile} />
           <div className="reader-words">

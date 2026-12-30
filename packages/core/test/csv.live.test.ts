@@ -193,9 +193,15 @@ describe.skipIf(!endpoint && !localUrl)('Goodreads CSV export (live)', () => {
     const a = await newFamily();
     const b = await newFamily();
     await addBooks(a.familyId, a.kidId, 1);
-    for (const [familyId, profileId] of [[b.familyId, a.kidId], [a.familyId, 'nope']] as const) {
+    for (const [familyId, profileId] of [
+      [b.familyId, a.kidId],
+      [a.familyId, 'nope'],
+    ] as const) {
       expect(await countShelf(db, familyId, profileId)).toBe(0);
-      expect(await listShelfPart(db, familyId, profileId, { size: 2, after: null })).toEqual({ entries: [], next: null });
+      expect(await listShelfPart(db, familyId, profileId, { size: 2, after: null })).toEqual({
+        entries: [],
+        next: null,
+      });
     }
   });
 

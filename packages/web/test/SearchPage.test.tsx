@@ -24,7 +24,10 @@ const shelfOf = (...entries: [string | null, string, string?][]) => ({
         shelf,
         dateRead: dateRead ?? null,
         readCount: shelf === 'READ' ? 1 : 0,
-        reads: shelf === 'READ' ? [{ __typename: 'Read', id: `r-${i + 1}`, dateStarted: null, dateRead: dateRead ?? null }] : [],
+        reads:
+          shelf === 'READ'
+            ? [{ __typename: 'Read', id: `r-${i + 1}`, dateStarted: null, dateRead: dateRead ?? null }]
+            : [],
         book: { __typename: 'Book', id: `book-${i + 1}`, sourceId },
       })),
     },
@@ -75,7 +78,8 @@ const addedAs = (shelf: string, dateRead: string | null = null) => ({
       dateRead,
       readCount: shelf === 'READ' ? 1 : 0,
       reads: [],
-      currentPage: null, currentPercent: null,
+      currentPage: null,
+      currentPercent: null,
       book: {
         __typename: 'Book',
         id: 'book-1',
@@ -127,7 +131,9 @@ describe('SearchPage', () => {
     });
     await search('covers');
     const row = async (title: string) => (await screen.findByText(title)).closest('li')!;
-    expect((await row('With cover')).querySelector('img')!.getAttribute('src')).toBe('https://assets.hardcover.app/books/1/cover.jpg');
+    expect((await row('With cover')).querySelector('img')!.getAttribute('src')).toBe(
+      'https://assets.hardcover.app/books/1/cover.jpg',
+    );
     expect((await row('No cover')).querySelector('img')).toBeNull();
   });
 
@@ -187,7 +193,11 @@ describe('SearchPage', () => {
     renderAt('/p/p-2/search', {
       SearchBooks: [
         results(hit('s-1')),
-        { errors: [{ message: 'Book search is busy. Try again in a moment', extensions: { code: 'BOOK_SOURCE_RATE_LIMITED' } }] },
+        {
+          errors: [
+            { message: 'Book search is busy. Try again in a moment', extensions: { code: 'BOOK_SOURCE_RATE_LIMITED' } },
+          ],
+        },
       ],
     });
     const user = await search('first');
@@ -255,7 +265,12 @@ describe('SearchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Move it' }));
     expect(await screen.findByText('Moved to Want to read')).toBeTruthy();
     expect(variablesOf(api, 'AddToShelf')).toEqual([
-      { profileId: 'p-2', bookId: 'book-1', shelf: 'TO_READ', seenRead: { id: 'r-1', dateStarted: null, dateRead: null } },
+      {
+        profileId: 'p-2',
+        bookId: 'book-1',
+        shelf: 'TO_READ',
+        seenRead: { id: 'r-1', dateStarted: null, dateRead: null },
+      },
     ]);
     const row = screen.getByText('Title s-1').closest('li')!;
     expect(row.textContent).toContain('On Sam’s shelf: Want to read');
@@ -333,7 +348,12 @@ describe('SearchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Move it' }));
     await screen.findByText('Moved to Reading now');
     expect(variablesOf(api, 'AddToShelf')).toEqual([
-      { profileId: 'p-2', bookId: 'book-1', shelf: 'CURRENTLY_READING', seenRead: { id: 'r-1', dateStarted: null, dateRead: null } },
+      {
+        profileId: 'p-2',
+        bookId: 'book-1',
+        shelf: 'CURRENTLY_READING',
+        seenRead: { id: 'r-1', dateStarted: null, dateRead: null },
+      },
     ]);
   });
 
@@ -359,7 +379,11 @@ describe('SearchPage', () => {
   });
 
   it('treats a book added from this search as on the shelf', async () => {
-    const api = renderAt('/p/p-2/search', { SearchBooks: results(hit('s-1')), ImportBook: imported, AddToShelf: addedAs('READ') });
+    const api = renderAt('/p/p-2/search', {
+      SearchBooks: results(hit('s-1')),
+      ImportBook: imported,
+      AddToShelf: addedAs('READ'),
+    });
     const user = await search('title');
     await screen.findByText('Title s-1');
     await user.click(screen.getByRole('button', { name: 'Read' }));
@@ -446,7 +470,9 @@ describe('SearchPage', () => {
       await screen.findByText('Added to Read');
       const next = within(screen.getByText('Title s-2').closest('li')!);
       await user.click(next.getByRole('button', { name: 'Read' }));
-      const choices = within(next.getByRole('group')).getAllByRole('button').map((button) => button.textContent);
+      const choices = within(next.getByRole('group'))
+        .getAllByRole('button')
+        .map((button) => button.textContent);
       expect(choices).toEqual(['A while ago', 'Just now', 'Pick a date', 'Cancel']);
       expect(document.activeElement).toBe(next.getByRole('button', { name: 'A while ago' }));
     });
@@ -499,7 +525,9 @@ describe('SearchPage', () => {
     await screen.findByText('Title s-1');
     expect((screen.getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Read'));
+    await waitFor(() =>
+      expect(screen.getByText('Title s-1').closest('li')!.textContent).toContain('On Sam’s shelf: Read'),
+    );
     expect((screen.getByRole('button', { name: 'Want to read' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -558,8 +586,18 @@ describe('SearchPage', () => {
               shelf: 'TO_READ',
               rating: null,
               dateRead: null,
-              currentPage: null, currentPercent: null,
-              book: { __typename: 'Book', id: 'book-1', title: 'Title s-1', authors: ['Ann Lee'], pages: 200, coverUrl: null, seriesName: null, seriesPosition: null },
+              currentPage: null,
+              currentPercent: null,
+              book: {
+                __typename: 'Book',
+                id: 'book-1',
+                title: 'Title s-1',
+                authors: ['Ann Lee'],
+                pages: 200,
+                coverUrl: null,
+                seriesName: null,
+                seriesPosition: null,
+              },
             },
           ],
         },
@@ -684,7 +722,9 @@ describe('SearchPage', () => {
     });
 
     it('goes back to the results from before a failed search', async () => {
-      const refused = { errors: [{ message: 'Book search is busy', extensions: { code: 'BOOK_SOURCE_RATE_LIMITED' } }] };
+      const refused = {
+        errors: [{ message: 'Book search is busy', extensions: { code: 'BOOK_SOURCE_RATE_LIMITED' } }],
+      };
       const api = renderAt('/p/p-2/search', { SearchBooks: [results(hit('s-1')), refused] });
       const user = await search('first');
       await screen.findByText('Title s-1');

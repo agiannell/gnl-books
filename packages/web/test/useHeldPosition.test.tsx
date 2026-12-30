@@ -25,12 +25,9 @@ describe('useHeldPosition', () => {
       rowTop = 300;
       scrollY = 0;
       resized = null;
-      vi.stubGlobal(
-        'ResizeObserver',
-        function (callback: () => void) {
-          return { observe: () => void (resized = callback), disconnect: () => void (resized = null) };
-        },
-      );
+      vi.stubGlobal('ResizeObserver', function (callback: () => void) {
+        return { observe: () => void (resized = callback), disconnect: () => void (resized = null) };
+      });
       vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollY);
       vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => {
         scrollY += y as number;

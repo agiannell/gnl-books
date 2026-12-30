@@ -4,7 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapFamily } from '../src/bootstrap';
 import type { Db } from '../src/db';
 import { listAccounts, NotInFamilyError, removeAccount, RemoveSelfError } from '../src/families';
-import { approveJoinRequest, denyJoinRequest, findJoinRequestExpiry, listJoinRequests, requestToJoin } from '../src/joinRequests';
+import {
+  approveJoinRequest,
+  denyJoinRequest,
+  findJoinRequestExpiry,
+  listJoinRequests,
+  requestToJoin,
+} from '../src/joinRequests';
 import { listProfiles } from '../src/profiles';
 import { endpoint, localUrl, openLiveDatabase } from './liveDatabase';
 
@@ -99,7 +105,12 @@ describe.skipIf(!endpoint && !localUrl)('accounts of a family (live)', () => {
     const other = await join(family);
     const readers = await listProfiles(db, family.familyId);
 
-    const removed = await removeAccount(db, family.familyId, family.parent.sub, await idOf(family.familyId, other.email));
+    const removed = await removeAccount(
+      db,
+      family.familyId,
+      family.parent.sub,
+      await idOf(family.familyId, other.email),
+    );
 
     expect(removed).toBe(true);
     expect(await emailsOf(family.familyId)).toEqual([family.parent.email]);
@@ -119,7 +130,9 @@ describe.skipIf(!endpoint && !localUrl)('accounts of a family (live)', () => {
     const family = await newFamily();
     const parentId = await idOf(family.familyId, family.parent.email);
 
-    await expect(removeAccount(db, family.familyId, newPerson().sub, parentId)).rejects.toBeInstanceOf(NotInFamilyError);
+    await expect(removeAccount(db, family.familyId, newPerson().sub, parentId)).rejects.toBeInstanceOf(
+      NotInFamilyError,
+    );
 
     expect(await emailsOf(family.familyId)).toEqual([family.parent.email]);
   });
@@ -192,7 +205,9 @@ describe.skipIf(!endpoint && !localUrl)('accounts of a family (live)', () => {
 
     for (const { familyId, results } of races) {
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-      expect((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(NotInFamilyError);
+      expect((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(
+        NotInFamilyError,
+      );
       expect(await emailsOf(familyId)).toHaveLength(1);
     }
   }, 120_000);

@@ -4,7 +4,12 @@ import { type Ref, useEffect, useRef, useState } from 'react';
 import type { BookFieldValues, FieldProblem } from './bookFields.ts';
 import { Field } from './ui.tsx';
 
-export default function BookFields({ values, onChange, problem, titleRef }: {
+export default function BookFields({
+  values,
+  onChange,
+  problem,
+  titleRef,
+}: {
   values: BookFieldValues;
   onChange: (values: BookFieldValues) => void;
   /** A new object each time it is refused, so that the box takes the focus each time. */

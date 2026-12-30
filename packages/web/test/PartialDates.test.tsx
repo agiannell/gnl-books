@@ -86,7 +86,17 @@ async function openBook(page: unknown, handlers: Parameters<typeof fakeApi>[0] =
 const pickADate = (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Pick a date' }));
 
 async function fromSearch(save: unknown = unanswered) {
-  const hit = { __typename: 'Book', sourceId: 's-1', title: 'Dog Man', authors: ['Dav Pilkey'], pages: 240, releaseYear: 2016, coverUrl: null, seriesName: null, seriesPosition: null };
+  const hit = {
+    __typename: 'Book',
+    sourceId: 's-1',
+    title: 'Dog Man',
+    authors: ['Dav Pilkey'],
+    pages: 240,
+    releaseYear: 2016,
+    coverUrl: null,
+    seriesName: null,
+    seriesPosition: null,
+  };
   const api = renderAt('/p/p-2/search?q=dog', {
     SearchShelf: { data: { profile: { __typename: 'Profile', id: 'p-2', name: 'Sam', shelf: [] } } },
     SearchBooks: { data: { searchBooks: [hit] } },
@@ -124,7 +134,9 @@ async function fromMoving(save: unknown = unanswered) {
 
 async function fromAnEarlierRead(save: unknown = unanswered) {
   // With two reads there is no “Edit dates”, so the question has the only finish date.
-  const page = await openBook(bookPage('READ', [read('r-2', '2026-03-05'), read('r-1', '2025-02-14')]), { AddRead: save });
+  const page = await openBook(bookPage('READ', [read('r-2', '2026-03-05'), read('r-1', '2025-02-14')]), {
+    AddRead: save,
+  });
   await page.user.click(screen.getByRole('button', { name: 'Add an earlier read' }));
   await pickADate(page.user);
   return page;
@@ -141,7 +153,9 @@ async function fromEditDates(save: unknown = unanswered) {
 }
 
 async function fromAReadBeingCorrected(save: unknown = unanswered) {
-  const page = await openBook(bookPage('READ', [read('r-2', '2026-03-05'), read('r-1', '2025-02-14')]), { SetReadDates: save });
+  const page = await openBook(bookPage('READ', [read('r-2', '2026-03-05'), read('r-1', '2025-02-14')]), {
+    SetReadDates: save,
+  });
   await page.user.click(screen.getByRole('button', { name: 'Change dates of the read finished Mar 5, 2026' }));
   await page.user.click(switchButton('Finish date'));
   await page.user.clear(yearBox('Finish date'));
@@ -394,9 +408,14 @@ describe('a saved date', () => {
   });
 
   it('that changed elsewhere shows in the form that fits it', async () => {
-    const api = await openBook([bookPage('READ', [read('r-1', '1998')]), bookPage('READ', [read('r-1', '1998-06-14')])]);
+    const api = await openBook([
+      bookPage('READ', [read('r-1', '1998')]),
+      bookPage('READ', [read('r-1', '1998-06-14')]),
+    ]);
 
-    await act(() => api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }));
+    await act(() =>
+      api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+    );
 
     await waitFor(() => expect(dayBox('Finish date').value).toBe('1998-06-14'));
   });

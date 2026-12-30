@@ -54,7 +54,16 @@ describe('a question asked in place', () => {
   });
 
   it('adds whom it is about to each button’s name', () => {
-    render(<Question question="Let them in?" yes="Yes" no="Not yet" about="sam@example.test" onYes={() => {}} onNo={() => {}} />);
+    render(
+      <Question
+        question="Let them in?"
+        yes="Yes"
+        no="Not yet"
+        about="sam@example.test"
+        onYes={() => {}}
+        onNo={() => {}}
+      />,
+    );
     expect(screen.getByRole('button', { name: 'Yes: sam@example.test' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Not yet: sam@example.test' })).toBeTruthy();
   });

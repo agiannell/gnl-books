@@ -1,6 +1,15 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient } from '@apollo/client/react';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import type { ParentSession, ParentUnlock } from './parentSession.ts';
 import { type ParentTokenReply, RENEW_PARENT_UNLOCK, UNLOCK_PARENT } from './queries.ts';
 
@@ -23,7 +32,10 @@ const ParentSessionContext = createContext<ParentControls | null>(null);
 // the parent is active keeps it alive; an idle parent's token simply runs out.
 const RENEW_AFTER_MS = 30_000;
 
-const toUnlock = ({ token, expiresAt }: ParentTokenReply): ParentUnlock => ({ token, expiresAt: Date.parse(expiresAt) });
+const toUnlock = ({ token, expiresAt }: ParentTokenReply): ParentUnlock => ({
+  token,
+  expiresAt: Date.parse(expiresAt),
+});
 
 /**
  * Holds the parent unlock for the whole app and keeps it short: it locks when the token
@@ -51,7 +63,11 @@ export function ParentSessionProvider({ session, children }: { session: ParentSe
         if (CombinedGraphQLErrors.is(caught)) {
           const { code, attemptsRemaining, retryAt } = caught.errors[0]?.extensions ?? {};
           if (code === 'PIN_INCORRECT') {
-            return { ok: false, reason: 'incorrect', attemptsRemaining: typeof attemptsRemaining === 'number' ? attemptsRemaining : null };
+            return {
+              ok: false,
+              reason: 'incorrect',
+              attemptsRemaining: typeof attemptsRemaining === 'number' ? attemptsRemaining : null,
+            };
           }
           if (code === 'PIN_LOCKED') {
             return { ok: false, reason: 'locked', retryAt: typeof retryAt === 'string' ? new Date(retryAt) : null };

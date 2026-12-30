@@ -32,7 +32,12 @@ describe.skipIf(!endpoint && !localUrl)('bootstrapFamily (live)', () => {
     const entry: (typeof created)[number] = { sub };
     created.push(entry);
 
-    const family = await bootstrapFamily(db, { cognitoSub: sub, familyName: 'Test Family', parentName: 'Pat', pin: '4821' });
+    const family = await bootstrapFamily(db, {
+      cognitoSub: sub,
+      familyName: 'Test Family',
+      parentName: 'Pat',
+      pin: '4821',
+    });
     entry.familyId = family.id;
     expect(family.name).toBe('Test Family');
 
@@ -44,7 +49,11 @@ describe.skipIf(!endpoint && !localUrl)('bootstrapFamily (live)', () => {
     expect(profiles).toHaveLength(1);
     expect(profiles[0]).toMatchObject({ name: 'Pat', is_parent: true });
 
-    const account = await db.selectFrom('accounts').selectAll().where('cognito_sub', '=', sub).executeTakeFirstOrThrow();
+    const account = await db
+      .selectFrom('accounts')
+      .selectAll()
+      .where('cognito_sub', '=', sub)
+      .executeTakeFirstOrThrow();
     expect(account.family_id).toBe(family.id);
   });
 
@@ -52,7 +61,9 @@ describe.skipIf(!endpoint && !localUrl)('bootstrapFamily (live)', () => {
     const sub = `test-${randomUUID()}`;
     const entry: (typeof created)[number] = { sub };
     created.push(entry);
-    entry.familyId = (await bootstrapFamily(db, { cognitoSub: sub, familyName: 'First', parentName: 'Pat', pin: '4821' })).id;
+    entry.familyId = (
+      await bootstrapFamily(db, { cognitoSub: sub, familyName: 'First', parentName: 'Pat', pin: '4821' })
+    ).id;
 
     await expect(
       bootstrapFamily(db, { cognitoSub: sub, familyName: 'Second', parentName: 'Pat', pin: '4821' }),

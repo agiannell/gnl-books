@@ -63,7 +63,11 @@ type RecordedEntry = Read & { shelf: Shelf };
 export async function readsOfEntries(db: Db, familyId: string, entries: RecordedEntry[]): Promise<Map<string, Read[]>> {
   if (entries.length === 0) return new Map();
   const rows = await latestFirst(db)
-    .where('shelf_entry_id', 'in', entries.map((e) => e.id))
+    .where(
+      'shelf_entry_id',
+      'in',
+      entries.map((e) => e.id),
+    )
     .where(({ exists, selectFrom }) =>
       exists(
         selectFrom('shelf_entries as e')
@@ -115,7 +119,11 @@ export async function recordLegacyReads(db: Db, familyId: string, entryIds: stri
     await trx
       .updateTable('shelf_entries')
       .set({ read_count: 1 })
-      .where('id', 'in', legacy.map((e) => e.id))
+      .where(
+        'id',
+        'in',
+        legacy.map((e) => e.id),
+      )
       .execute();
   });
 }
@@ -154,7 +162,12 @@ export async function insertRead(
 ): Promise<void> {
   await trx
     .insertInto('reads')
-    .values({ id: read.id, shelf_entry_id: entryId, ...startColumns(read.dateStarted), ...finishColumns(read.dateRead) })
+    .values({
+      id: read.id,
+      shelf_entry_id: entryId,
+      ...startColumns(read.dateStarted),
+      ...finishColumns(read.dateRead),
+    })
     .execute();
 }
 
@@ -225,7 +238,12 @@ export async function countReadsFinished(
     .where(({ eb, and, or }) =>
       or([
         and([eb('r.date_read', '>=', from), eb('r.date_read', '<=', to)]),
-        and([eb('r.id', 'is', null), eb('e.shelf', '=', 'read'), eb('e.date_read', '>=', from), eb('e.date_read', '<=', to)]),
+        and([
+          eb('r.id', 'is', null),
+          eb('e.shelf', '=', 'read'),
+          eb('e.date_read', '>=', from),
+          eb('e.date_read', '<=', to),
+        ]),
       ]),
     )
     .groupBy('e.profile_id')

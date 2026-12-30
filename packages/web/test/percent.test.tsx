@@ -57,7 +57,11 @@ async function openBook(entry: object = {}, handlers: Parameters<typeof fakeApi>
     ...handlers,
   });
   const session = createParentSession();
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes, { initialEntries: ['/p/p-2/book/b-1'] });
   render(
     <ApolloProvider client={client}>
@@ -142,7 +146,10 @@ describe('the progress field', () => {
     let answer = () => {};
     const held = new Promise((resolve) => (answer = () => resolve(saved({ currentPage: 40 }))));
     let calls = 0;
-    const { user, panel, sent } = await openBook({}, { LogProgress: () => (calls++ ? saved({ currentPercent: 40 }) : held) });
+    const { user, panel, sent } = await openBook(
+      {},
+      { LogProgress: () => (calls++ ? saved({ currentPercent: 40 }) : held) },
+    );
 
     await user.type(panel.getByRole('textbox'), '40{Enter}');
     await user.click(panel.getByRole('button', { name: 'Use a percentage' }));
@@ -184,7 +191,11 @@ describe('a percentage elsewhere', () => {
 
     const days = await panel.findByRole('list', { name: 'Your progress so far' });
 
-    expect(within(days).getAllByRole('listitem').map((day) => day.textContent)).toEqual(['Dec 2, 202640%', 'Dec 1, 2026Page 30']);
+    expect(
+      within(days)
+        .getAllByRole('listitem')
+        .map((day) => day.textContent),
+    ).toEqual(['Dec 2, 202640%', 'Dec 1, 2026Page 30']);
   });
 
   it('asks before stopping a second read', async () => {
@@ -197,9 +208,16 @@ describe('a percentage elsewhere', () => {
   });
 
   it('shows on the shelves with a bar', () => {
-    render(<Shelves items={[shelfItem({ shelf: 'CURRENTLY_READING', currentPercent: 40 })]} profileId="p-2" readerName="Sam" />, {
-      wrapper: ({ children }) => <RouterProvider router={createMemoryRouter([{ path: '/', element: children }])} />,
-    });
+    render(
+      <Shelves
+        items={[shelfItem({ shelf: 'CURRENTLY_READING', currentPercent: 40 })]}
+        profileId="p-2"
+        readerName="Sam"
+      />,
+      {
+        wrapper: ({ children }) => <RouterProvider router={createMemoryRouter([{ path: '/', element: children }])} />,
+      },
+    );
 
     expect(screen.getByText('40%')).toBeDefined();
     const bar = document.querySelector('progress')!;

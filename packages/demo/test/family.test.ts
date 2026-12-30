@@ -11,7 +11,9 @@ describe('lastUpdated', () => {
   });
 
   it('is noon on the finish date once that has passed', () => {
-    expect(lastUpdated({ dateRead: '2029-05-02', dateAdded: '2029-04-18' }, now)).toEqual(new Date('2029-05-02T12:00:00Z'));
+    expect(lastUpdated({ dateRead: '2029-05-02', dateAdded: '2029-04-18' }, now)).toEqual(
+      new Date('2029-05-02T12:00:00Z'),
+    );
   });
 });
 

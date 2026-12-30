@@ -7,7 +7,8 @@ const hit = (id: number, title: string, usersCount?: number, over: Record<string
   ...(usersCount !== undefined && { usersCount }),
   ...over,
 });
-const titles = (hits: unknown[], query: string) => (worthShowing(hits, query) as { title: string }[]).map((h) => h.title);
+const titles = (hits: unknown[], query: string) =>
+  (worthShowing(hits, query) as { title: string }[]).map((h) => h.title);
 
 describe('normalize', () => {
   it.each([
@@ -60,7 +61,11 @@ describe('the books that contain the whole search phrase come first, most-read f
 
   it('keeps the related ones in Hardcover’s order, after the matches', () => {
     const by = { authorNames: ['An Author'] };
-    const hits = [hit(1, 'Related one', 10, by), hit(2, 'Related two', 900, by), hit(3, 'Match', 5, { seriesNames: ['Match'], ...by })];
+    const hits = [
+      hit(1, 'Related one', 10, by),
+      hit(2, 'Related two', 900, by),
+      hit(3, 'Match', 5, { seriesNames: ['Match'], ...by }),
+    ];
     expect(titles(hits, 'match')).toEqual(['Match', 'Related one', 'Related two']);
   });
 
@@ -89,7 +94,9 @@ describe('the books that contain the whole search phrase come first, most-read f
         hit(1, 'Dog Man', 115, { authorNames: ['Dav Pilkey'] }),
         hit(2, 'The Adventures of Captain Underpants', 161, {
           authorNames: ['Dav Pilkey'],
-          alternativeTitles: ['The Adventures of Captain Underpants (Now With a Dog Man Comic!): 25 1/2 Anniversary Edition'],
+          alternativeTitles: [
+            'The Adventures of Captain Underpants (Now With a Dog Man Comic!): 25 1/2 Anniversary Edition',
+          ],
         }),
         hit(3, 'Dog Man: Fetch-22', 40, { authorNames: ['Dav Pilkey'] }),
       ];
@@ -104,7 +111,9 @@ describe('the books that contain the whole search phrase come first, most-read f
 
     it('whatever the case, accents or punctuation', () => {
       expect(titles([hit(1, 'Other', 100), hit(2, 'Café Society', 1)], 'CAFE-society')).toEqual(['Café Society']);
-      expect(titles([hit(1, 'Other', 100), hit(2, "Harry Potter's Year", 1)], 'harry potter')).toEqual(["Harry Potter's Year"]);
+      expect(titles([hit(1, 'Other', 100), hit(2, "Harry Potter's Year", 1)], 'harry potter')).toEqual([
+        "Harry Potter's Year",
+      ]);
     });
 
     it('not at all when the query has no letters or digits, so nothing is promoted', () => {
@@ -115,7 +124,10 @@ describe('the books that contain the whole search phrase come first, most-read f
 
 describe('related books', () => {
   const matches = [
-    hit(1, 'Harry Potter and the Stone', 17000, { authorNames: ['J.K. Rowling', 'Mary GrandPré'], seriesNames: ['Harry Potter'] }),
+    hit(1, 'Harry Potter and the Stone', 17000, {
+      authorNames: ['J.K. Rowling', 'Mary GrandPré'],
+      seriesNames: ['Harry Potter'],
+    }),
     hit(2, 'Harry Potter and the Chamber', 13000, { authorNames: ['J.K. Rowling'], seriesNames: ['Harry Potter'] }),
   ];
 
@@ -136,7 +148,10 @@ describe('related books', () => {
   it('are shown when they are in a series that a match is in, though the series name is not the search', () => {
     // Nothing here contains "percy jackson" except one title; the others are found through the series they share.
     const hits = [
-      hit(1, 'Percy Jackson and the Lightning Thief', 6523, { authorNames: ['Rick Riordan'], seriesNames: ['Olympus'] }),
+      hit(1, 'Percy Jackson and the Lightning Thief', 6523, {
+        authorNames: ['Rick Riordan'],
+        seriesNames: ['Olympus'],
+      }),
       hit(2, 'Sea of Monsters', 4045, { authorNames: ['A Different Author'], seriesNames: ['Olympus'] }),
       hit(3, 'Elsewhere', 4000, { authorNames: ['A Different Author'], seriesNames: ['Somewhere Else'] }),
     ];
@@ -160,7 +175,10 @@ describe('related books', () => {
 
   it('are not shown when they belong to someone else, however popular', () => {
     const bestseller = hit(3, 'The Man Who Died Twice', 1_000_000, { authorNames: ['Richard Osman'] });
-    expect(titles([...matches, bestseller], 'harry potter')).toEqual(['Harry Potter and the Stone', 'Harry Potter and the Chamber']);
+    expect(titles([...matches, bestseller], 'harry potter')).toEqual([
+      'Harry Potter and the Stone',
+      'Harry Potter and the Chamber',
+    ]);
   });
 
   it('are not shown when they have no author or series listed', () => {
@@ -168,7 +186,10 @@ describe('related books', () => {
   });
 
   it('are all kept, in Hardcover’s order, when nothing contains the whole phrase, because nothing can be judged', () => {
-    const hits = [hit(1, 'Hobbit Tales', 500, { authorNames: ['A'] }), hit(2, 'Elsewhere', 400, { authorNames: ['B'] })];
+    const hits = [
+      hit(1, 'Hobbit Tales', 500, { authorNames: ['A'] }),
+      hit(2, 'Elsewhere', 400, { authorNames: ['B'] }),
+    ];
     expect(titles(hits, 'hobit')).toEqual(['Hobbit Tales', 'Elsewhere']);
   });
 
@@ -184,7 +205,11 @@ describe('the share of readers', () => {
   });
 
   it('is measured against the best hit that has the whole phrase, not a popular book that matched one word', () => {
-    const hits = [hit(1, 'Dog Man', 115), hit(2, 'The Man Who Died Twice', 1_000_000, { authorNames: ['Richard Osman'] }), hit(3, 'Dog Man: Fetch-22', 40)];
+    const hits = [
+      hit(1, 'Dog Man', 115),
+      hit(2, 'The Man Who Died Twice', 1_000_000, { authorNames: ['Richard Osman'] }),
+      hit(3, 'Dog Man: Fetch-22', 40),
+    ];
     // If the million counted, the floor would be 5,000 and the Dog Man books would be hidden.
     expect(titles(hits, 'dog man')).toEqual(['Dog Man', 'Dog Man: Fetch-22']);
   });
@@ -194,7 +219,11 @@ describe('the share of readers', () => {
   });
 
   it('applies to the books that match the phrase, too', () => {
-    const hits = [hit(1, 'Harry Potter and the Stone', 17000), hit(2, 'Harry Potter y la piedra', 5), hit(3, 'Harry Potter: The Prequel', 379)];
+    const hits = [
+      hit(1, 'Harry Potter and the Stone', 17000),
+      hit(2, 'Harry Potter y la piedra', 5),
+      hit(3, 'Harry Potter: The Prequel', 379),
+    ];
     expect(titles(hits, 'harry potter')).toEqual(['Harry Potter and the Stone', 'Harry Potter: The Prequel']);
   });
 
@@ -206,15 +235,21 @@ describe('the share of readers', () => {
 
 describe('compilations', () => {
   it('are dropped, and do not set the bar', () => {
-    expect(titles([hit(1, 'Box set', 90000, { compilation: true }), hit(2, 'The book', 200)], 'book')).toEqual(['The book']);
+    expect(titles([hit(1, 'Box set', 90000, { compilation: true }), hit(2, 'The book', 200)], 'book')).toEqual([
+      'The book',
+    ]);
   });
 
   it('are all shown when nothing else is', () => {
-    expect(titles([hit(1, 'Box 1', 10, { compilation: true }), hit(2, 'Box 2', 20, { compilation: true })], 'box')).toEqual(['Box 2', 'Box 1']);
+    expect(
+      titles([hit(1, 'Box 1', 10, { compilation: true }), hit(2, 'Box 2', 20, { compilation: true })], 'box'),
+    ).toEqual(['Box 2', 'Box 1']);
   });
 });
 
 it('shows nothing for no hits, and never throws on odd input', () => {
   expect(worthShowing([], 'x')).toEqual([]);
-  expect(() => worthShowing([undefined, 7, [], { title: 5, seriesNames: 'x', authorNames: [1, null] }], 'x')).not.toThrow();
+  expect(() =>
+    worthShowing([undefined, 7, [], { title: 5, seriesNames: 'x', authorNames: [1, null] }], 'x'),
+  ).not.toThrow();
 });

@@ -27,7 +27,9 @@ describe('writeLog', () => {
 
   it('has a null request id and operation name outside a request', () => {
     writeLog('warn', 'db_retry', { attempt: 1 });
-    expect(output.lines()).toEqual([{ level: 'warn', event: 'db_retry', requestId: null, operationName: null, attempt: 1 }]);
+    expect(output.lines()).toEqual([
+      { level: 'warn', event: 'db_retry', requestId: null, operationName: null, attempt: 1 },
+    ]);
   });
 
   it('writes only the error fields it names', () => {

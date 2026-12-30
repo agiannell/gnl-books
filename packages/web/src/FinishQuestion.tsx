@@ -20,7 +20,12 @@ export interface RefusedDate {
 
 const NOTHING_ENTERED = { month: 'Enter the year you finished it', day: 'Pick the day you finished it' };
 
-function PickedDate({ refused, disabled, onPick, onCancel }: {
+function PickedDate({
+  refused,
+  disabled,
+  onPick,
+  onCancel,
+}: {
   refused?: RefusedDate;
   disabled: boolean;
   onPick: (date: string) => void;

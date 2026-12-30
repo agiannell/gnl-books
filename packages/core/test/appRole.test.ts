@@ -59,7 +59,11 @@ function fakeDb(options: { mappings?: string[]; failOn?: (sql: string) => Error 
       createQueryCompiler: () => new PostgresQueryCompiler(),
     },
   });
-  return { db, log, statements: () => log.filter((l) => !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(l) && !l.startsWith('  params')) };
+  return {
+    db,
+    log,
+    statements: () => log.filter((l) => !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(l) && !l.startsWith('  params')),
+  };
 }
 
 const ARN = 'arn:aws:iam::111111111111:role/api';
@@ -102,7 +106,8 @@ describe('provisionAppRole', () => {
   it('leaves an existing role and an existing mapping alone', async () => {
     const { db, statements } = fakeDb({
       mappings: [ARN],
-      failOn: (sql) => (sql.startsWith('create role') ? Object.assign(new Error('exists'), { code: '42710' }) : undefined),
+      failOn: (sql) =>
+        sql.startsWith('create role') ? Object.assign(new Error('exists'), { code: '42710' }) : undefined,
     });
     await provisionAppRole(db, config);
     expect(statements().filter((s) => s.startsWith('aws iam'))).toEqual([]);
@@ -133,7 +138,8 @@ describe('provisionAppRole', () => {
 
   it('fails on any create-role error other than "already exists"', async () => {
     const { db, statements } = fakeDb({
-      failOn: (sql) => (sql.startsWith('create role') ? Object.assign(new Error('permission denied'), { code: '42501' }) : undefined),
+      failOn: (sql) =>
+        sql.startsWith('create role') ? Object.assign(new Error('permission denied'), { code: '42501' }) : undefined,
     });
     await expect(provisionAppRole(db, config)).rejects.toThrow('permission denied');
     expect(statements()).toEqual([]);
@@ -147,7 +153,8 @@ describe('provisionAppRole', () => {
     const quiet: string[] = [];
     const { db } = fakeDb({
       mappings: [ARN],
-      failOn: (sql) => (sql.startsWith('create role') ? Object.assign(new Error('exists'), { code: '42710' }) : undefined),
+      failOn: (sql) =>
+        sql.startsWith('create role') ? Object.assign(new Error('exists'), { code: '42710' }) : undefined,
     });
     await provisionAppRole(db, config, (m) => quiet.push(m));
     expect(quiet).toEqual([]);
@@ -217,7 +224,10 @@ describe('provisionSignUpRole', () => {
   it('logs what it changed', async () => {
     const changed: string[] = [];
     await provisionSignUpRole(fakeDb().db, signUpConfig, (m) => changed.push(m));
-    expect(changed).toEqual(['created database role sign_up_role', "mapped the sign-up function's IAM role to sign_up_role"]);
+    expect(changed).toEqual([
+      'created database role sign_up_role',
+      "mapped the sign-up function's IAM role to sign_up_role",
+    ]);
   });
 
   it('rejects a bad ARN before running any SQL', async () => {

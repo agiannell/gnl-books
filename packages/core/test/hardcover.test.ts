@@ -87,7 +87,17 @@ describe('search', () => {
 
   it('drops hits it cannot use, and says so', async () => {
     warn.mockClear();
-    const bad = [null, 'text', 42, [], {}, { id: 1 }, { title: 'No id' }, { id: 'x', title: 'String id' }, { id: 2, title: '  ' }];
+    const bad = [
+      null,
+      'text',
+      42,
+      [],
+      {},
+      { id: 1 },
+      { title: 'No id' },
+      { id: 'x', title: 'String id' },
+      { id: 2, title: '  ' },
+    ];
     const { source: s } = source({ hits: [...bad, { id: 9, title: 'Good' }] });
     expect(await s.search('x')).toEqual([{ sourceId: '9', title: 'Good', authors: [] }]);
     expect(warn).toHaveBeenCalledTimes(bad.length);
@@ -157,7 +167,12 @@ describe('search', () => {
 });
 
 describe('search pool', () => {
-  const book = (id: number, title: string, usersCount = 100, over: Record<string, unknown> = {}) => ({ id, title, usersCount, ...over });
+  const book = (id: number, title: string, usersCount = 100, over: Record<string, unknown> = {}) => ({
+    id,
+    title,
+    usersCount,
+    ...over,
+  });
   const results = async (over: Parameters<typeof fakeClient>[0], query = 'anything') => {
     const { source: s, calls } = source(over);
     return { titles: (await s.search(query)).map((r) => r.title), calls };
@@ -179,7 +194,10 @@ describe('search pool', () => {
   });
 
   it('shows a book once, when both pages have it', async () => {
-    const { titles } = await results({ hits: [book(1, 'One'), book(2, 'Two')], page2: [book(2, 'Two again'), book(3, 'Three')] });
+    const { titles } = await results({
+      hits: [book(1, 'One'), book(2, 'Two')],
+      page2: [book(2, 'Two again'), book(3, 'Three')],
+    });
     expect(titles).toEqual(['One', 'Two', 'Three']);
   });
 
@@ -187,8 +205,14 @@ describe('search pool', () => {
     const series = ['The Series'];
     const { titles } = await results(
       {
-        hits: [book(1, 'The Series Companion', 60, { seriesNames: series }), book(2, 'Book One', 4000, { seriesNames: series })],
-        page2: [book(3, 'Book Two', 3500, { seriesNames: series }), book(4, 'Book Three', 3000, { seriesNames: series })],
+        hits: [
+          book(1, 'The Series Companion', 60, { seriesNames: series }),
+          book(2, 'Book One', 4000, { seriesNames: series }),
+        ],
+        page2: [
+          book(3, 'Book Two', 3500, { seriesNames: series }),
+          book(4, 'Book Three', 3000, { seriesNames: series }),
+        ],
       },
       'the series',
     );
@@ -303,43 +327,62 @@ describe('search relevance', () => {
   });
 
   it('keeps Hardcover’s order, rather than sorting by readers', async () => {
-    expect(await titles([hit(1, 'First', 50), hit(2, 'Second', 5000), hit(3, 'Third', 800)])).toEqual(['First', 'Second', 'Third']);
+    expect(await titles([hit(1, 'First', 50), hit(2, 'Second', 5000), hit(3, 'Third', 800)])).toEqual([
+      'First',
+      'Second',
+      'Third',
+    ]);
   });
 
   describe('compilations', () => {
     it('are dropped, however many readers they have', async () => {
-      expect(await titles([hit(1, 'A book', 100), hit(2, 'The Complete Collection', 90000, { compilation: true })])).toEqual(['A book']);
+      expect(
+        await titles([hit(1, 'A book', 100), hit(2, 'The Complete Collection', 90000, { compilation: true })]),
+      ).toEqual(['A book']);
     });
 
     it('do not raise the bar for the real books, even with far more readers', async () => {
       // If the box set counted, the floor would be 450 and this book would be hidden.
-      expect(await titles([hit(1, 'Box set', 90000, { compilation: true }), hit(2, 'The real book', 200)])).toEqual(['The real book']);
+      expect(await titles([hit(1, 'Box set', 90000, { compilation: true }), hit(2, 'The real book', 200)])).toEqual([
+        'The real book',
+      ]);
     });
 
     it('are only dropped when flagged true', async () => {
-      expect(await titles([hit(1, 'Plain', 10), hit(2, 'No flag', 10, { compilation: undefined }), hit(3, 'Not one', 10, { compilation: false })])).toEqual([
-        'Plain',
-        'No flag',
-        'Not one',
-      ]);
+      expect(
+        await titles([
+          hit(1, 'Plain', 10),
+          hit(2, 'No flag', 10, { compilation: undefined }),
+          hit(3, 'Not one', 10, { compilation: false }),
+        ]),
+      ).toEqual(['Plain', 'No flag', 'Not one']);
     });
 
     it('are all shown when nothing else was found, because an empty list helps nobody', async () => {
-      expect(await titles([hit(1, 'Boxed Set 1', 10, { compilation: true }), hit(2, 'Boxed Set 2', 20, { compilation: true })])).toEqual([
-        'Boxed Set 1',
-        'Boxed Set 2',
-      ]);
+      expect(
+        await titles([
+          hit(1, 'Boxed Set 1', 10, { compilation: true }),
+          hit(2, 'Boxed Set 2', 20, { compilation: true }),
+        ]),
+      ).toEqual(['Boxed Set 1', 'Boxed Set 2']);
     });
   });
 
   describe('the share of the top hit’s readers', () => {
     it('keeps a hit with exactly half a percent of the top, and drops one with less', async () => {
       // 1,000 readers at the top: the floor is 5.
-      expect(await titles([hit(1, 'Top', 1000), hit(2, 'At the floor', 5), hit(3, 'Below it', 4)])).toEqual(['Top', 'At the floor']);
+      expect(await titles([hit(1, 'Top', 1000), hit(2, 'At the floor', 5), hit(3, 'Below it', 4)])).toEqual([
+        'Top',
+        'At the floor',
+      ]);
     });
 
     it('keeps everything when the best match is obscure, so a rare title is still found', async () => {
-      expect(await titles([hit(1, 'Rare', 12), hit(2, 'Rarer', 3), hit(3, 'Rarest', 1)])).toEqual(['Rare', 'Rarer', 'Rarest']);
+      expect(await titles([hit(1, 'Rare', 12), hit(2, 'Rarer', 3), hit(3, 'Rarest', 1)])).toEqual([
+        'Rare',
+        'Rarer',
+        'Rarest',
+      ]);
     });
 
     it('keeps hits with no readers at all when nobody has any', async () => {
@@ -361,7 +404,10 @@ describe('search relevance', () => {
     });
 
     it('lets one hit with an enormous readership hide the rest, as a share of the top should', async () => {
-      expect(await titles([hit(1, 'Huge', 1_000_000), hit(2, 'Popular', 4000), hit(3, 'Fine', 6000)])).toEqual(['Huge', 'Fine']);
+      expect(await titles([hit(1, 'Huge', 1_000_000), hit(2, 'Popular', 4000), hit(3, 'Fine', 6000)])).toEqual([
+        'Huge',
+        'Fine',
+      ]);
     });
   });
 
@@ -399,7 +445,13 @@ describe('getById', () => {
   };
   const editions = [
     { isbn13: null, isbn10: null, pages: 99, publisher: { name: 'Audio Co' }, editionFormat: 'Audiobook' },
-    { isbn13: '9780545581608', isbn10: '0545581605', pages: 240, publisher: { name: 'Graphix' }, editionFormat: 'Paperback' },
+    {
+      isbn13: '9780545581608',
+      isbn10: '0545581605',
+      pages: 240,
+      publisher: { name: 'Graphix' },
+      editionFormat: 'Paperback',
+    },
   ];
 
   it('merges the book with its first edition that has an ISBN-13', async () => {
@@ -440,11 +492,14 @@ describe('getById', () => {
 
   // Hardcover's ids are 32-bit; a bigger number makes it reject the whole query
   // (seen live: "lies outside the bounds"), which would read as an outage.
-  it.each(['', 'abc', '12abc', '-5', '1.5', 'a1', '2147483648', '999999999999'])('is null for the id %j without asking Hardcover', async (id) => {
-    const { source: s, calls } = source({ book });
-    expect(await s.getById(id)).toBeNull();
-    expect(calls.get).not.toHaveBeenCalled();
-  });
+  it.each(['', 'abc', '12abc', '-5', '1.5', 'a1', '2147483648', '999999999999'])(
+    'is null for the id %j without asking Hardcover',
+    async (id) => {
+      const { source: s, calls } = source({ book });
+      expect(await s.getById(id)).toBeNull();
+      expect(calls.get).not.toHaveBeenCalled();
+    },
+  );
 
   it('is null, with a warning, for a book it cannot read', async () => {
     warn.mockClear();
@@ -476,10 +531,16 @@ describe('failures, through the real SDK client', () => {
     return createHardcoverSource({ token: 'unused', client, warn }).search('dog man');
   };
   // (searchWith answers every request the same way: a search asks for two pages at once and may ask again without its filter.)
-  const failure = (promise: Promise<unknown>) => promise.then(() => undefined, (e: unknown) => e);
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => undefined,
+      (e: unknown) => e,
+    );
 
   it('maps an invalid or expired token to unauthorized', async () => {
-    const error = await failure(searchWith({ status: 401, body: { error: 'invalid_token', error_description: 'expired' } }));
+    const error = await failure(
+      searchWith({ status: 401, body: { error: 'invalid_token', error_description: 'expired' } }),
+    );
     expect(error).toBeInstanceOf(BookSourceError);
     expect(error).toMatchObject({ code: 'unauthorized' });
     expect((error as Error).message).toMatch(/read:catalog/);

@@ -1,6 +1,11 @@
 import { Text } from '@radix-ui/themes';
 
-export default function YearAndPages({ releaseYear, pages, as, size }: {
+export default function YearAndPages({
+  releaseYear,
+  pages,
+  as,
+  size,
+}: {
   releaseYear: number | null;
   pages: number | null;
   as: 'p' | 'div';

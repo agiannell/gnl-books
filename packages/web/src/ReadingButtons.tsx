@@ -6,7 +6,12 @@ import { Alert } from './ui.tsx';
 
 type Press = (reportFailure: (message: string) => void) => void;
 
-export function StartButton({ label, start, busy, buttonRef }: {
+export function StartButton({
+  label,
+  start,
+  busy,
+  buttonRef,
+}: {
   label: string;
   start: Press;
   busy: boolean;
@@ -47,7 +52,12 @@ export function StartButton({ label, start, busy, buttonRef }: {
   );
 }
 
-export function StopReadingAgain({ stop, busy, progressLogged, onAsk }: {
+export function StopReadingAgain({
+  stop,
+  busy,
+  progressLogged,
+  onAsk,
+}: {
   stop: Press;
   busy: boolean;
   progressLogged: boolean;

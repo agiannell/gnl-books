@@ -83,7 +83,12 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
   return api;
 };
 
-const open = async (shelf: string, reads: Read[], handlers: Parameters<typeof fakeApi>[0] = {}, over: Record<string, unknown> = {}) => {
+const open = async (
+  shelf: string,
+  reads: Read[],
+  handlers: Parameters<typeof fakeApi>[0] = {},
+  over: Record<string, unknown> = {},
+) => {
   const api = renderAt(PATH, { BookPage: bookPage(shelf, reads, over), ...handlers });
   await screen.findByRole('heading', { name: 'Dog Man' });
   return { api, user: userEvent.setup() };
@@ -96,7 +101,10 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const noButton = (name: string | RegExp) => screen.queryByRole('button', { name });
 const region = (name: string) => screen.queryByRole('region', { name });
 const summary = () => screen.getByText(/On Sam’s shelf:/).textContent;
-const lines = () => within(screen.getByRole('list')).getAllByRole('listitem').map((item) => item.querySelector('span')!.textContent);
+const lines = () =>
+  within(screen.getByRole('list'))
+    .getAllByRole('listitem')
+    .map((item) => item.querySelector('span')!.textContent);
 const announced = () => screen.queryAllByRole('status').map((status) => status.textContent);
 const sent = (api: ReturnType<typeof fakeApi>, operation: string) =>
   api.calls.flatMap((call, index) => (call.operationName === operation ? [api.variables[index]] : []));
@@ -134,7 +142,11 @@ describe('a date known only by its year or month', () => {
     const { api, user } = await open('READ', [read('r-1', '1998-06')], { SetReadDates: saved });
 
     await user.click(button('I don’t remember'));
-    await user.click(within(screen.getByRole('group', { name: 'Clear the date finished, Jun 1998?' })).getByRole('button', { name: 'Clear it' }));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Clear the date finished, Jun 1998?' })).getByRole('button', {
+        name: 'Clear it',
+      }),
+    );
 
     await waitFor(() => expect(sent(api, 'SetReadDates')).toEqual([{ readId: 'r-1', dateRead: null }]));
   });
@@ -151,12 +163,21 @@ describe('the reads of a book', () => {
   });
 
   it('replace “Edit dates” and the dates under the title for a book read several times', async () => {
-    await open('READ', [read('r-3', '2026-03-05', '2026-03-01'), read('r-2', null, '2025-06-01'), read('r-1'), read('r-0')]);
+    await open('READ', [
+      read('r-3', '2026-03-05', '2026-03-01'),
+      read('r-2', null, '2025-06-01'),
+      read('r-1'),
+      read('r-0'),
+    ]);
 
     expect(summary()).toBe('On Sam’s shelf: Read · Read 4 times');
     expect(region('Edit dates')).toBeNull();
     expect(region('Read 4 times')).toBeTruthy();
-    expect(lines()).toEqual(['Started Mar 1, 2026 · Finished Mar 5, 2026', 'Started Jun 1, 2025', '2 more, dates not known']);
+    expect(lines()).toEqual([
+      'Started Mar 1, 2026 · Finished Mar 5, 2026',
+      'Started Jun 1, 2025',
+      '2 more, dates not known',
+    ]);
   });
 
   it('say that no date is known when none is', async () => {
@@ -334,7 +355,9 @@ describe('adding an earlier read', () => {
   });
 
   it('shows a refusal next to the button, which keeps focus', async () => {
-    const { user } = await open('READ', once, { AddRead: refusal('A book can have at most 100 reads', 'LIMIT_REACHED') });
+    const { user } = await open('READ', once, {
+      AddRead: refusal('A book can have at most 100 reads', 'LIMIT_REACHED'),
+    });
 
     await user.click(button('Add an earlier read'));
     await user.click(button('A while ago'));
@@ -412,7 +435,9 @@ describe('correcting a read', () => {
     await user.type(await openDayBox(user, 'Finish date'), '2020-01-01');
     await user.click(button('Save dates'));
 
-    await waitFor(() => expect(lines()).toEqual(['Finished Feb 14, 2025', 'Finished Jan 1, 2020', '1 more, date not known']));
+    await waitFor(() =>
+      expect(lines()).toEqual(['Finished Feb 14, 2025', 'Finished Jan 1, 2020', '1 more, date not known']),
+    );
     expect(sent(api, 'SetReadDates')).toEqual([{ readId: 'r-0', dateRead: '2020-01-01' }]);
   });
 
@@ -555,7 +580,9 @@ describe('removing a read', () => {
     await user.click(button('Remove it'));
 
     await waitFor(() => expect(focused()).toBe(button('Add an earlier read')));
-    expect(sent(api, 'RemoveRead')).toEqual([{ readId: 'r-2', seenDates: { dateStarted: null, dateRead: '2026-03-05' } }]);
+    expect(sent(api, 'RemoveRead')).toEqual([
+      { readId: 'r-2', seenDates: { dateStarted: null, dateRead: '2026-03-05' } },
+    ]);
     expect(summary()).toBe('On Sam’s shelf: Read · Finished Feb 14, 2025');
     expect(within(region('Earlier reads')!).queryByRole('list')).toBeNull();
     expect(announced()).toContain('Read removed. Read once');
@@ -578,7 +605,9 @@ describe('removing a read', () => {
   });
 
   it('keeps a book being read again on Reading now when its last read goes, with focus on “Move to”', async () => {
-    const { user } = await open('CURRENTLY_READING', once, { RemoveRead: reply('removeRead', 'CURRENTLY_READING', []) });
+    const { user } = await open('CURRENTLY_READING', once, {
+      RemoveRead: reply('removeRead', 'CURRENTLY_READING', []),
+    });
 
     await user.click(button('Remove the read finished Feb 14, 2025'));
     await user.click(button('Remove it'));
@@ -723,7 +752,11 @@ describe('the shelves', () => {
             emoji: null,
             color: null,
             goal: null,
-            shelf: shelf.map((item) => ({ __typename: 'ShelfEntry', ...item, book: { __typename: 'Book', ...item.book } })),
+            shelf: shelf.map((item) => ({
+              __typename: 'ShelfEntry',
+              ...item,
+              book: { __typename: 'Book', ...item.book },
+            })),
           },
         },
       },
@@ -752,7 +785,10 @@ describe('the shelves', () => {
 });
 
 describe('the reader’s goal', () => {
-  const goalsAfter = async (act: (user: ReturnType<typeof userEvent.setup>) => Promise<unknown>, handlers: Record<string, unknown>) => {
+  const goalsAfter = async (
+    act: (user: ReturnType<typeof userEvent.setup>) => Promise<unknown>,
+    handlers: Record<string, unknown>,
+  ) => {
     const api = fakeApi({ BookPage: bookPage('READ', twice), ...handlers });
     const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
     const goal = { __typename: 'ReadingGoal', year: 2026, target: 5, booksRead: 1 };

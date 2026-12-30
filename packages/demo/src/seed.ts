@@ -1,6 +1,16 @@
 import { DEFAULT_TIMEZONE, finishColumns, hashPin, localToday, setGoal, startColumns, type Db } from '@gnl-books/core';
 import { sql } from 'kysely';
-import { BOOKS, demoGoals, demoShelves, FAMILY_ID, FAMILY_NAME, fixedId, JOIN_REQUEST, lastUpdated, READERS } from './family';
+import {
+  BOOKS,
+  demoGoals,
+  demoShelves,
+  FAMILY_ID,
+  FAMILY_NAME,
+  fixedId,
+  JOIN_REQUEST,
+  lastUpdated,
+  READERS,
+} from './family';
 import { DEMO_PEOPLE, DEMO_PIN } from './people';
 
 // Rows are inserted directly: core's own functions make random ids and stamp today's date.
@@ -109,7 +119,13 @@ export async function seedDemoFamily(db: Db): Promise<void> {
   });
   await db
     .insertInto('progress_events')
-    .values([...pageSaves, ...percentSaves].map((save, index) => ({ ...save, id: fixedId(6, index + 1), source: 'web' as const })))
+    .values(
+      [...pageSaves, ...percentSaves].map((save, index) => ({
+        ...save,
+        id: fixedId(6, index + 1),
+        source: 'web' as const,
+      })),
+    )
     .execute();
 
   for (const { profileId, year, target } of demoGoals(today)) {

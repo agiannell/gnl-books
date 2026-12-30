@@ -84,11 +84,7 @@ describe('migrate', () => {
     // The version row is written afterwards, in a different transaction.
     const insert = log.findIndex((l) => l.startsWith('insert into schema_migrations'));
     expect(insert).toBeGreaterThan(ddl + 2);
-    expect(log.slice(insert - 1, insert + 2)).toEqual([
-      'BEGIN',
-      'insert into schema_migrations (version)',
-      'COMMIT',
-    ]);
+    expect(log.slice(insert - 1, insert + 2)).toEqual(['BEGIN', 'insert into schema_migrations (version)', 'COMMIT']);
   });
 
   it('applies pending migrations in version order, whatever order they are given', async () => {
@@ -109,7 +105,8 @@ describe('migrate', () => {
 
   it('retries a DDL statement that hits OC001', async () => {
     const { db, log } = fakeDb({
-      failOnce: (s) => (s.includes('0001_a (id') ? Object.assign(new Error('schema changed'), { code: 'OC001' }) : undefined),
+      failOnce: (s) =>
+        s.includes('0001_a (id') ? Object.assign(new Error('schema changed'), { code: 'OC001' }) : undefined,
     });
     await expect(migrate(db, [m('0001_a')])).resolves.toEqual(['0001_a']);
     expect(log.filter((l) => l.includes('0001_a (id'))).toEqual([
@@ -130,7 +127,9 @@ describe('migrate', () => {
 
 describe('assertSingleStatement', () => {
   it('accepts one statement with comments and a trailing semicolon', () => {
-    expect(() => assertSingleStatement(m('0001_a', '-- note; with a semicolon\ncreate table t (id int);\n'))).not.toThrow();
+    expect(() =>
+      assertSingleStatement(m('0001_a', '-- note; with a semicolon\ncreate table t (id int);\n')),
+    ).not.toThrow();
   });
 
   it('rejects an empty migration', () => {

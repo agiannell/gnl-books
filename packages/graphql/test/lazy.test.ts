@@ -9,7 +9,11 @@ vi.mock('@gnl-books/core', async () => {
 
 import { lazyBookSource } from '../src/app';
 
-const source = () => ({ name: 'hardcover' as const, search: vi.fn().mockResolvedValue([]), getById: vi.fn().mockResolvedValue(null) });
+const source = () => ({
+  name: 'hardcover' as const,
+  search: vi.fn().mockResolvedValue([]),
+  getById: vi.fn().mockResolvedValue(null),
+});
 
 describe('lazyBookSource', () => {
   it('reads the token only when the catalog is first used', async () => {
@@ -22,7 +26,9 @@ describe('lazyBookSource', () => {
     await books.getById('1');
     await books.search('b');
     expect(loadToken).toHaveBeenCalledTimes(1);
-    expect(createHardcoverSource).toHaveBeenCalledWith(expect.objectContaining({ token: 'tok', userAgent: 'gnl-books' }));
+    expect(createHardcoverSource).toHaveBeenCalledWith(
+      expect.objectContaining({ token: 'tok', userAgent: 'gnl-books' }),
+    );
   });
 
   it('does not remember a failed load, so a fixed secret works without a redeploy', async () => {

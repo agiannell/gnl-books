@@ -37,7 +37,8 @@ export function otherForm(entry: DateEntry): DateEntry {
 }
 
 /** A year or month was given, and then the exact day that was switched to was left empty. */
-export const dayMissing = ({ form, year, month, day }: DateEntry) => form === 'day' && !day && Boolean(year.trim() || month);
+export const dayMissing = ({ form, year, month, day }: DateEntry) =>
+  form === 'day' && !day && Boolean(year.trim() || month);
 
 // The API's refusal says which date only in its words.
 export function dateRefusedAsFuture(message: string): DateField | null {

@@ -43,10 +43,7 @@ describe.skipIf(!endpoint && !localUrl)('withTransaction (live)', () => {
   // Starts WORKERS read-then-increment transactions that all read the counter
   // before any of them writes, so every one but the first to commit conflicts.
   // `open` is how a transaction gets opened: with or without retry.
-  async function raceIncrements(
-    id: string,
-    open: (body: (trx: Transaction<any>) => Promise<void>) => Promise<void>,
-  ) {
+  async function raceIncrements(id: string, open: (body: (trx: Transaction<any>) => Promise<void>) => Promise<void>) {
     let readers = 0;
     let release!: () => void;
     const allHaveRead = new Promise<void>((resolve) => (release = resolve));
@@ -57,14 +54,18 @@ describe.skipIf(!endpoint && !localUrl)('withTransaction (live)', () => {
         let firstAttempt = true;
         return open(async (trx) => {
           attempts++;
-          const { rows } = await sql<{ v: string }>`select parent_pin_hash as v from families where id = ${id}`.execute(trx);
+          const { rows } = await sql<{ v: string }>`select parent_pin_hash as v from families where id = ${id}`.execute(
+            trx,
+          );
           // Only a worker's first attempt waits; retries run straight through.
           if (firstAttempt) {
             firstAttempt = false;
             if (++readers === WORKERS) release();
             await allHaveRead;
           }
-          await sql`update families set parent_pin_hash = ${String(Number(rows[0].v) + 1)} where id = ${id}`.execute(trx);
+          await sql`update families set parent_pin_hash = ${String(Number(rows[0].v) + 1)} where id = ${id}`.execute(
+            trx,
+          );
         });
       }),
     );

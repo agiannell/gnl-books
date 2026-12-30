@@ -11,8 +11,17 @@ import { fakeApi } from './fakeApi.ts';
 
 vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
 
-const reader = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null, isParent: false });
-const readers = (...profiles: unknown[]) => ({ data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles } } });
+const reader = (id: string, name: string) => ({
+  __typename: 'Profile',
+  id,
+  name,
+  emoji: null,
+  color: null,
+  isParent: false,
+});
+const readers = (...profiles: unknown[]) => ({
+  data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles } },
+});
 const PAT = reader('p-1', 'Pat');
 const SAM = reader('p-2', 'Sam');
 const noGoals = (...profiles: { id: string; name: string }[]) => ({
@@ -26,7 +35,13 @@ const noGoals = (...profiles: { id: string; name: string }[]) => ({
   },
 });
 const renewed = () => ({
-  data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 600_000).toISOString() } },
+  data: {
+    renewParentUnlock: {
+      __typename: 'ParentUnlock',
+      token: 'parent',
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    },
+  },
 });
 const csvReply = (csv: string) => ({ data: { exportGoodreadsCsv: csv } });
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
@@ -43,7 +58,11 @@ const renderSettings = (handlers: Parameters<typeof fakeApi>[0]) => {
   });
   const session = createParentSession();
   session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: ['/settings'] });
   render(
     <ApolloProvider client={client}>
@@ -95,7 +114,9 @@ describe('the export section of the settings', () => {
   it('says which dates are left out of the file', async () => {
     renderSettings({});
     const s = await section();
-    expect(s.getByText(/Dates without a day are left out, because the file only has room for full dates\./)).toBeTruthy();
+    expect(
+      s.getByText(/Dates without a day are left out, because the file only has room for full dates\./),
+    ).toBeTruthy();
   });
 
   it('asks the API for that reader’s file, and saves it under their name, exactly as sent', async () => {
@@ -166,7 +187,9 @@ describe('the export section of the settings', () => {
     await user.click(await s.findByRole('button', { name: 'Download books for Pat' }));
     await s.findByText('Downloading pat-books.csv');
     await user.click(s.getByRole('button', { name: 'Download books for Sam' }));
-    await waitFor(() => expect((s.getByRole('button', { name: 'Download books for Pat' }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() =>
+      expect((s.getByRole('button', { name: 'Download books for Pat' }) as HTMLButtonElement).disabled).toBe(true),
+    );
     expect(s.queryByRole('status')).toBeNull();
     release(csvReply('ok\n'));
     expect(await s.findByText('Downloading sam-books.csv')).toBeTruthy();
@@ -188,11 +211,15 @@ describe('the export section of the settings', () => {
     const user = userEvent.setup();
     const s = await section();
     await user.click(await s.findByRole('button', { name: 'Download books for Pat' }));
-    await waitFor(() => expect((s.getByRole('button', { name: 'Download books for Sam' }) as HTMLButtonElement).disabled).toBe(true));
+    await waitFor(() =>
+      expect((s.getByRole('button', { name: 'Download books for Sam' }) as HTMLButtonElement).disabled).toBe(true),
+    );
     await user.click(s.getByRole('button', { name: 'Download books for Sam' }));
     expect(api.calls.filter((c) => c.operationName === 'ExportGoodreadsCsv')).toHaveLength(1);
     release(csvReply('ok\n'));
-    await waitFor(() => expect((s.getByRole('button', { name: 'Download books for Sam' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect((s.getByRole('button', { name: 'Download books for Sam' }) as HTMLButtonElement).disabled).toBe(false),
+    );
     expect(saved).toHaveLength(1);
   });
 

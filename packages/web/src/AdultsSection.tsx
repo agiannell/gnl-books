@@ -13,7 +13,14 @@ import { useHeldControl } from './useHeldControl.ts';
 
 const nameOf = (adult: Adult) => adult.email ?? 'Email not known yet';
 
-function AdultRow({ adult, asking, busy, problem, onAsk, onRemove }: {
+function AdultRow({
+  adult,
+  asking,
+  busy,
+  problem,
+  onAsk,
+  onRemove,
+}: {
   adult: Adult;
   asking: boolean;
   busy: boolean;

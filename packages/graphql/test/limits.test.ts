@@ -102,8 +102,7 @@ it('has room for the reads on the book page’s query', () => {
   expect(cost.complexity).toBeLessThanOrEqual(QUERY_LIMITS.complexity / 2);
 });
 
-const aliased = (count: number, field: string) =>
-  Array.from({ length: count }, (_, i) => `a${i}: ${field}`).join('\n');
+const aliased = (count: number, field: string) => Array.from({ length: count }, (_, i) => `a${i}: ${field}`).join('\n');
 
 describe('expensive fields', () => {
   it('allows two book searches in one request', async () => {
@@ -141,7 +140,10 @@ describe('shape limits', () => {
   // The schema has no cycles, so no request can nest past its longest path; the depth limit is there
   // for the day a cycle (say, a book's readers) is added.
   it('lets the deepest path the schema has through', () => {
-    const cost = complexityFromQuery('{ family { profiles { shelf { book { title } } } } }', { schema, ctx: context() });
+    const cost = complexityFromQuery('{ family { profiles { shelf { book { title } } } } }', {
+      schema,
+      ctx: context(),
+    });
     expect(cost.depth).toBeLessThanOrEqual(QUERY_LIMITS.depth);
   });
 });

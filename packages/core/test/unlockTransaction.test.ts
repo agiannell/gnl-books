@@ -100,7 +100,11 @@ describe('attemptParentUnlock', () => {
 
   it('neither checks the PIN nor writes while locked', async () => {
     const { db, updates } = fakeDb(family({ pin_locked_until: inMinutes(5), pin_lockouts_in_a_row: 2 }));
-    expect(await attemptParentUnlock(db, 'f', RIGHT, now)).toEqual({ ok: false, reason: 'locked', until: inMinutes(5) });
+    expect(await attemptParentUnlock(db, 'f', RIGHT, now)).toEqual({
+      ok: false,
+      reason: 'locked',
+      until: inMinutes(5),
+    });
     expect(updates).toEqual([]);
   });
 });

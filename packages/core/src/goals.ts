@@ -88,7 +88,12 @@ export async function getGoals(
     .execute();
   if (goals.length === 0) return [];
 
-  const counts = await booksRead(db, familyId, goals.map((goal) => goal.profile_id), goalYear);
+  const counts = await booksRead(
+    db,
+    familyId,
+    goals.map((goal) => goal.profile_id),
+    goalYear,
+  );
   return goals.map(({ profile_id, target }) => ({
     profileId: profile_id,
     year: goalYear,
@@ -97,7 +102,12 @@ export async function getGoals(
   }));
 }
 
-export async function getGoal(db: Db, familyId: string, profileId: string, year?: number): Promise<ReadingGoal | undefined> {
+export async function getGoal(
+  db: Db,
+  familyId: string,
+  profileId: string,
+  year?: number,
+): Promise<ReadingGoal | undefined> {
   const [goal] = await getGoals(db, familyId, [profileId], year);
   return goal;
 }

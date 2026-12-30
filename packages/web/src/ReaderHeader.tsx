@@ -9,7 +9,15 @@ import { COLORS, EMOJI_CHOICES, emojiProblem, readerColor } from './readerLook.t
 import { Alert, Field } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
-function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onSaved: () => void; onCancel: () => void }) {
+function LookForm({
+  profile,
+  onSaved,
+  onCancel,
+}: {
+  profile: ProfileSummary;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
   const [pickedEmoji, setPickedEmoji] = useState<{ emoji: string; fromTypingBox: boolean } | null>(null);
   const [pickedColor, setPickedColor] = useState<string | null>(null);
   const emoji = pickedEmoji?.emoji ?? profile.emoji ?? '';
@@ -33,7 +41,10 @@ function LookForm({ profile, onSaved, onCancel }: { profile: ProfileSummary; onS
     if (refused) return setProblem(refused);
     setProblem(null);
     const saved = await edit(
-      { mutation: UPDATE_PROFILE_LOOK, variables: { profileId: profile.id, emoji: chosen || null, color: color || null } },
+      {
+        mutation: UPDATE_PROFILE_LOOK,
+        variables: { profileId: profile.id, emoji: chosen || null, color: color || null },
+      },
       setProblem,
     );
     if (saved) onSaved();
@@ -136,7 +147,15 @@ export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
             <PageHeading titleParts={[profile.name]} size={{ initial: '7', sm: '8' }}>
               {profile.name}
             </PageHeading>
-            <Button ref={openButton} type="button" variant="ghost" size="2" highContrast aria-expanded={open} onClick={toggle}>
+            <Button
+              ref={openButton}
+              type="button"
+              variant="ghost"
+              size="2"
+              highContrast
+              aria-expanded={open}
+              onClick={toggle}
+            >
               Change my look
             </Button>
           </Flex>
@@ -148,7 +167,9 @@ export default function ReaderHeader({ profile }: { profile: ProfileSummary }) {
           </Link>
         </Button>
       </Flex>
-      {open && <LookForm profile={profile} onSaved={() => close('Your new look is saved.')} onCancel={() => close('')} />}
+      {open && (
+        <LookForm profile={profile} onSaved={() => close('Your new look is saved.')} onCancel={() => close('')} />
+      )}
       {/* Not `role="status"`: the goal below already has the page's one. */}
       <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
     </Flex>

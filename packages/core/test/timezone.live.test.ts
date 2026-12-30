@@ -51,15 +51,22 @@ describe.skipIf(!endpoint && !localUrl)('family time zone (live)', () => {
     expect(await getFamilyTimezone(db, id)).toBe('UTC');
   });
 
-  it.each(['', 'Mars/Phobos', 'america/chicago', 'EST', 'PST8PDT', '+05', 'UTC+5', ' America/Chicago', "'; drop table families; --"])(
-    'refuses %j and leaves the zone as it was',
-    async (zone) => {
-      const id = await newFamily();
-      await setFamilyTimezone(db, id, 'Asia/Tokyo');
-      await expect(setFamilyTimezone(db, id, zone)).rejects.toBeInstanceOf(InvalidTimezoneError);
-      expect(await getFamilyTimezone(db, id)).toBe('Asia/Tokyo');
-    },
-  );
+  it.each([
+    '',
+    'Mars/Phobos',
+    'america/chicago',
+    'EST',
+    'PST8PDT',
+    '+05',
+    'UTC+5',
+    ' America/Chicago',
+    "'; drop table families; --",
+  ])('refuses %j and leaves the zone as it was', async (zone) => {
+    const id = await newFamily();
+    await setFamilyTimezone(db, id, 'Asia/Tokyo');
+    await expect(setFamilyTimezone(db, id, zone)).rejects.toBeInstanceOf(InvalidTimezoneError);
+    expect(await getFamilyTimezone(db, id)).toBe('Asia/Tokyo');
+  });
 
   // A zone the runtime lists but the database rejects would break every date stamp for a family
   // that chose it, so every offered zone must work in the exact expression the app stamps dates with.
@@ -97,7 +104,11 @@ describe.skipIf(!endpoint && !localUrl)('family time zone (live)', () => {
     const { rows } = await sql<{ d: string }>`select (now() at time zone ${zone})::date::text as d`.execute(db);
     const east = rows[0]!.d;
     await setFamilyTimezone(db, id, 'Pacific/Pago_Pago');
-    const west = (await sql<{ d: string }>`select (now() at time zone ${await getFamilyTimezone(db, id)})::date::text as d`.execute(db)).rows[0]!.d;
+    const west = (
+      await sql<{ d: string }>`select (now() at time zone ${await getFamilyTimezone(db, id)})::date::text as d`.execute(
+        db,
+      )
+    ).rows[0]!.d;
     expect(east).not.toBe(west);
   });
 });

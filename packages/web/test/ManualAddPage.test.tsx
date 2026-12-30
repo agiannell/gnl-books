@@ -62,7 +62,8 @@ const fill = async (user: ReturnType<typeof userEvent.setup>, values: Record<str
   if (values.pages) await user.type(field(/^pages/i), values.pages);
   if (values.year) await user.type(field(/^year/i), values.year);
 };
-const submit = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Add book' }));
+const submit = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: 'Add book' }));
 
 describe('ManualAddPage', () => {
   it('saves the book with its authors split and numbers parsed, then shelves it for the reader in the address', async () => {
@@ -76,7 +77,12 @@ describe('ManualAddPage', () => {
     expect(api.variables[0]).toEqual({
       input: { title: 'Our Family Cookbook', authors: ['Ann Lee', 'Bo Lee'], pages: 120, releaseYear: 2020 },
     });
-    expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'CURRENTLY_READING', seenRead: null });
+    expect(api.variables[1]).toEqual({
+      profileId: 'p-2',
+      bookId: 'book-9',
+      shelf: 'CURRENTLY_READING',
+      seenRead: null,
+    });
   });
 
   it('sends null for pages and year left empty, and clears the form after an add', async () => {
@@ -86,7 +92,12 @@ describe('ManualAddPage', () => {
     await submit(user);
     await screen.findByRole('status');
     expect(api.variables[0]).toEqual({ input: { title: 'Zine', authors: ['Cam'], pages: null, releaseYear: null } });
-    expect([field(/^title/i).value, field(/^authors/i).value, field(/^pages/i).value, field(/^year/i).value]).toEqual(['', '', '', '']);
+    expect([field(/^title/i).value, field(/^authors/i).value, field(/^pages/i).value, field(/^year/i).value]).toEqual([
+      '',
+      '',
+      '',
+      '',
+    ]);
   });
 
   it.each([
@@ -143,7 +154,12 @@ describe('ManualAddPage', () => {
     await fill(user, { title: 'Zine', authors: 'Cam' });
     await submit(user);
     await screen.findByRole('status');
-    expect(api.calls.map((c) => c.operationName)).toEqual(['AddManualBook', 'AddToShelf', 'AddManualBook', 'AddToShelf']);
+    expect(api.calls.map((c) => c.operationName)).toEqual([
+      'AddManualBook',
+      'AddToShelf',
+      'AddManualBook',
+      'AddToShelf',
+    ]);
     expect(api.variables[3]).toEqual({ profileId: 'p-2', bookId: 'book-10', shelf: 'TO_READ', seenRead: null });
   });
 
@@ -159,7 +175,12 @@ describe('ManualAddPage', () => {
     await user.type(field(/^title/i), ' 2');
     await submit(user);
     await screen.findByRole('status');
-    expect(api.calls.map((c) => c.operationName)).toEqual(['AddManualBook', 'AddToShelf', 'AddManualBook', 'AddToShelf']);
+    expect(api.calls.map((c) => c.operationName)).toEqual([
+      'AddManualBook',
+      'AddToShelf',
+      'AddManualBook',
+      'AddToShelf',
+    ]);
     expect(api.variables[3]).toEqual({ profileId: 'p-2', bookId: 'book-10', shelf: 'TO_READ', seenRead: null });
   });
 
@@ -185,7 +206,13 @@ describe('ManualAddPage', () => {
       await user.click(screen.getByRole('button', { name: 'A while ago' }));
       expect((await screen.findByRole('status')).textContent).toBe('Added “Zine” to Read');
       expect(names(api)).toEqual(['AddManualBook', 'AddToShelf']);
-      expect(api.variables[1]).toEqual({ profileId: 'p-2', bookId: 'book-9', shelf: 'READ', dateUnknown: true, seenRead: null });
+      expect(api.variables[1]).toEqual({
+        profileId: 'p-2',
+        bookId: 'book-9',
+        shelf: 'READ',
+        dateUnknown: true,
+        seenRead: null,
+      });
     });
 
     it('takes a picked date', async () => {
@@ -256,7 +283,11 @@ describe('ManualAddPage', () => {
           description: 'Drawings.',
         },
       });
-      expect([field(/^subtitle/i).value, field(/^publisher/i).value, field(/^description/i).value]).toEqual(['', '', '']);
+      expect([field(/^subtitle/i).value, field(/^publisher/i).value, field(/^description/i).value]).toEqual([
+        '',
+        '',
+        '',
+      ]);
     });
 
     it.each([

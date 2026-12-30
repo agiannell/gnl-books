@@ -39,7 +39,12 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
 
   const newFamily = async () => {
     const sub = `test-${randomUUID()}`;
-    const family = await bootstrapFamily(db, { cognitoSub: sub, familyName: 'Test Family', parentName: 'Pat', pin: '4821' });
+    const family = await bootstrapFamily(db, {
+      cognitoSub: sub,
+      familyName: 'Test Family',
+      parentName: 'Pat',
+      pin: '4821',
+    });
     families.push({ familyId: family.id, sub });
     const kid = await createProfile(db, family.id, { name: 'Sam' });
     return { familyId: family.id, kidId: kid.id };
@@ -66,9 +71,21 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       const entryIds = db.selectFrom('shelf_entries').select('id').where('profile_id', 'in', profiles);
       // In batches: a test that fails midway can leave thousands of events, past the 3,000-row transaction limit.
       for (;;) {
-        const batch = await db.selectFrom('progress_events').select('id').where('shelf_entry_id', 'in', entryIds).limit(1000).execute();
+        const batch = await db
+          .selectFrom('progress_events')
+          .select('id')
+          .where('shelf_entry_id', 'in', entryIds)
+          .limit(1000)
+          .execute();
         if (batch.length === 0) break;
-        await db.deleteFrom('progress_events').where('id', 'in', batch.map((e) => e.id)).execute();
+        await db
+          .deleteFrom('progress_events')
+          .where(
+            'id',
+            'in',
+            batch.map((e) => e.id),
+          )
+          .execute();
       }
       await db.deleteFrom('reading_goals').where('profile_id', 'in', profiles).execute();
       await db.deleteFrom('reads').where('shelf_entry_id', 'in', entryIds).execute();
@@ -154,7 +171,10 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
     await db.updateTable('shelf_entries').set({ date_started: '2025-01-02' }).where('id', '=', entry!.id).execute();
     await addToShelf(db, familyId, kidId, bookId, 'read');
     await addToShelf(db, familyId, kidId, bookId, 'currently-reading');
-    expect((await listShelf(db, familyId, kidId))[0]).toMatchObject({ dateStarted: '2025-01-02', shelf: 'currently-reading' });
+    expect((await listShelf(db, familyId, kidId))[0]).toMatchObject({
+      dateStarted: '2025-01-02',
+      shelf: 'currently-reading',
+    });
   });
 
   it('is the same entry, unchanged, when the book is already on that shelf', async () => {
@@ -202,7 +222,9 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
 
     expect(together).toHaveLength(3);
     for (const profileId of [mine.kidId, other.id]) {
-      expect(together.filter((entry) => entry.profileId === profileId)).toEqual(await listShelf(db, mine.familyId, profileId));
+      expect(together.filter((entry) => entry.profileId === profileId)).toEqual(
+        await listShelf(db, mine.familyId, profileId),
+      );
     }
   });
 
@@ -297,7 +319,9 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       const { familyId, kidId } = await newFamily();
       await setZone(familyId, 'Pacific/Pago_Pago');
       const tomorrow = { dateRead: await today('Pacific/Kiritimati') };
-      await expect(addToShelf(db, familyId, kidId, await newBook(), 'read', tomorrow)).rejects.toThrow(DateInFutureError);
+      await expect(addToShelf(db, familyId, kidId, await newBook(), 'read', tomorrow)).rejects.toThrow(
+        DateInFutureError,
+      );
       expect(await listShelf(db, familyId, kidId)).toEqual([]);
     });
 
@@ -323,7 +347,9 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
     it('cannot be set to the future, or on a book that is not on Read', async () => {
       const s = await addRead(past);
       await setZone(s.familyId, 'Pacific/Pago_Pago');
-      await expect(setDateRead(db, s.familyId, s.entry.id, await today('Pacific/Kiritimati'))).rejects.toThrow(DateInFutureError);
+      await expect(setDateRead(db, s.familyId, s.entry.id, await today('Pacific/Kiritimati'))).rejects.toThrow(
+        DateInFutureError,
+      );
       await addToShelf(db, s.familyId, s.kidId, s.bookId, 'to-read');
       await expect(setDateRead(db, s.familyId, s.entry.id, null)).rejects.toThrow(NotOnReadShelfError);
     });
@@ -360,7 +386,10 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
         'finished on Mar 10, 2025',
       );
       await expect(setDateRead(db, s.familyId, s.entry.id, '2025-02-28')).rejects.toThrow('started on Mar 1, 2025');
-      const moved = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-05-01', dateRead: '2025-05-02' });
+      const moved = await setReadingDates(db, s.familyId, s.entry.id, {
+        dateStarted: '2025-05-01',
+        dateRead: '2025-05-02',
+      });
       expect(moved).toMatchObject({ dateStarted: '2025-05-01', dateRead: '2025-05-02' });
     });
 
@@ -372,7 +401,9 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
 
     it('stops a book being finished before it, but not being finished without a date', async () => {
       const s = await started('currently-reading');
-      await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-02-28' })).rejects.toThrow(StartAfterFinishError);
+      await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-02-28' })).rejects.toThrow(
+        StartAfterFinishError,
+      );
       await db.updateTable('shelf_entries').set({ date_started: '2999-01-01' }).where('id', '=', s.entry.id).execute();
       expect(await finishEntry(db, s.familyId, s.entry.id)).toMatchObject({ shelf: 'read', dateStarted: null });
     });
@@ -389,16 +420,19 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       ['a move to Read', (s) => addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'read')],
       ['a move with no date known', (s) => addToShelf(db, s.familyId, s.kidId, s.entry.book.id, 'read', 'unknown')],
     ];
-    it.each(finishes)('is the new read’s after reading again and %s, with the earlier read kept', async (_name, finish) => {
-      const s = await started();
-      await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
-      await readAgain(db, s.familyId, s.entry.id);
-      await finish(s);
-      const { reads } = (await listShelf(db, s.familyId, s.kidId))[0]!;
-      expect(reads).toHaveLength(2);
-      expect(reads).toContainEqual(expect.objectContaining({ dateStarted: '2025-03-01', dateRead: '2025-03-10' }));
-      expect(reads).toContainEqual(expect.objectContaining({ dateStarted: await today() }));
-    });
+    it.each(finishes)(
+      'is the new read’s after reading again and %s, with the earlier read kept',
+      async (_name, finish) => {
+        const s = await started();
+        await setDateRead(db, s.familyId, s.entry.id, '2025-03-10');
+        await readAgain(db, s.familyId, s.entry.id);
+        await finish(s);
+        const { reads } = (await listShelf(db, s.familyId, s.kidId))[0]!;
+        expect(reads).toHaveLength(2);
+        expect(reads).toContainEqual(expect.objectContaining({ dateStarted: '2025-03-01', dateRead: '2025-03-10' }));
+        expect(reads).toContainEqual(expect.objectContaining({ dateStarted: await today() }));
+      },
+    );
 
     it('can be after the old finish date on a book being read again, and stays with a given finish', async () => {
       const s = await started();
@@ -406,7 +440,9 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       await readAgain(db, s.familyId, s.entry.id);
       const again = await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: '2025-05-01' });
       expect(again).toMatchObject({ dateStarted: '2025-05-01', dateRead: '2025-03-10' });
-      await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-04-30' })).rejects.toThrow(StartAfterFinishError);
+      await expect(finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-04-30' })).rejects.toThrow(
+        StartAfterFinishError,
+      );
 
       const finished = await finishEntry(db, s.familyId, s.entry.id, { dateRead: '2025-05-09' });
       expect(finished).toMatchObject({ shelf: 'read', dateStarted: '2025-05-01', dateRead: '2025-05-09' });
@@ -415,7 +451,9 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
     it('is not stamped again on a read book once cleared', async () => {
       const s = await started();
       await setReadingDates(db, s.familyId, s.entry.id, { dateStarted: null });
-      await expect(logProgress(db, s.familyId, s.entry.id, { page: 1, source: 'web' })).rejects.toThrow(ProgressRejectedError);
+      await expect(logProgress(db, s.familyId, s.entry.id, { page: 1, source: 'web' })).rejects.toThrow(
+        ProgressRejectedError,
+      );
       expect((await listShelf(db, s.familyId, s.kidId))[0]!.dateStarted).toBeNull();
     });
 
@@ -459,11 +497,14 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       expect(done!.dateRead).toBe(await today());
     });
 
-    it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])('stamps the finish date in the family zone (%s)', async (zone) => {
-      const { familyId, entry } = await shelved('to-read');
-      await setZone(familyId, zone);
-      expect((await finishEntry(db, familyId, entry.id))!.dateRead).toBe(await today(zone));
-    });
+    it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])(
+      'stamps the finish date in the family zone (%s)',
+      async (zone) => {
+        const { familyId, entry } = await shelved('to-read');
+        await setZone(familyId, zone);
+        expect((await finishEntry(db, familyId, entry.id))!.dateRead).toBe(await today(zone));
+      },
+    );
 
     it('uses the date given, and a later finish without one keeps it', async () => {
       // Never started, so that a past date is not before the start.
@@ -483,10 +524,14 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       const { familyId, entry } = await shelved('currently-reading');
       // Kiritimati is always at least a calendar day ahead of Pago Pago.
       await setZone(familyId, 'Pacific/Pago_Pago');
-      await expect(finishEntry(db, familyId, entry.id, { dateRead: await today('Pacific/Kiritimati'), rating: 3 })).rejects.toThrow(
-        DateInFutureError,
-      );
-      expect((await listShelf(db, familyId, entry.profileId))[0]).toMatchObject({ shelf: 'currently-reading', dateRead: null, rating: null });
+      await expect(
+        finishEntry(db, familyId, entry.id, { dateRead: await today('Pacific/Kiritimati'), rating: 3 }),
+      ).rejects.toThrow(DateInFutureError);
+      expect((await listShelf(db, familyId, entry.profileId))[0]).toMatchObject({
+        shelf: 'currently-reading',
+        dateRead: null,
+        rating: null,
+      });
     });
 
     it('accepts a date that is today only because of the family’s zone', async () => {
@@ -516,7 +561,13 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
   describe('removing an entry', () => {
     const eventCount = async (entryId: string) =>
       Number(
-        (await db.selectFrom('progress_events').select((eb) => eb.fn.countAll<string>().as('n')).where('shelf_entry_id', '=', entryId).executeTakeFirstOrThrow()).n,
+        (
+          await db
+            .selectFrom('progress_events')
+            .select((eb) => eb.fn.countAll<string>().as('n'))
+            .where('shelf_entry_id', '=', entryId)
+            .executeTakeFirstOrThrow()
+        ).n,
       );
     // Bulk-inserts log rows directly, a chunk per statement.
     const addEvents = async (entryId: string, count: number) => {
@@ -559,18 +610,24 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       expect((await listShelf(db, s.familyId, s.kidId)).map((e) => e.id)).toEqual([other!.id]);
       expect(await eventCount(s.entry.id)).toBe(0);
       expect(await eventCount(other!.id)).toBe(1);
-      expect(await db.selectFrom('books').select('id').where('id', '=', s.entry.book.id).executeTakeFirst()).toBeDefined();
+      expect(
+        await db.selectFrom('books').select('id').where('id', '=', s.entry.book.id).executeTakeFirst(),
+      ).toBeDefined();
     });
 
     // 3,200 is past DSQL's 3,000-row transaction limit, so one delete cannot do it.
-    it.each([0, CHILD_DELETE_BATCH, 3200])('deletes a removed entry with %i log events', async (count) => {
-      const s = await shelved();
-      await addEvents(s.entry.id, count);
-      expect(await eventCount(s.entry.id)).toBe(count);
-      await removeForGood(s);
-      expect(await eventCount(s.entry.id)).toBe(0);
-      expect(await listShelf(db, s.familyId, s.kidId)).toEqual([]);
-    }, 60_000);
+    it.each([0, CHILD_DELETE_BATCH, 3200])(
+      'deletes a removed entry with %i log events',
+      async (count) => {
+        const s = await shelved();
+        await addEvents(s.entry.id, count);
+        expect(await eventCount(s.entry.id)).toBe(count);
+        await removeForGood(s);
+        expect(await eventCount(s.entry.id)).toBe(0);
+        expect(await listShelf(db, s.familyId, s.kidId)).toEqual([]);
+      },
+      60_000,
+    );
 
     it('can put the same book back afterwards, as a fresh entry', async () => {
       const s = await shelved();
@@ -626,7 +683,12 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       return { ...family, bookId, entry: entry! };
     };
     const events = (entryId: string) =>
-      db.selectFrom('progress_events').select(['page', 'pages_read', 'source']).where('shelf_entry_id', '=', entryId).orderBy('at').execute();
+      db
+        .selectFrom('progress_events')
+        .select(['page', 'pages_read', 'source'])
+        .where('shelf_entry_id', '=', entryId)
+        .orderBy('at')
+        .execute();
     const current = async (f: { familyId: string; kidId: string }) => (await listShelf(db, f.familyId, f.kidId))[0]!;
 
     it('adds pages read to the current page and logs each one', async () => {
@@ -645,27 +707,41 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       await logProgress(db, s.familyId, s.entry.id, { page: 100, source: 'web' });
       const back = await logProgress(db, s.familyId, s.entry.id, { page: 80, source: 'web' });
       expect(back!.currentPage).toBe(80);
-      expect((await events(s.entry.id)).map((e) => [e.page, e.pages_read])).toEqual([[40, 40], [100, 60], [80, 0]]);
+      expect((await events(s.entry.id)).map((e) => [e.page, e.pages_read])).toEqual([
+        [40, 40],
+        [100, 60],
+        [80, 0],
+      ]);
     });
 
     it('starts a to-read book, stamping the start date in the family zone', async () => {
       const s = await start('to-read');
       await setZone(s.familyId, 'Pacific/Kiritimati');
       const entry = await logProgress(db, s.familyId, s.entry.id, { pagesRead: 5, source: 'web' });
-      expect(entry).toMatchObject({ shelf: 'currently-reading', currentPage: 5, dateStarted: await today('Pacific/Kiritimati') });
+      expect(entry).toMatchObject({
+        shelf: 'currently-reading',
+        currentPage: 5,
+        dateStarted: await today('Pacific/Kiritimati'),
+      });
     });
 
     it('keeps a start date that is already set', async () => {
       const s = await start();
       await db.updateTable('shelf_entries').set({ date_started: '2025-01-02' }).where('id', '=', s.entry.id).execute();
-      expect((await logProgress(db, s.familyId, s.entry.id, { pagesRead: 5, source: 'web' }))!.dateStarted).toBe('2025-01-02');
+      expect((await logProgress(db, s.familyId, s.entry.id, { pagesRead: 5, source: 'web' }))!.dateStarted).toBe(
+        '2025-01-02',
+      );
     });
 
     it('refuses to go past the last page, logging and changing nothing', async () => {
       const s = await start();
       await logProgress(db, s.familyId, s.entry.id, { page: 100, source: 'web' });
-      await expect(logProgress(db, s.familyId, s.entry.id, { page: 121, source: 'web' })).rejects.toThrow(ProgressRejectedError);
-      await expect(logProgress(db, s.familyId, s.entry.id, { pagesRead: 21, source: 'web' })).rejects.toThrow(/120 pages/);
+      await expect(logProgress(db, s.familyId, s.entry.id, { page: 121, source: 'web' })).rejects.toThrow(
+        ProgressRejectedError,
+      );
+      await expect(logProgress(db, s.familyId, s.entry.id, { pagesRead: 21, source: 'web' })).rejects.toThrow(
+        /120 pages/,
+      );
       expect((await current(s)).currentPage).toBe(100);
       expect(await events(s.entry.id)).toHaveLength(1);
       expect((await logProgress(db, s.familyId, s.entry.id, { page: 120, source: 'web' }))!.currentPage).toBe(120);
@@ -677,12 +753,16 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       await expect(logProgress(db, s.familyId, s.entry.id, { page: MAX_PAGE + 1, source: 'web' })).rejects.toThrow(
         ProgressRejectedError,
       );
-      expect((await logProgress(db, s.familyId, s.entry.id, { page: MAX_PAGE, source: 'web' }))!.currentPage).toBe(MAX_PAGE);
+      expect((await logProgress(db, s.familyId, s.entry.id, { page: MAX_PAGE, source: 'web' }))!.currentPage).toBe(
+        MAX_PAGE,
+      );
     });
 
     it('refuses a finished book, logging and changing nothing', async () => {
       const s = await start('read');
-      await expect(logProgress(db, s.familyId, s.entry.id, { pagesRead: 10, source: 'web' })).rejects.toThrow(/already finished/);
+      await expect(logProgress(db, s.familyId, s.entry.id, { pagesRead: 10, source: 'web' })).rejects.toThrow(
+        /already finished/,
+      );
       expect(await events(s.entry.id)).toEqual([]);
       expect(await current(s)).toMatchObject({ shelf: 'read', currentPage: null });
     });
@@ -721,7 +801,9 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
       await addToShelf(db, theirs.familyId, theirs.kidId, await newBook(), 'currently-reading');
 
       const reads = await listCurrentReads(db, mine.familyId);
-      expect(reads).toEqual([{ profileId: mine.kidId, book: expect.objectContaining({ id: reading, title: 'Holes' }) }]);
+      expect(reads).toEqual([
+        { profileId: mine.kidId, book: expect.objectContaining({ id: reading, title: 'Holes' }) },
+      ]);
     });
 
     it('puts the most recently changed book first', async () => {
@@ -737,11 +819,14 @@ describe.skipIf(!endpoint && !localUrl)('shelves (live)', () => {
     });
   });
 
-  it.each(['', 'abc', "x'; drop table books; --"])('is undefined, not a server error, for the malformed id %j', async (bad) => {
-    const { familyId, kidId } = await newFamily();
-    const bookId = await newBook();
-    expect(await addToShelf(db, familyId, bad, bookId, 'read')).toBeUndefined();
-    expect(await addToShelf(db, familyId, kidId, bad, 'read')).toBeUndefined();
-    expect(await listShelf(db, familyId, bad)).toEqual([]);
-  });
+  it.each(['', 'abc', "x'; drop table books; --"])(
+    'is undefined, not a server error, for the malformed id %j',
+    async (bad) => {
+      const { familyId, kidId } = await newFamily();
+      const bookId = await newBook();
+      expect(await addToShelf(db, familyId, bad, bookId, 'read')).toBeUndefined();
+      expect(await addToShelf(db, familyId, kidId, bad, 'read')).toBeUndefined();
+      expect(await listShelf(db, familyId, bad)).toEqual([]);
+    },
+  );
 });

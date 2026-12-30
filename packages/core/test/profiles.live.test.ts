@@ -46,7 +46,13 @@ describe.skipIf(!endpoint && !localUrl)('profiles (live)', () => {
     const profiles = await listProfiles(db, familyId);
     expect(profiles.map((p) => p.name)).toEqual(['Pat', 'Sam', 'Alex']);
     expect(profiles[0]).toMatchObject({ isParent: true });
-    expect(profiles[1]).toEqual({ id: expect.any(String), name: 'Sam', emoji: '🦊', color: '#3366cc', isParent: false });
+    expect(profiles[1]).toEqual({
+      id: expect.any(String),
+      name: 'Sam',
+      emoji: '🦊',
+      color: '#3366cc',
+      isParent: false,
+    });
     expect(profiles[2]).toMatchObject({ emoji: null, color: null, isParent: false });
   });
 
@@ -68,10 +74,13 @@ describe.skipIf(!endpoint && !localUrl)('profiles (live)', () => {
     expect((await listProfiles(db, a)).map((p) => p.name)).toEqual(['Alice']);
   });
 
-  it.each(['', 'abc', 'not-a-uuid', "1'; drop table profiles; --"])('treats %j as no profile, not a server error', async (id) => {
-    const familyId = await newFamily();
-    expect(await getProfile(db, familyId, id)).toBeUndefined();
-  });
+  it.each(['', 'abc', 'not-a-uuid', "1'; drop table profiles; --"])(
+    'treats %j as no profile, not a server error',
+    async (id) => {
+      const familyId = await newFamily();
+      expect(await getProfile(db, familyId, id)).toBeUndefined();
+    },
+  );
 
   it('is undefined for a well-formed id that does not exist', async () => {
     const familyId = await newFamily();
@@ -101,7 +110,11 @@ describe.skipIf(!endpoint && !localUrl)('profiles (live)', () => {
   it('gives and takes the parent label along with the name, keeping their look', async () => {
     const familyId = await newFamily();
     const sam = await createProfile(db, familyId, { name: 'Sma', emoji: '🦊' });
-    expect(await editProfile(db, familyId, sam.id, { name: 'Sam', isParent: true })).toEqual({ ...sam, name: 'Sam', isParent: true });
+    expect(await editProfile(db, familyId, sam.id, { name: 'Sam', isParent: true })).toEqual({
+      ...sam,
+      name: 'Sam',
+      isParent: true,
+    });
     await editProfile(db, familyId, sam.id, { name: 'Sam', isParent: false });
     expect(await getProfile(db, familyId, sam.id)).toEqual({ ...sam, name: 'Sam' });
   });

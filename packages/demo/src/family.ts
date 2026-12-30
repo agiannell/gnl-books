@@ -79,13 +79,23 @@ export function demoShelves(today: string): Entry[] {
   const { robin, juniper, pip } = READERS;
 
   const shelved: [profileId: string, bookId: string, shelf: Shelf, details: EntryDetails][] = [
-    [robin.id, catalogBookId('1008'), 'read', { dateRead: earlierThisYear(today, 12), rating: 4, review: 'Quiet and clever. The last chapter earns it.' }],
+    [
+      robin.id,
+      catalogBookId('1008'),
+      'read',
+      { dateRead: earlierThisYear(today, 12), rating: 4, review: 'Quiet and clever. The last chapter earns it.' },
+    ],
     [robin.id, catalogBookId('1009'), 'read', { dateRead: inYear(1, '03-18'), rating: 5 }],
     [
       robin.id,
       manual,
       'read',
-      { dateRead: inYear(2, '07-04'), earlierReads: [inYear(6, '08'), `${year - 12}`], rating: 5, review: 'Every page sounds like him.' },
+      {
+        dateRead: inYear(2, '07-04'),
+        earlierReads: [inYear(6, '08'), `${year - 12}`],
+        rating: 5,
+        review: 'Every page sounds like him.',
+      },
     ],
     [robin.id, catalogBookId('1004'), 'currently-reading', { dateStarted: daysBefore(today, 20), currentPercent: 40 }],
     [robin.id, catalogBookId('1005'), 'to-read', {}],
@@ -108,15 +118,40 @@ export function demoShelves(today: string): Entry[] {
     ],
     [juniper.id, catalogBookId('1002'), 'to-read', {}],
     [juniper.id, catalogBookId('1010'), 'read', { dateRead: earlierThisYear(today, 40), rating: 3 }],
-    [juniper.id, catalogBookId('1009'), 'read', { dateRead: inYear(1, '11-02'), rating: 4, review: 'Better than I expected for homework.' }],
+    [
+      juniper.id,
+      catalogBookId('1009'),
+      'read',
+      { dateRead: inYear(1, '11-02'), rating: 4, review: 'Better than I expected for homework.' },
+    ],
     [juniper.id, catalogBookId('1005'), 'read', {}],
 
-    [pip.id, catalogBookId('1007'), 'read', { dateRead: earlierThisYear(today, 3), earlierReads: [inYear(1, '06-12')], rating: 5, review: 'The boat SINKS and then it floats!' }],
+    [
+      pip.id,
+      catalogBookId('1007'),
+      'read',
+      {
+        dateRead: earlierThisYear(today, 3),
+        earlierReads: [inYear(1, '06-12')],
+        rating: 5,
+        review: 'The boat SINKS and then it floats!',
+      },
+    ],
     [pip.id, catalogBookId('1003'), 'read', { dateRead: earlierThisYear(today, 25), rating: 4 }],
     [pip.id, catalogBookId('1010'), 'read', { dateRead: inYear(2, '05-21') }],
     [pip.id, catalogBookId('1001'), 'to-read', {}],
-    [pip.id, catalogBookId('1002'), 'read', { dateRead: inYear(1, '09-30'), earlierReads: [inYear(2, '01-15'), null, null], rating: 5 }],
-    [pip.id, catalogBookId('1005'), 'currently-reading', { dateStarted: daysBefore(today, 4), earlierReads: [inYear(1, '02-20')] }],
+    [
+      pip.id,
+      catalogBookId('1002'),
+      'read',
+      { dateRead: inYear(1, '09-30'), earlierReads: [inYear(2, '01-15'), null, null], rating: 5 },
+    ],
+    [
+      pip.id,
+      catalogBookId('1005'),
+      'currently-reading',
+      { dateStarted: daysBefore(today, 4), earlierReads: [inYear(1, '02-20')] },
+    ],
   ];
 
   return shelved.map(([profileId, bookId, shelf, details], index) => ({

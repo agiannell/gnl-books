@@ -27,8 +27,7 @@ const storeEndedSession = () =>
     }),
   );
 
-const tokens = () =>
-  Response.json({ access_token: 'new', id_token: idToken, token_type: 'Bearer', expires_in: 3600 });
+const tokens = () => Response.json({ access_token: 'new', id_token: idToken, token_type: 'Bearer', expires_in: 3600 });
 
 const refusal = () => Response.json({ error: 'invalid_grant' }, { status: 400 });
 

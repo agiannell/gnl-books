@@ -13,7 +13,15 @@ vi.mock('react-oidc-context', () => ({ useAuth: () => ({}) }));
 
 // The first click after unlocking asks for a fresh token (the lock has its own tests), so the
 // fake API answers that, and `names` leaves it out of the calls these tests are about.
-const renewed = { data: { renewParentUnlock: { __typename: 'ParentUnlock', token: 'parent', expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() } } };
+const renewed = {
+  data: {
+    renewParentUnlock: {
+      __typename: 'ParentUnlock',
+      token: 'parent',
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    },
+  },
+};
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
   // The goals section loads the same readers (both write the cached `family`), and the real API
@@ -23,17 +31,31 @@ const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
   const readersReply = queue.length
     ? {
         SettingsProfiles: () => {
-          const reply = (queue.length > 1 ? queue.shift() : queue[0]) as { data?: { family?: { profiles?: typeof latest } } };
+          const reply = (queue.length > 1 ? queue.shift() : queue[0]) as {
+            data?: { family?: { profiles?: typeof latest } };
+          };
           latest = reply.data?.family?.profiles ?? [];
           return reply;
         },
       }
     : {};
-  const api = fakeApi({ RenewParentUnlock: renewed, SettingsGoals: () => goalsFor(latest), SettingsTimezone: zoneReply, SettingsJoinRequests: noJoinRequests, SettingsAdults: noAdults, ...handlers, ...readersReply });
+  const api = fakeApi({
+    RenewParentUnlock: renewed,
+    SettingsGoals: () => goalsFor(latest),
+    SettingsTimezone: zoneReply,
+    SettingsJoinRequests: noJoinRequests,
+    SettingsAdults: noAdults,
+    ...handlers,
+    ...readersReply,
+  });
   const session = createParentSession();
   // Already unlocked: the PIN screen has its own tests.
   session.set({ token: 'parent', expiresAt: Date.now() + 10 * 60_000 });
-  const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch: api.fetch });
+  const client = createApolloClient({
+    getAccessToken: async () => 'tok',
+    getParentToken: session.getToken,
+    fetch: api.fetch,
+  });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>
@@ -54,21 +76,35 @@ const reader = (id: string, name: string, over: Record<string, unknown> = {}) =>
   isParent: false,
   ...over,
 });
-const readers = (...profiles: unknown[]) => ({ data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles } } });
+const readers = (...profiles: unknown[]) => ({
+  data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles } },
+});
 const failure = (message: string, code = 'BAD_USER_INPUT') => ({ errors: [{ message, extensions: { code } }] });
 const created = { data: { createProfile: { __typename: 'Profile', id: 'p-9' } } };
 const deleted = { data: { deleteProfile: true } };
 // The goals section sits on the same page and loads on its own; its tests are in GoalsSection.test.tsx.
 const goalsFor = (profiles: { id: string; name: string }[]) => ({
   data: {
-    family: { __typename: 'Family', id: 'f-1', today: '2026-06-15', profiles: profiles.map((p) => ({ __typename: 'Profile', id: p.id, name: p.name, goal: null })) },
+    family: {
+      __typename: 'Family',
+      id: 'f-1',
+      today: '2026-06-15',
+      profiles: profiles.map((p) => ({ __typename: 'Profile', id: p.id, name: p.name, goal: null })),
+    },
   },
 });
 const zoneReply = { data: { family: { __typename: 'Family', id: 'f-1', timezone: 'America/Chicago' } } };
 const noJoinRequests = { data: { family: { __typename: 'Family', id: 'f-1', joinRequests: [] } } };
 const noAdults = { data: { family: { __typename: 'Family', id: 'f-1', adults: [] } } };
-const elsewhere = new Set(['RenewParentUnlock', 'SettingsGoals', 'SettingsTimezone', 'SettingsJoinRequests', 'SettingsAdults']);
-const names = (api: ReturnType<typeof fakeApi>) => api.calls.map((c) => c.operationName).filter((name) => !elsewhere.has(name));
+const elsewhere = new Set([
+  'RenewParentUnlock',
+  'SettingsGoals',
+  'SettingsTimezone',
+  'SettingsJoinRequests',
+  'SettingsAdults',
+]);
+const names = (api: ReturnType<typeof fakeApi>) =>
+  api.calls.map((c) => c.operationName).filter((name) => !elsewhere.has(name));
 // The variables of the request at position `n` in `names(api)`.
 const variablesOf = (api: ReturnType<typeof fakeApi>, n: number) => {
   let seen = -1;
@@ -83,7 +119,8 @@ const PAT = reader('p-1', 'Pat', { isParent: true });
 const SAM = reader('p-2', 'Sam', { emoji: '🦊' });
 
 const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
-const addReader = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Add reader' }));
+const addReader = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: 'Add reader' }));
 
 describe('the readers section of the settings', () => {
   it('lists each reader with their emoji, and marks the parents', async () => {
@@ -94,7 +131,13 @@ describe('the readers section of the settings', () => {
     // Each reader: their name, a "Parent" badge only for a parent, and buttons named for them.
     expect(items.map((li) => li.querySelector('strong')?.textContent)).toEqual(['Pat', 'Sam']);
     expect(items.map((li) => within(li).queryByText('Parent') !== null)).toEqual([true, false]);
-    expect(items.map((li) => within(li).getAllByRole('button').map((b) => b.textContent))).toEqual([
+    expect(
+      items.map((li) =>
+        within(li)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ),
+    ).toEqual([
       ['Edit', 'Delete Pat'],
       ['Edit', 'Delete Sam'],
     ]);
@@ -133,7 +176,9 @@ describe('the readers section of the settings', () => {
       await addReader(user);
       await waitFor(() => expect(names(api)).toContain('CreateProfile'));
       expect(variablesOf(api, 1)).toEqual({ input: { name: 'Lee', emoji: null, color: null, isParent: true } });
-      await waitFor(() => expect((screen.getByLabelText(/this reader is a parent/i) as HTMLInputElement).checked).toBe(false));
+      await waitFor(() =>
+        expect((screen.getByLabelText(/this reader is a parent/i) as HTMLInputElement).checked).toBe(false),
+      );
     });
 
     it('says what marking a reader as a parent changes', async () => {
@@ -168,7 +213,9 @@ describe('the readers section of the settings', () => {
       await user.type(field(/^emoji/i), '👨‍👩‍👧‍👦');
       await addReader(user);
       await waitFor(() => expect(names(api)).toContain('CreateProfile'));
-      expect((variablesOf(api, names(api).indexOf('CreateProfile')) as { input: { emoji: string } }).input.emoji).toBe('👨‍👩‍👧‍👦');
+      expect((variablesOf(api, names(api).indexOf('CreateProfile')) as { input: { emoji: string } }).input.emoji).toBe(
+        '👨‍👩‍👧‍👦',
+      );
     });
 
     it('shows the API’s reason, such as the limit, and keeps what was typed', async () => {
@@ -519,7 +566,15 @@ describe('the readers section of the settings', () => {
 
   it('sends the parent token with the changes', async () => {
     const seen: (string | null)[] = [];
-    const api = fakeApi({ RenewParentUnlock: renewed, SettingsGoals: goalsFor([PAT]), SettingsTimezone: zoneReply, SettingsJoinRequests: noJoinRequests, SettingsAdults: noAdults, SettingsProfiles: [readers(PAT), readers(PAT)], CreateProfile: created });
+    const api = fakeApi({
+      RenewParentUnlock: renewed,
+      SettingsGoals: goalsFor([PAT]),
+      SettingsTimezone: zoneReply,
+      SettingsJoinRequests: noJoinRequests,
+      SettingsAdults: noAdults,
+      SettingsProfiles: [readers(PAT), readers(PAT)],
+      CreateProfile: created,
+    });
     const session = createParentSession();
     session.set({ token: 'parent', expiresAt: Date.now() + 600_000 });
     const client = createApolloClient({
@@ -549,7 +604,9 @@ describe('the readers section of the settings', () => {
     const summary = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null });
     renderAt('/settings', {
       Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
-      Family: { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [summary('p-1', 'Pat')] } } },
+      Family: {
+        data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [summary('p-1', 'Pat')] } },
+      },
       SettingsProfiles: [readers(PAT), readers(PAT, reader('p-9', 'Kit'))],
     });
     const user = userEvent.setup();
@@ -569,12 +626,31 @@ describe('the readers section of the settings', () => {
   });
 
   it('shows a new reader on the “who’s reading” screen when the parent goes back', async () => {
-    const profileSummary = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null });
+    const profileSummary = (id: string, name: string) => ({
+      __typename: 'Profile',
+      id,
+      name,
+      emoji: null,
+      color: null,
+    });
     renderAt('/', {
       Me: { data: { me: { __typename: 'Account', familyId: 'f-1' } } },
       Family: [
-        { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [profileSummary('p-1', 'Pat')] } } },
-        { data: { family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [profileSummary('p-1', 'Pat'), profileSummary('p-9', 'Kit')] } } },
+        {
+          data: {
+            family: { __typename: 'Family', id: 'f-1', name: 'The Gnls', profiles: [profileSummary('p-1', 'Pat')] },
+          },
+        },
+        {
+          data: {
+            family: {
+              __typename: 'Family',
+              id: 'f-1',
+              name: 'The Gnls',
+              profiles: [profileSummary('p-1', 'Pat'), profileSummary('p-9', 'Kit')],
+            },
+          },
+        },
       ],
       SettingsProfiles: [readers(PAT), readers(PAT, reader('p-9', 'Kit'))],
       CreateProfile: created,
