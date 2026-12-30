@@ -197,7 +197,7 @@ describe('the summary', () => {
     expect(top).toContain('## REMOVED OR REPLACED');
     expect(top).toMatch(/\[-\] AWS::SQS::Queue Gone destroy/);
     expect(top).toMatch(/\[-\] AWS::SQS::Queue Kept orphan/);
-    expect(top).toMatch(/\[~\] AWS::SNS::Topic Renamed Renamed replace/);
+    expect(top).toMatch(/\[~\] AWS::SNS::Topic S\/Renamed Renamed replace/);
   });
 
   it('counts "may be replaced" as a replacement', () => {
