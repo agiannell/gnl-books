@@ -452,6 +452,19 @@ describe('which form a date opens on', () => {
     expect(dayBox('Finish date', await findInPanel('Finished?', 'Finish date')).value).toBe('');
   });
 
+  it('shows the whole day box to someone who tabs back to it', async () => {
+    const { user } = await openBook(bookPage('CURRENTLY_READING'));
+    const scope = await findInPanel('Finished?', 'Finish date');
+    switchButton('Finish date', scope).focus();
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+
+    await user.tab({ shift: true });
+
+    expect(scroll.mock.contexts).toEqual([dayBox('Finish date', scope)]);
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+    scroll.mockRestore();
+  });
+
   it('is the day for the start of a book being read', async () => {
     await openBook(bookPage('CURRENTLY_READING'));
 
