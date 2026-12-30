@@ -1,5 +1,8 @@
 import { MAX_EMOJI_CHARACTERS } from '@gnl-books/limits';
 import type { CSSProperties } from 'react';
+import type { FamilyQuery } from './queries.generated.ts';
+
+export type ProfileSummary = FamilyQuery['family']['profiles'][number];
 
 // The API only accepts `#rrggbb` for a color, so it is safe to put in a style.
 export const readerColor = (color: string | null) =>

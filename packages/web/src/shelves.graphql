@@ -1,0 +1,107 @@
+# Every query for the family asks for its id: with it Apollo stores the family as one object and
+# merges what each query reads. Without it, a query that skips `name` replaces the whole object
+# and the other queries lose theirs.
+query Family {
+  family {
+    id
+    name
+    profiles {
+      id
+      name
+      emoji
+      color
+    }
+  }
+}
+
+# The profiles ask for all that `Family` does, so a new reader never leaves that query half cached.
+query CurrentReads {
+  family {
+    id
+    profiles {
+      id
+      name
+      emoji
+      color
+    }
+    currentReads {
+      profileId
+      book {
+        id
+        title
+        authors
+        coverUrl
+      }
+    }
+  }
+}
+
+query ProfilePage($id: ID!) {
+  family {
+    id
+    today
+  }
+  profile(id: $id) {
+    id
+    name
+    emoji
+    color
+    goal {
+      year
+      target
+      booksRead
+    }
+    shelf {
+      id
+      shelf
+      rating
+      dateAdded
+      dateRead
+      readCount
+      currentPage
+      currentPercent
+      book {
+        id
+        title
+        authors
+        pages
+        coverUrl
+        seriesName
+        seriesPosition
+      }
+    }
+  }
+}
+
+mutation UpdateProfileLook($profileId: ID!, $emoji: String, $color: String) {
+  updateProfileLook(profileId: $profileId, emoji: $emoji, color: $color) {
+    id
+    emoji
+    color
+  }
+}
+
+mutation UndoRemoval($profileId: ID!, $bookId: ID!, $shelfEntryId: ID!) {
+  undoRemoval(profileId: $profileId, bookId: $bookId, shelfEntryId: $shelfEntryId) {
+    id
+    shelf
+  }
+}
+
+# What the finished-book card reads from the cache for its stars.
+fragment FinishedCardRating on ShelfEntry {
+  rating
+}
+
+query NextBooks($id: ID!) {
+  profile(id: $id) {
+    id
+    shelf(shelf: TO_READ) {
+      id
+      book {
+        id
+        title
+      }
+    }
+  }
+}

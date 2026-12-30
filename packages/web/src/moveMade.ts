@@ -1,8 +1,10 @@
 import type { ApolloClient } from '@apollo/client';
-import { ENTRY_BEFORE_MOVE, type MoveState } from './queries.ts';
+import { EntryBeforeMoveDocument, type EntryBeforeMoveQuery } from './queries.generated.ts';
 import { giveUpAfter } from './useCelebration.ts';
 
 const LONGEST_WAIT_MS = 3000;
+
+export type MoveState = Omit<NonNullable<NonNullable<EntryBeforeMoveQuery['profile']>['entry']>, 'id'>;
 
 export interface MoveMade {
   entryId: string;
@@ -24,7 +26,7 @@ const moveState = ({ shelf, dateStarted, dateRead, currentPage, currentPercent, 
 const readEntry = (client: ApolloClient, profileId: string, bookId: string) =>
   client
     .query({
-      query: ENTRY_BEFORE_MOVE,
+      query: EntryBeforeMoveDocument,
       variables: { id: profileId, bookId },
       fetchPolicy: 'no-cache',
       context: { queryDeduplication: false },

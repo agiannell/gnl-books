@@ -95,7 +95,7 @@ describe('the API client and the parent token', () => {
       return new Response(JSON.stringify(ME), { headers: { 'content-type': 'application/json' } });
     }) as typeof globalThis.fetch;
     const client = createApolloClient({ getAccessToken: async () => 'tok', getParentToken: session.getToken, fetch });
-    const { ME: query } = await import('../src/queries.ts');
+    const { MeDocument: query } = await import('../src/queries.generated.ts');
     await client.query({ query, fetchPolicy: 'network-only' });
     session.set({ token: 'p-1', expiresAt: Date.now() + 1000 });
     await client.query({ query, fetchPolicy: 'network-only' });
@@ -113,7 +113,7 @@ describe('the API client and the parent token', () => {
       getParentToken: session.getToken,
       fetch: api.fetch,
     });
-    const { ME: query } = await import('../src/queries.ts');
+    const { MeDocument: query } = await import('../src/queries.generated.ts');
     await client.query({ query });
     expect(api.calls[0]!.authorization).toBe('Bearer tok');
   });

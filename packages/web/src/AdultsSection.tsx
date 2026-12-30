@@ -3,13 +3,15 @@ import { Badge, Button, Flex, Text } from '@radix-ui/themes';
 import { useRef, useState } from 'react';
 import { isNotFound } from './errors.ts';
 import { focusBelowHeader } from './focus.ts';
-import { type Adult, REMOVE_ADULT, SETTINGS_ADULTS, type SettingsAdultsData } from './queries.ts';
+import { RemoveAdultDocument, SettingsAdultsDocument, type SettingsAdultsQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { noteMove, scrollWithinSight } from './scrollWithinSight.ts';
 import { Alert, Confirmation, ErrorAlert, Loading, Panel } from './ui.tsx';
 import { dropFromCache, useEdit } from './useEdit.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
 import { useHeldControl } from './useHeldControl.ts';
+
+type Adult = SettingsAdultsQuery['family']['adults'][number];
 
 const nameOf = (adult: Adult) => adult.email ?? 'Email not known yet';
 
@@ -94,7 +96,7 @@ function AdultRow({
 }
 
 export default function AdultsSection() {
-  const { data, error, refetch } = useQuery<SettingsAdultsData>(SETTINGS_ADULTS, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery(SettingsAdultsDocument, { fetchPolicy: 'cache-and-network' });
   const client = useApolloClient();
   const { run, busy } = useEdit();
   const [asking, setAsking] = useState<Record<string, boolean | undefined>>({});
@@ -128,10 +130,10 @@ export default function AdultsSection() {
       () =>
         client
           .mutate({
-            mutation: REMOVE_ADULT,
+            mutation: RemoveAdultDocument,
             variables: { accountId: id },
             update: dropFromCache('Adult', id),
-            refetchQueries: [SETTINGS_ADULTS],
+            refetchQueries: [SettingsAdultsDocument],
           })
           .catch(async (failure: unknown) => {
             if (isNotFound(failure)) {

@@ -3,9 +3,9 @@ import { Button, Card, Flex, Text, TextField, VisuallyHidden } from '@radix-ui/t
 import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import PageHeading from './PageHeading.tsx';
-import { type ProfileSummary, UPDATE_PROFILE_LOOK } from './queries.ts';
+import { UpdateProfileLookDocument } from './queries.generated.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
-import { COLORS, EMOJI_CHOICES, emojiProblem, readerColor } from './readerLook.ts';
+import { COLORS, EMOJI_CHOICES, emojiProblem, type ProfileSummary, readerColor } from './readerLook.ts';
 import { Alert, Field } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
@@ -42,7 +42,7 @@ function LookForm({
     setProblem(null);
     const saved = await edit(
       {
-        mutation: UPDATE_PROFILE_LOOK,
+        mutation: UpdateProfileLookDocument,
         variables: { profileId: profile.id, emoji: chosen || null, color: color || null },
       },
       setProblem,

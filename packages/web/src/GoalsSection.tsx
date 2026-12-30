@@ -4,9 +4,14 @@ import { MAX_GOAL_YEAR, MIN_GOAL_YEAR } from '@gnl-books/limits';
 import { Button, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
+import type { GoalSummary } from './GoalProgress.tsx';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
-import { type GoalSummary, REMOVE_GOAL, SET_GOAL, SETTINGS_GOALS } from './queries.ts';
-import type { SettingsGoalsQuery } from './queries.generated.ts';
+import {
+  RemoveGoalDocument,
+  SetGoalDocument,
+  SettingsGoalsDocument,
+  type SettingsGoalsQuery,
+} from './queries.generated.ts';
 import Question from './Question.tsx';
 import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
@@ -48,9 +53,9 @@ function GoalForm({
     setProblem(null);
     onSaving();
     await edit({
-      mutation: SET_GOAL,
+      mutation: SetGoalDocument,
       variables: { profileId, year, target },
-      refetchQueries: [SETTINGS_GOALS],
+      refetchQueries: [SettingsGoalsDocument],
     });
   }
 
@@ -171,7 +176,7 @@ function Goal({
 /** Each reader's reading goal for one year at a time: set it, change it, or take it away. */
 export default function GoalsSection() {
   const [pickedYear, setPickedYear] = useState<number | null>(null);
-  const { data, error, refetch } = useQuery(SETTINGS_GOALS, {
+  const { data, error, refetch } = useQuery(SettingsGoalsDocument, {
     variables: { year: pickedYear },
     fetchPolicy: 'cache-and-network',
   });
@@ -190,7 +195,7 @@ export default function GoalsSection() {
     setProblemOf(profileId);
     // The saved copy loses the goal at once, so it cannot be asked about again before the reload answers.
     const update = (cache: ApolloCache) =>
-      cache.updateQuery({ query: SETTINGS_GOALS, variables: { year: pickedYear } }, (saved) =>
+      cache.updateQuery({ query: SettingsGoalsDocument, variables: { year: pickedYear } }, (saved) =>
         saved
           ? {
               family: {
@@ -203,7 +208,12 @@ export default function GoalsSection() {
           : undefined,
       );
     await edit(
-      { mutation: REMOVE_GOAL, variables: { profileId, year: goalYear }, update, refetchQueries: [SETTINGS_GOALS] },
+      {
+        mutation: RemoveGoalDocument,
+        variables: { profileId, year: goalYear },
+        update,
+        refetchQueries: [SettingsGoalsDocument],
+      },
       (message) => setProblemOf(profileId, { year: goalYear, message }),
     );
   }

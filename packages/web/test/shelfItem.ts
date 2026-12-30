@@ -1,4 +1,4 @@
-import type { ShelfItem } from '../src/queries.ts';
+import type { ShelfItem } from '../src/shelfView.ts';
 
 let made = 0;
 

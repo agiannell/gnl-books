@@ -6,6 +6,7 @@ import { type FocusEvent, type FormEvent, type Ref, useEffect, useId, useRef, us
 import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
 import BookNotFound from './BookNotFound.tsx';
+import type { BookPageEntry } from './bookPageEntry.ts';
 import Cover from './Cover.tsx';
 import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
@@ -13,7 +14,7 @@ import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import { focusBelowHeader, focusClicked, focusProblem, focusWithoutScrolling, refocus } from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
-import { makeMove } from './moveMade.ts';
+import { makeMove, type MoveState } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import PageProgress from './PageProgress.tsx';
@@ -25,30 +26,26 @@ import { StartButton, StopReadingAgain } from './ReadingButtons.tsx';
 import ReadsPanel from './ReadsPanel.tsx';
 import RemoveFromShelf from './RemoveFromShelf.tsx';
 import {
-  ADD_TO_SHELF,
-  BOOK_PAGE,
-  type BookPageEntry,
-  FINISH_BOOK,
-  idOfShelvedBook,
-  LOG_PROGRESS,
-  type MoveState,
-  RATE_BOOK,
-  READ_AGAIN,
-  REVIEW_BOOK,
-  type SavedEntry,
-  SET_READ_DATES,
-  SET_READING_DATES,
-  type ShelfName,
-  STOP_READING_AGAIN,
-} from './queries.ts';
-import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES } from './shelfMoves.ts';
+  AddToShelfDocument,
+  BookPageDocument,
+  FinishBookDocument,
+  LogProgressDocument,
+  RateBookDocument,
+  ReadAgainDocument,
+  ReviewBookDocument,
+  SetReadDatesDocument,
+  SetReadingDatesDocument,
+  StopReadingAgainDocument,
+} from './queries.generated.ts';
+import { idOfShelvedBook } from './shelvedBook.ts';
+import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { type InTurn, turnsFor } from './turns.ts';
 import { Alert, Confirmation, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import UndoLine from './UndoLine.tsx';
 import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
-import { useCelebration } from './useCelebration.ts';
+import { type SavedEntry, useCelebration } from './useCelebration.ts';
 import { dropCachedGoals, type Edit, useEdit, useSave } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
@@ -81,7 +78,7 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
 
   async function rate(rating: number | null) {
     if (sending && sending.value === rating) return false;
-    const change = { mutation: RATE_BOOK, variables: { shelfEntryId: entry.id, rating } };
+    const change = { mutation: RateBookDocument, variables: { shelfEntryId: entry.id, rating } };
     return save(rating, rating === null ? 'Rating cleared' : 'Rating saved', change);
   }
 
@@ -154,7 +151,7 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
   async function send(written: string) {
     setBeingSaved(written);
     const review = written.trim();
-    const change = { mutation: REVIEW_BOOK, variables: { shelfEntryId: entry.id, review } };
+    const change = { mutation: ReviewBookDocument, variables: { shelfEntryId: entry.id, review } };
     const worked = await save(review, review ? 'Review saved' : 'Review removed', change);
     if (!worked) setBeingSaved((latest) => (latest === written ? null : latest));
     return worked;
@@ -287,7 +284,7 @@ function Progress({
     if (unavailable) return;
     setKeptHeight(null);
     if (!/^\d+$/.test(entered)) return refuse(words.notWhole);
-    const change = { mutation: LOG_PROGRESS, variables: { shelfEntryId: entry.id, [kind]: Number(entered) } };
+    const change = { mutation: LogProgressDocument, variables: { shelfEntryId: entry.id, [kind]: Number(entered) } };
     if (await save(sendingThis, words.saved, change)) {
       setField((latest) => (latest.kind === kind && latest.text.trim() === entered ? { kind, text: '' } : latest));
       setSavesMade((count) => count + 1);
@@ -450,9 +447,9 @@ function EditDates({
       },
     };
     return read
-      ? edit({ mutation: SET_READ_DATES, variables: { readId: read.id, ...changes }, ...onSaved }, reportFailure)
+      ? edit({ mutation: SetReadDatesDocument, variables: { readId: read.id, ...changes }, ...onSaved }, reportFailure)
       : edit(
-          { mutation: SET_READING_DATES, variables: { shelfEntryId: entry.id, ...changes }, ...onSaved },
+          { mutation: SetReadingDatesDocument, variables: { shelfEntryId: entry.id, ...changes }, ...onSaved },
           reportFailure,
         );
   }
@@ -699,7 +696,7 @@ export default function BookPage() {
 
 function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   // Always ask again, so a change made elsewhere (or by someone else in the family) shows.
-  const { data, loading, error, refetch } = useQuery(BOOK_PAGE, {
+  const { data, loading, error, refetch } = useQuery(BookPageDocument, {
     variables: { id: profileId, bookId },
     fetchPolicy: 'cache-and-network',
   });
@@ -758,7 +755,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       cardShown = await celebrate({ shelf, dateUnknown: finishedOn?.dateUnknown }, () =>
         moveWithUndo(change, async () => {
           const variables = { profileId, bookId: shelvedBookId, shelf, ...finishedOn, seenRead: seenRead(entry) };
-          const { data } = await client.mutate({ mutation: ADD_TO_SHELF, variables });
+          const { data } = await client.mutate({ mutation: AddToShelfDocument, variables });
           return data!.addToShelf;
         }),
       );
@@ -817,7 +814,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       (change) =>
         moveWithUndo(change, async () => {
           const variables = { shelfEntryId: entry!.id };
-          const { data } = await client.mutate({ mutation: READ_AGAIN, variables });
+          const { data } = await client.mutate({ mutation: ReadAgainDocument, variables });
           return data!.readAgain;
         }),
       reportFailure,
@@ -838,7 +835,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       (change) =>
         moveWithUndo(change, async () => {
           const variables = { shelfEntryId: entry!.id };
-          const { data } = await client.mutate({ mutation: STOP_READING_AGAIN, variables });
+          const { data } = await client.mutate({ mutation: StopReadingAgainDocument, variables });
           return data!.stopReadingAgain;
         }),
       reportFailure,
@@ -860,7 +857,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
       cardShown = await celebrate({ shelf: 'READ' }, () =>
         moveWithUndo(change, async () => {
           const variables = { shelfEntryId: entry.id, dateRead };
-          const { data } = await client.mutate({ mutation: FINISH_BOOK, variables });
+          const { data } = await client.mutate({ mutation: FinishBookDocument, variables });
           return data!.finishBook;
         }),
       );

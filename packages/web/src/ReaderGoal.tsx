@@ -2,9 +2,9 @@ import { useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useState } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
-import GoalProgress from './GoalProgress.tsx';
+import GoalProgress, { type GoalSummary } from './GoalProgress.tsx';
 import { parseTarget, TARGET_RULE } from './goalTarget.ts';
-import { type GoalSummary, LAST_YEAR_GOAL, PROFILE, SET_GOAL } from './queries.ts';
+import { LastYearGoalDocument, ProfilePageDocument, SetGoalDocument } from './queries.generated.ts';
 import { Alert, Field } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
@@ -45,11 +45,11 @@ function GoalForm({
     if (target === null) return setProblem(TARGET_RULE);
     setProblem(null);
     const saved = await edit({
-      mutation: SET_GOAL,
+      mutation: SetGoalDocument,
       variables: { profileId, year, target },
       update: (cache, result) => {
         const { setGoal } = result.data!;
-        cache.updateQuery({ query: PROFILE, variables: { id: profileId } }, (page) =>
+        cache.updateQuery({ query: ProfilePageDocument, variables: { id: profileId } }, (page) =>
           page?.profile ? { ...page, profile: { ...page.profile, goal: setGoal } } : undefined,
         );
       },
@@ -134,7 +134,7 @@ function GoalInvitation({
   year: number;
 }) {
   const [open, setOpen] = useState(false);
-  const { data, loading } = useQuery(LAST_YEAR_GOAL, {
+  const { data, loading } = useQuery(LastYearGoalDocument, {
     variables: { id: profileId, year: year - 1 },
     fetchPolicy: 'network-only',
   });

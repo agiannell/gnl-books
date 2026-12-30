@@ -2,7 +2,7 @@ import { useApolloClient } from '@apollo/client/react';
 import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import { useCallback, useEffect, useState } from 'react';
 import PageHeading from './PageHeading.tsx';
-import { JOIN_REQUEST_STATUS } from './queries.ts';
+import { JoinRequestStatusDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
 import { formatClockTime, formatLocalDay } from './format.ts';
 import { Alert } from './ui.tsx';
@@ -30,7 +30,7 @@ export default function RequestSent({
   const [failure, setFailure] = useState<unknown>();
 
   const check = useCallback(async () => {
-    const ask = () => client.query({ query: JOIN_REQUEST_STATUS, fetchPolicy: 'network-only' });
+    const ask = () => client.query({ query: JoinRequestStatusDocument, fetchPolicy: 'network-only' });
     const { data } = await ask();
     // The two join fields are looked up apart, so a denial made in between reads as neither.
     if (data && !data.joinRequestExpiresAt && !data.joinRequestDenied) await ask();

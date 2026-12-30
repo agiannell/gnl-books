@@ -1,0 +1,168 @@
+query BookPage($id: ID!, $bookId: ID!) {
+  profile(id: $id) {
+    id
+    name
+    entry(bookId: $bookId) {
+      ...EntryFields
+      book {
+        id
+        sourceId
+        title
+        subtitle
+        authors
+        pages
+        releaseYear
+        coverUrl
+        seriesName
+        seriesPosition
+        description
+      }
+    }
+  }
+}
+
+# So that undoing a move puts back what was there then, not what the page last saw.
+query EntryBeforeMove($id: ID!, $bookId: ID!) {
+  profile(id: $id) {
+    id
+    entry(bookId: $bookId) {
+      id
+      shelf
+      dateStarted
+      dateRead
+      currentPage
+      currentPercent
+      reads {
+        id
+        dateStarted
+        dateRead
+      }
+    }
+  }
+}
+
+mutation UndoMove($shelfEntryId: ID!, $before: MoveStateInput!, $after: MoveStateInput!) {
+  undoMove(shelfEntryId: $shelfEntryId, before: $before, after: $after) {
+    readCount
+    ...EntryFields
+  }
+}
+
+query ReadingProgress($shelfEntryId: ID!) {
+  readingProgress(shelfEntryId: $shelfEntryId) {
+    day
+    page
+    percent
+  }
+}
+
+query EditBookPage($id: ID!, $bookId: ID!) {
+  profile(id: $id) {
+    id
+    name
+    entry(bookId: $bookId) {
+      id
+      book {
+        id
+        sourceId
+        title
+        subtitle
+        authors
+        pages
+        releaseYear
+        publisher
+        description
+      }
+    }
+  }
+}
+
+# The reply updates the book wherever it is cached, so every reader's shelf shows the new details.
+mutation EditManualBook($bookId: ID!, $input: ManualBookInput!) {
+  editManualBook(bookId: $bookId, input: $input) {
+    id
+    title
+    subtitle
+    authors
+    pages
+    releaseYear
+    publisher
+    description
+  }
+}
+
+mutation RateBook($shelfEntryId: ID!, $rating: Int) {
+  rateBook(shelfEntryId: $shelfEntryId, rating: $rating) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation ReviewBook($shelfEntryId: ID!, $review: String!) {
+  reviewBook(shelfEntryId: $shelfEntryId, review: $review) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation LogProgress($shelfEntryId: ID!, $page: Int, $percent: Float) {
+  logProgress(shelfEntryId: $shelfEntryId, page: $page, percent: $percent, source: WEB) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation FinishBook($shelfEntryId: ID!, $dateRead: String) {
+  finishBook(shelfEntryId: $shelfEntryId, dateRead: $dateRead) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation SetReadingDates($shelfEntryId: ID!, $dateStarted: String, $dateRead: String) {
+  setReadingDates(shelfEntryId: $shelfEntryId, dateStarted: $dateStarted, dateRead: $dateRead) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation ReadAgain($shelfEntryId: ID!) {
+  readAgain(shelfEntryId: $shelfEntryId) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation StopReadingAgain($shelfEntryId: ID!) {
+  stopReadingAgain(shelfEntryId: $shelfEntryId) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation AddRead($shelfEntryId: ID!, $dateRead: String) {
+  addRead(shelfEntryId: $shelfEntryId, dateRead: $dateRead) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation SetReadDates($readId: ID!, $dateStarted: String, $dateRead: String) {
+  setReadDates(readId: $readId, dateStarted: $dateStarted, dateRead: $dateRead) {
+    readCount
+    ...EntryFields
+  }
+}
+
+mutation RemoveRead($readId: ID!, $seenDates: SeenDatesInput) {
+  removeRead(readId: $readId, seenDates: $seenDates) {
+    readCount
+    ...EntryFields
+  }
+}
+
+# Parent-only: the API refuses it without the unlock token. Takes the book off one reader's shelf, with
+# its rating, review and reading history; the book stays in the library for everyone else.
+mutation RemoveFromShelf($shelfEntryId: ID!) {
+  removeFromShelf(shelfEntryId: $shelfEntryId)
+}

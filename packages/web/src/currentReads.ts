@@ -1,4 +1,7 @@
-import type { CurrentRead, ProfileSummary } from './queries.ts';
+import type { CurrentReadsQuery } from './queries.generated.ts';
+import type { ProfileSummary } from './readerLook.ts';
+
+export type CurrentRead = CurrentReadsQuery['family']['currentReads'][number];
 
 export interface LatestRead {
   book: CurrentRead['book'];

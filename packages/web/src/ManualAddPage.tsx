@@ -9,9 +9,9 @@ import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import PageHeading from './PageHeading.tsx';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
-import { ADD_MANUAL_BOOK, ADD_TO_SHELF, FAMILY, type ShelfName } from './queries.ts';
+import { AddManualBookDocument, AddToShelfDocument, FamilyDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
-import { READING_ORDER, SHELF_NAMES } from './shelfMoves.ts';
+import { READING_ORDER, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
 import { useCelebration } from './useCelebration.ts';
 
@@ -21,7 +21,7 @@ export default function ManualAddPage() {
   const client = useApolloClient();
   const { search: addressSearch } = useLocation();
   // Cache only: the header already asks for the family.
-  const family = useQuery(FAMILY, { fetchPolicy: 'cache-only' });
+  const family = useQuery(FamilyDocument, { fetchPolicy: 'cache-only' });
   const reader = family.data?.family.profiles.find((profile) => profile.id === profileId);
   const [fields, setFields] = useState(EMPTY_BOOK_FIELDS);
   const [invalid, setInvalid] = useState<FieldProblem | null>(null);
@@ -86,7 +86,7 @@ export default function ManualAddPage() {
       let bookId = saved.current?.key === key ? saved.current.bookId : undefined;
       if (!bookId) {
         const result = await client.mutate({
-          mutation: ADD_MANUAL_BOOK,
+          mutation: AddManualBookDocument,
           variables: { input },
         });
         bookId = result.data?.addManualBook.id ?? undefined;
@@ -95,7 +95,7 @@ export default function ManualAddPage() {
       }
       const variables = { profileId, bookId, shelf, ...finishedOn, seenRead: null };
       const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
-        const result = await client.mutate({ mutation: ADD_TO_SHELF, variables });
+        const result = await client.mutate({ mutation: AddToShelfDocument, variables });
         return result.data!.addToShelf;
       });
       if (celebrating) setFinishedTitle(input.title);

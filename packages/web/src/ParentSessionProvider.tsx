@@ -11,7 +11,9 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ParentSession, ParentUnlock } from './parentSession.ts';
-import { type ParentTokenReply, RENEW_PARENT_UNLOCK, UNLOCK_PARENT } from './queries.ts';
+import { RenewParentUnlockDocument, UnlockParentDocument, type UnlockParentMutation } from './queries.generated.ts';
+
+type ParentTokenReply = UnlockParentMutation['unlockParent'];
 
 /** How the PIN was received. A wrong PIN and a lockout are the reader's to see; anything else is a fault. */
 export type UnlockResult =
@@ -54,7 +56,7 @@ export function ParentSessionProvider({ session, children }: { session: ParentSe
   const submitPin = useCallback(
     async (pin: string): Promise<UnlockResult> => {
       try {
-        const result = await client.mutate({ mutation: UNLOCK_PARENT, variables: { pin } });
+        const result = await client.mutate({ mutation: UnlockParentDocument, variables: { pin } });
         if (!result.data) throw new Error('The API sent no unlock');
         lastRenewed.current = Date.now();
         session.set(toUnlock(result.data.unlockParent));
@@ -91,7 +93,7 @@ export function ParentSessionProvider({ session, children }: { session: ParentSe
       if (renewing.current || Date.now() - lastRenewed.current < RENEW_AFTER_MS) return;
       renewing.current = true;
       client
-        .mutate({ mutation: RENEW_PARENT_UNLOCK })
+        .mutate({ mutation: RenewParentUnlockDocument })
         .then((result) => {
           lastRenewed.current = Date.now();
           // Only if still unlocked: a lock while the call was out must stay locked.

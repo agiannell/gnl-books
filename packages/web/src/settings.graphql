@@ -1,0 +1,65 @@
+query SettingsProfiles {
+  family {
+    id
+    name
+    profiles {
+      id
+      name
+      emoji
+      color
+      isParent
+    }
+  }
+}
+
+mutation CreateProfile($input: CreateProfileInput!) {
+  createProfile(input: $input) {
+    id
+  }
+}
+
+mutation EditProfile($profileId: ID!, $name: String!, $isParent: Boolean!) {
+  editProfile(profileId: $profileId, name: $name, isParent: $isParent) {
+    id
+    name
+    isParent
+  }
+}
+
+mutation DeleteProfile($profileId: ID!) {
+  deleteProfile(profileId: $profileId)
+}
+
+query SettingsAdults {
+  family {
+    id
+    adults {
+      id
+      email
+      isYou
+    }
+  }
+}
+
+mutation RemoveAdult($accountId: ID!) {
+  removeAdult(accountId: $accountId)
+}
+
+query SettingsTimezone {
+  family {
+    id
+    timezone
+  }
+}
+
+mutation SetTimezone($timezone: String!) {
+  setTimezone(timezone: $timezone) {
+    id
+    timezone
+  }
+}
+
+# A mutation, not a query: it is parent-only and the answer is a whole file, which has no place in the cache.
+mutation ExportGoodreadsCsv($profileId: ID!) {
+  exportGoodreadsCsv(profileId: $profileId)
+}

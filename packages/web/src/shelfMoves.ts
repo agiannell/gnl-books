@@ -1,5 +1,8 @@
 import { formatDate } from './format.ts';
-import type { Read, ShelfName } from './queries.ts';
+import type { Read } from './bookPageEntry.ts';
+import type { Shelf } from './queries.generated.ts';
+
+export type ShelfName = Shelf;
 
 export const SHELF_NAMES: Record<ShelfName, string> = {
   TO_READ: 'Want to read',

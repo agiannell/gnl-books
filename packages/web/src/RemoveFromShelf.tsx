@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { focusBelowHeader } from './focus.ts';
 import { useParentSession } from './ParentSessionProvider.tsx';
-import { REMOVE_FROM_SHELF } from './queries.ts';
+import { RemoveFromShelfDocument } from './queries.generated.ts';
 import Question from './Question.tsx';
 import type { InTurn } from './turns.ts';
 import { Alert, Panel } from './ui.tsx';
@@ -53,7 +53,7 @@ export default function RemoveFromShelf({
 
   const remove = async () => {
     const removed = await edit({
-      mutation: REMOVE_FROM_SHELF,
+      mutation: RemoveFromShelfDocument,
       variables: { shelfEntryId: entryId },
       update: (cache) => {
         onLeavingCache();

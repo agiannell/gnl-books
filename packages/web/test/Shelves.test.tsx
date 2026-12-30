@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ShelfItem } from '../src/queries.ts';
 import { forgetShelfChoices } from '../src/shelfChoices.ts';
 import ShelvesInRouter from '../src/Shelves.tsx';
+import type { ShelfItem } from '../src/shelfView.ts';
 import { shelfItem as item } from './shelfItem.ts';
 
 // Each title is a link, so the list needs a router around it.

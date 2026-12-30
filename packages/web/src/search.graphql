@@ -1,0 +1,85 @@
+query SearchBooks($query: String!) {
+  searchBooks(query: $query) {
+    sourceId
+    title
+    authors
+    pages
+    releaseYear
+    coverUrl
+    seriesName
+    seriesPosition
+  }
+}
+
+# Search hits are matched to the reader's shelf by catalog id, since a hit has no id of ours yet.
+query SearchShelf($id: ID!) {
+  profile(id: $id) {
+    id
+    name
+    shelf {
+      id
+      shelf
+      dateRead
+      readCount
+      reads {
+        id
+        dateStarted
+        dateRead
+      }
+      book {
+        id
+        sourceId
+      }
+    }
+  }
+}
+
+# A search hit becomes one of our books only when it is imported; shelves refer to our id.
+mutation ImportBook($sourceId: String!) {
+  importBook(sourceId: $sourceId) {
+    id
+  }
+}
+
+# A book the catalog lacks, typed in by hand. It has no catalog id and is shelved by the id returned here.
+mutation AddManualBook($input: ManualBookInput!) {
+  addManualBook(input: $input) {
+    id
+  }
+}
+
+mutation AddToShelf(
+  $profileId: ID!
+  $bookId: ID!
+  $shelf: Shelf!
+  $dateRead: String
+  $dateUnknown: Boolean
+  $seenRead: SeenReadInput
+) {
+  addToShelf(
+    profileId: $profileId
+    bookId: $bookId
+    shelf: $shelf
+    dateRead: $dateRead
+    dateUnknown: $dateUnknown
+    seenRead: $seenRead
+  ) {
+    readCount
+    ...EntryFields
+    # The entry can be new to the cached shelf, so this needs all that any reader of a shelf asks for.
+    dateAdded
+    book {
+      id
+      sourceId
+      title
+      subtitle
+      authors
+      pages
+      releaseYear
+      coverUrl
+      seriesName
+      seriesPosition
+      description
+    }
+  }
+}

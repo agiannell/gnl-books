@@ -3,7 +3,13 @@ import { MAX_NAME_CHARACTERS } from '@gnl-books/limits';
 import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
-import { CREATE_PROFILE, DELETE_PROFILE, EDIT_PROFILE, SETTINGS_PROFILES, type SettingsProfile } from './queries.ts';
+import {
+  CreateProfileDocument,
+  DeleteProfileDocument,
+  EditProfileDocument,
+  SettingsProfilesDocument,
+  type SettingsProfilesQuery,
+} from './queries.generated.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
 import Question from './Question.tsx';
 import { COLORS, emojiProblem } from './readerLook.ts';
@@ -11,6 +17,8 @@ import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
 import { dropFromCache, type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
+
+type SettingsProfile = SettingsProfilesQuery['family']['profiles'][number];
 
 const NAME_MISSING = 'Give the reader a name';
 
@@ -50,10 +58,10 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
     if (refused) return setProblem(refused);
     setProblem(null);
     const added = await edit({
-      mutation: CREATE_PROFILE,
+      mutation: CreateProfileDocument,
       variables: { input: { name: name.trim(), emoji: emoji.trim() || null, color: color || null, isParent } },
       // The "who's reading" screen reads the same `family` data, so this refresh updates it too.
-      refetchQueries: [SETTINGS_PROFILES],
+      refetchQueries: [SettingsProfilesDocument],
     });
     if (added) {
       setName('');
@@ -136,7 +144,7 @@ function EditForm({
   async function save() {
     setProblem(null);
     const saved = await edit(
-      { mutation: EDIT_PROFILE, variables: { profileId: profile.id, name, isParent } },
+      { mutation: EditProfileDocument, variables: { profileId: profile.id, name, isParent } },
       setProblem,
     );
     if (saved) onSaved(name);
@@ -239,10 +247,10 @@ function Reader({
 
   const remove = () =>
     edit({
-      mutation: DELETE_PROFILE,
+      mutation: DeleteProfileDocument,
       variables: { profileId: profile.id },
       update: dropFromCache('Profile', profile.id),
-      refetchQueries: [SETTINGS_PROFILES],
+      refetchQueries: [SettingsProfilesDocument],
     });
   return (
     <li>
@@ -313,7 +321,7 @@ function Reader({
 
 /** The family's readers: who is in the app, adding one, and removing one with all their books. */
 export default function ProfilesSection() {
-  const { data, error, refetch } = useQuery(SETTINGS_PROFILES, { fetchPolicy: 'cache-and-network' });
+  const { data, error, refetch } = useQuery(SettingsProfilesDocument, { fetchPolicy: 'cache-and-network' });
   const { edit, busy, error: editError } = useEdit();
   const heading = useRef<HTMLHeadingElement>(null);
   useFocusWhenFewer(data?.family.profiles.length, () => heading.current);

@@ -2,23 +2,17 @@ import { gql } from '@apollo/client';
 import { type DocumentNode, type FieldNode, Kind, type SelectionSetNode, visit } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import {
-  ADD_TO_SHELF,
-  BOOK_PAGE,
-  CURRENT_READS,
-  EDIT_BOOK_PAGE,
-  ENTRY_BEFORE_MOVE,
-  FAMILY,
-  FINISH_DAY,
-  JOIN_REQUEST_COUNT,
-  PROFILE,
-  SEARCH_BOOKS,
-  SEARCH_SHELF,
-  SETTINGS_ADULTS,
-  SETTINGS_GOALS,
-  SETTINGS_JOIN_REQUESTS,
-  SETTINGS_PROFILES,
-  SETTINGS_TIMEZONE,
-} from '../src/queries.ts';
+  AddToShelfDocument,
+  BookPageDocument,
+  CurrentReadsDocument,
+  EditBookPageDocument,
+  EntryBeforeMoveDocument,
+  FamilyDocument,
+  ProfilePageDocument,
+  SearchBooksDocument,
+  SearchShelfDocument,
+} from '../src/queries.generated.ts';
+import * as generated from '../src/queries.generated.ts';
 
 // The fake API in the other tests answers with an `id` whether or not a query asked for it, so
 // they cannot see a query that forgot it. A real server sends only what was asked for.
@@ -49,20 +43,20 @@ const fieldNames = (doc: DocumentNode) => {
 // query that forgot it would still show covers in the tests and none in the real app.
 describe('the queries that show books', () => {
   it.each([
-    ['ProfilePage', PROFILE],
-    ['BookPage', BOOK_PAGE],
-    ['SearchBooks', SEARCH_BOOKS],
-    ['CurrentReads', CURRENT_READS],
+    ['ProfilePage', ProfilePageDocument],
+    ['BookPage', BookPageDocument],
+    ['SearchBooks', SearchBooksDocument],
+    ['CurrentReads', CurrentReadsDocument],
   ])('%s asks for the cover', (_name, doc) => {
     expect(fieldNames(doc).has('coverUrl')).toBe(true);
   });
 
   it('sees a query that leaves it out', () => {
-    expect(fieldNames(FAMILY).has('coverUrl')).toBe(false);
+    expect(fieldNames(FamilyDocument).has('coverUrl')).toBe(false);
   });
 
   it('ProfilePage asks for the day a book was added, which the shelves sort by', () => {
-    expect(fieldNames(PROFILE).has('dateAdded')).toBe(true);
+    expect(fieldNames(ProfilePageDocument).has('dateAdded')).toBe(true);
   });
 });
 
@@ -81,20 +75,20 @@ const pathsUnder = (doc: DocumentNode, ...path: string[]) => {
 // An entry the mutation adds to a cached shelf that lacks a field leaves that query with nothing to show.
 describe('the reply to adding a book to a shelf', () => {
   it.each([
-    ['ProfilePage', PROFILE, 'shelf'],
-    ['BookPage', BOOK_PAGE, 'entry'],
-    ['SearchShelf', SEARCH_SHELF, 'shelf'],
+    ['ProfilePage', ProfilePageDocument, 'shelf'],
+    ['BookPage', BookPageDocument, 'entry'],
+    ['SearchShelf', SearchShelfDocument, 'shelf'],
   ])('has every field of an entry that %s reads', (_name, doc, field) => {
-    const returned = new Set(pathsUnder(ADD_TO_SHELF, 'addToShelf'));
+    const returned = new Set(pathsUnder(AddToShelfDocument, 'addToShelf'));
     expect(pathsUnder(doc, 'profile', field).filter((path) => !returned.has(path))).toEqual([]);
   });
 });
 
 describe('the queries about one book', () => {
   it.each([
-    ['BookPage', BOOK_PAGE],
-    ['EntryBeforeMove', ENTRY_BEFORE_MOVE],
-    ['EditBookPage', EDIT_BOOK_PAGE],
+    ['BookPage', BookPageDocument],
+    ['EntryBeforeMove', EntryBeforeMoveDocument],
+    ['EditBookPage', EditBookPageDocument],
   ])('%s does not ask for the shelf', (_name, doc) => {
     expect(pathsUnder(doc, 'profile')).not.toContain('shelf');
     expect(pathsUnder(doc, 'profile')).toContain('entry');
@@ -111,21 +105,20 @@ describe('the app’s source', () => {
   });
 });
 
+const documentsThatReadTheFamily = Object.entries<DocumentNode>(generated).filter(([, doc]) =>
+  doc.definitions.some(
+    (d) => d.kind === Kind.OPERATION_DEFINITION && fieldsOf(doc, d.selectionSet).some((f) => f.name.value === 'family'),
+  ),
+);
+
 describe('the queries that read the family', () => {
+  it('finds them', () => {
+    expect(documentsThatReadTheFamily.length).toBeGreaterThanOrEqual(10);
+  });
+
   // With the id, Apollo keeps the family as one object and merges what each query reads. Without it a
   // query that skips `name` replaces the whole object, and the others ask the API again.
-  it.each([
-    ['Family', FAMILY],
-    ['ProfilePage', PROFILE],
-    ['SettingsProfiles', SETTINGS_PROFILES],
-    ['SettingsAdults', SETTINGS_ADULTS],
-    ['SettingsGoals', SETTINGS_GOALS],
-    ['SettingsTimezone', SETTINGS_TIMEZONE],
-    ['SettingsJoinRequests', SETTINGS_JOIN_REQUESTS],
-    ['JoinRequestCount', JOIN_REQUEST_COUNT],
-    ['FinishDay', FINISH_DAY],
-    ['CurrentReads', CURRENT_READS],
-  ])('%s asks for the family’s id', (_name, doc) => {
+  it.each(documentsThatReadTheFamily)('%s asks for the family’s id', (_name, doc) => {
     expect(familyFields(doc)).toContain('id');
   });
 
