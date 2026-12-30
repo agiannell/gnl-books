@@ -20,14 +20,6 @@ export interface Accounts {
   family_id: string;
 }
 
-export interface AlexaDevices {
-  device_id: string;
-  family_id: string;
-  label: string | null;
-  last_seen_at: Generated<Timestamp>;
-  profile_id: string | null;
-}
-
 export interface Books {
   authors: Generated<ColumnType<string[], string, string>>;
   binding: string | null;
@@ -83,7 +75,6 @@ export interface JoinRequests {
 }
 
 export interface Profiles {
-  alexa_person_id: string | null;
   color: string | null;
   created_at: Generated<Timestamp>;
   emoji: string | null;
@@ -153,7 +144,6 @@ export interface SignUpHours {
 
 export interface DB {
   accounts: Accounts;
-  alexa_devices: AlexaDevices;
   books: Books;
   families: Families;
   join_askers: JoinAskers;
