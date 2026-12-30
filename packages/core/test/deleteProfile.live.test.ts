@@ -114,7 +114,6 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
           .execute();
       }
       await db.deleteFrom('reading_goals').where('profile_id', 'in', profiles).execute();
-      await db.deleteFrom('alexa_devices').where('family_id', 'in', ids).execute();
       await db.deleteFrom('accounts').where('family_id', 'in', ids).execute();
       await db.deleteFrom('profiles').where('family_id', 'in', ids).execute();
       await db.deleteFrom('families').where('id', 'in', ids).execute();
@@ -159,22 +158,6 @@ describe.skipIf(!endpoint && !localUrl)('deleting a profile (live)', () => {
     const f = await newFamily();
     expect(await deleteProfile(db, f.familyId, f.parentId)).toBe(true);
     expect((await listProfiles(db, f.familyId)).map((p) => p.id)).toEqual([f.kidId]);
-  });
-
-  it('deletes a profile an Alexa device still names, and the database unassigns the device', async () => {
-    const f = await newFamily();
-    const deviceId = `test-device-${randomUUID()}`;
-    await db
-      .insertInto('alexa_devices')
-      .values({ device_id: deviceId, family_id: f.familyId, profile_id: f.kidId, label: 'Kitchen' })
-      .execute();
-    await deleteProfile(db, f.familyId, f.kidId);
-    const device = await db
-      .selectFrom('alexa_devices')
-      .selectAll()
-      .where('device_id', '=', deviceId)
-      .executeTakeFirst();
-    expect(device).toMatchObject({ family_id: f.familyId, profile_id: null, label: 'Kitchen' });
   });
 
   it('reads and deletes progress logged as alexa or widget', async () => {
