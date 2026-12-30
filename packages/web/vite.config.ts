@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type ServerOptions } from 'vite';
+import { LOCAL_DEV_PORT } from '../../infra/lib/config.ts';
 import { apiNotice, apiTarget } from './apiTarget.ts';
 
 // https://vite.dev/config/
@@ -14,9 +15,8 @@ function devServer(): ServerOptions {
   console.log(apiNotice(target));
 
   return {
-    // The Cognito app client lists http://localhost:5173 as a callback, so the
-    // dev server must not quietly move to another port.
-    port: 5173,
+    // Cognito lists only this port as a callback, so the dev server must not quietly move to another.
+    port: LOCAL_DEV_PORT,
     strictPort: true,
     // In production CloudFront serves the API at /graphql on the site's own
     // origin.

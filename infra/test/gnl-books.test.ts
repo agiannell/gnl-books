@@ -6,6 +6,7 @@ import { Match, Template } from 'aws-cdk-lib/assertions';
 import cdkJson from '../cdk.json';
 import { HOUR_FULL_MESSAGE } from '../lambda/preSignUp';
 import { FAILED_LOG_LINE, HOUR_FULL_LOG_LINE } from '../lambda/preSignUpLogLines';
+import { REGION } from '../lib/config';
 import { GnlBooksStack } from '../lib/gnl-books-stack';
 import { signInBrandingSettings } from '../lib/sign-in-branding';
 import { readSignInSettings } from '../../packages/web/src/config.ts';
@@ -21,7 +22,7 @@ const app = new cdk.App({
   context: { ...cdkJson.context, 'aws:cdk:bundling-stacks': [], webDist: path.join(__dirname, '..', 'placeholder') },
 });
 const stack = new GnlBooksStack(app, 'TestStack', {
-  env: { account: '111111111111', region: 'us-west-2' },
+  env: { account: '111111111111', region: REGION },
 });
 const template = Template.fromStack(stack);
 

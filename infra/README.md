@@ -1,6 +1,6 @@
 # infra
 
-The AWS CDK app (TypeScript) that defines everything gnl-books runs on, in one stack in `us-west-2`: `lib/gnl-books-stack.ts`. The account comes from the environment (`CDK_DEFAULT_ACCOUNT`), never from source.
+The AWS CDK app (TypeScript) that defines everything gnl-books runs on, in one stack in `us-west-2`: `lib/gnl-books-stack.ts`, with its settings in `lib/config.ts`. The account comes from the environment (`CDK_DEFAULT_ACCOUNT`), never from source.
 
 ## What the stack creates
 

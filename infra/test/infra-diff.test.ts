@@ -11,11 +11,12 @@ import cdkJson from '../cdk.json';
 import { findUnmaskedIds, maskIds, maskLiveTemplate, templateText, zoneIdOf } from '../diff/live-template.mts';
 import { buildSummary } from '../diff/summary.mts';
 import { alignVersionIds } from '../diff/version-ids.mts';
+import { REGION, ZONE_NAME } from '../lib/config';
 import { GnlBooksStack } from '../lib/gnl-books-stack';
 
 const real = { accountId: '222233334444', zoneId: 'Z0EXAMPLE9ZONE' };
 const zones = JSON.stringify({
-  HostedZones: [{ Id: `/hostedzone/${real.zoneId}`, Name: 'gnlfamily.com.', Config: { PrivateZone: false } }],
+  HostedZones: [{ Id: `/hostedzone/${real.zoneId}`, Name: `${ZONE_NAME}.`, Config: { PrivateZone: false } }],
 });
 const getTemplate = (resources: object) => JSON.stringify({ TemplateBody: { Resources: resources } });
 
@@ -118,13 +119,13 @@ describe('Lambda version IDs', () => {
         ...cdkJson.context,
         'aws:cdk:bundling-stacks': [],
         webDist: path.join(__dirname, '..', 'placeholder'),
-        [`hosted-zone:account=${accountId}:domainName=gnlfamily.com:region=us-west-2`]: {
+        [`hosted-zone:account=${accountId}:domainName=${ZONE_NAME}:region=${REGION}`]: {
           Id: `/hostedzone/${zoneId}`,
-          Name: 'gnlfamily.com.',
+          Name: `${ZONE_NAME}.`,
         },
       },
     });
-    const stack = new GnlBooksStack(app, 'TestStack', { env: { account: accountId, region: 'us-west-2' } });
+    const stack = new GnlBooksStack(app, 'TestStack', { env: { account: accountId, region: REGION } });
     return JSON.stringify(Template.fromStack(stack).toJSON());
   };
 
