@@ -1,6 +1,3 @@
-// Plain values only: the web app's dev server imports this file too.
-
-// The region and zone are also written in .github/workflows, and the zone in infra/diff.
 export const REGION = 'us-west-2';
 export const ZONE_NAME = 'gnlfamily.com';
 export const SITE_DOMAIN = 'books.gnlfamily.com';
@@ -23,14 +20,12 @@ export const APP_SECRET_NAME = 'gnl-books/app';
 export const APP_DB_ROLE = 'gnl_books_app';
 export const SIGN_UP_DB_ROLE = 'gnl_books_sign_up';
 
-// The Cognito app client lists http://localhost on this port as a callback.
 export const LOCAL_DEV_PORT = 5173;
 
 export const MIGRATION_TIMEOUT_MINUTES = 5;
 export const MIGRATION_MEMORY_MB = 256;
 export const API_TIMEOUT_SECONDS = 15;
 export const API_MEMORY_MB = 512;
-// Cognito gives up on the sign-up trigger after 5 seconds.
 export const SIGN_UP_TIMEOUT_SECONDS = 4;
 // The memory is for a quicker cold start.
 export const SIGN_UP_MEMORY_MB = 512;
@@ -49,7 +44,6 @@ export const BACKUP_VAULT_NAME = 'gnl-books';
 export const BACKUP_HOUR_UTC = 9;
 export const BACKUP_RETENTION_DAYS = 35;
 
-// Must be a period CloudWatch Logs offers, or the type check fails.
 export const LOG_RETENTION_DAYS = 90;
 
 export const API_ERROR_LINE_LIMIT = 5;
