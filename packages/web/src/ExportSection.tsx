@@ -1,11 +1,11 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { DownloadIcon } from '@radix-ui/react-icons';
-import { Button, Text } from '@radix-ui/themes';
+import { Text } from '@radix-ui/themes';
 import { useState } from 'react';
 import { downloadTextFile, exportFileName } from './download.ts';
 import { ExportGoodreadsCsvDocument, SettingsProfilesDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
-import { Alert, ErrorAlert, Loading, Panel, Status } from './ui.tsx';
+import { Alert, ErrorAlert, FocusKeepingButton, Loading, Panel, Status } from './ui.tsx';
 
 /** A reader's whole shelf as a file Goodreads can import: for a child who grows up and gets their own account. */
 export default function ExportSection() {
@@ -16,7 +16,6 @@ export default function ExportSection() {
   const [message, setMessage] = useState<{ kind: 'done' | 'failed'; text: string } | null>(null);
 
   async function exportFor(id: string, name: string) {
-    // Every button is disabled while one export runs, so this is never called twice at once.
     setBusyId(id);
     setMessage(null);
     try {
@@ -48,16 +47,16 @@ export default function ExportSection() {
         <ul className="card-list">
           {data.family.profiles.map((profile) => (
             <li key={profile.id}>
-              <Button
+              <FocusKeepingButton
                 type="button"
                 variant="soft"
                 size="3"
-                disabled={busyId !== null}
+                unavailable={busyId !== null}
                 onClick={() => void exportFor(profile.id, profile.name)}
               >
                 <DownloadIcon aria-hidden="true" />
                 Download books for {profile.name}
-              </Button>
+              </FocusKeepingButton>
             </li>
           ))}
         </ul>

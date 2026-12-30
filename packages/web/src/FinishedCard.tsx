@@ -15,7 +15,7 @@ import {
 import { idOfShelvedBook } from './shelvedBook.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
-import { Alert, Confirmation } from './ui.tsx';
+import { Alert, Confirmation, FocusKeepingButton } from './ui.tsx';
 import { type InTurn, turnsFor } from './turns.ts';
 import type { Celebration } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
@@ -89,7 +89,6 @@ function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn }) {
         </Text>
         <Confirmation>{saved}</Confirmation>
       </Flex>
-      {/* Not disabled while saving: a disabled button drops the focus. */}
       <Flex gap="1" wrap="wrap">
         <StarButtons rating={rating} onRate={rate} />
       </Flex>
@@ -159,23 +158,21 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
             )}
             {undo.offered && (
               // Hidden rather than removed, so that no other book's button moves up into its place.
-              <Button
+              <FocusKeepingButton
                 ref={undoButton}
                 type="button"
                 variant="soft"
                 highContrast
                 style={{ visibility: undo.available ? undefined : 'hidden' }}
                 aria-label={`Undo starting ${book.title}`}
-                aria-disabled={undo.undoing}
-                data-disabled={undo.undoing || undefined}
+                unavailable={undo.undoing}
                 onClick={(event) => {
-                  if (undo.undoing) return;
                   focusClicked(event);
                   void undo.undo();
                 }}
               >
                 Undo
-              </Button>
+              </FocusKeepingButton>
             )}
           </Flex>
         ) : (

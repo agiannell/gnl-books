@@ -1,5 +1,5 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
+import { Card, Flex, Heading, Text } from '@radix-ui/themes';
 import { useId, useState } from 'react';
 import Cover from './Cover.tsx';
 import { type CurrentRead, othersReads } from './currentReads.ts';
@@ -7,7 +7,7 @@ import { AddToShelfDocument, CurrentReadsDocument, ProfilePageDocument } from '.
 import { idOfShelvedBook } from './shelvedBook.ts';
 import { SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import type { ShelfItem } from './shelfView.ts';
-import { Alert } from './ui.tsx';
+import { Alert, FocusKeepingButton } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
@@ -40,7 +40,6 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
   }
 
   async function addToWantToRead() {
-    if (sectionAdding) return;
     // Two at once would each scroll back for the same growth of the shelf.
     onAddingChange(true);
     hold();
@@ -82,19 +81,17 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
                     On your {SHELF_NAMES[shelf]} shelf
                   </Text>
                 ) : (
-                  <Button
+                  <FocusKeepingButton
                     type="button"
                     size="3"
                     variant="soft"
                     highContrast
                     aria-describedby={titleId}
-                    // Not `disabled`, which would drop the focus.
-                    aria-disabled={sectionAdding || undefined}
-                    data-disabled={sectionAdding || undefined}
+                    unavailable={sectionAdding}
                     onClick={() => void addToWantToRead()}
                   >
                     {busy ? 'Adding…' : SHELF_NAMES.TO_READ}
-                  </Button>
+                  </FocusKeepingButton>
                 )}
               </div>
               {error && <Alert>{error}</Alert>}

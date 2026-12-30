@@ -41,7 +41,7 @@ import { idOfShelvedBook } from './shelvedBook.ts';
 import { keptOnReadNotice, moveQuestion, seenRead, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { type InTurn, turnsFor } from './turns.ts';
-import { Alert, Confirmation, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, Confirmation, ErrorAlert, Field, FocusKeepingButton, Loading, Panel } from './ui.tsx';
 import UndoLine from './UndoLine.tsx';
 import { useAnswered } from './useAnswered.ts';
 import YearAndPages from './YearAndPages.tsx';
@@ -92,19 +92,18 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
       <Flex ref={stars} gap="1" align="center" wrap="wrap">
         <StarButtons rating={entry.rating} onRate={(rating) => void rate(rating)} />
         {entry.rating !== null && (
-          <Button
+          <FocusKeepingButton
             type="button"
             variant="soft"
             color="gray"
-            aria-disabled={clearing}
-            data-disabled={clearing || undefined}
+            unavailable={clearing}
             onClick={(event) => {
               focusClicked(event);
               void clear(event.currentTarget);
             }}
           >
             Clear rating
-          </Button>
+          </FocusKeepingButton>
         )}
       </Flex>
       {/* The buttons above are the picture; this is the same thing in words. */}
@@ -201,18 +200,16 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
               </Text>
             )}
           </div>
-          {/* Not `disabled`, which would drop the focus of whoever just pressed it. */}
-          <Button
+          <FocusKeepingButton
             ref={saveButton}
             type="submit"
             className="below-header"
             aria-expanded={asking !== null}
-            aria-disabled={unavailable}
-            data-disabled={unavailable || undefined}
+            unavailable={unavailable}
             onClick={focusClicked}
           >
             Save review
-          </Button>
+          </FocusKeepingButton>
           {asking && (
             <Question
               question={asking.question}
@@ -326,16 +323,15 @@ function Progress({
                 />
               </Field>
             </div>
-            <Button
+            <FocusKeepingButton
               type="submit"
               size="3"
               className="save-progress"
-              aria-disabled={unavailable}
-              data-disabled={unavailable || undefined}
+              unavailable={unavailable}
               onClick={focusClicked}
             >
               {words.save}
-            </Button>
+            </FocusKeepingButton>
           </Flex>
           <Button type="button" size="2" variant="soft" color="gray" onClick={switchKind}>
             {words.switchTo}
@@ -412,9 +408,9 @@ function Finish({
               setProblem(null);
             }}
           />
-          <Button type="submit" size="3" aria-disabled={busy} data-disabled={busy || undefined} onClick={focusClicked}>
+          <FocusKeepingButton type="submit" size="3" unavailable={busy} onClick={focusClicked}>
             I finished it
-          </Button>
+          </FocusKeepingButton>
         </Flex>
       </form>
       {problem && <Alert>{problem}</Alert>}
@@ -603,7 +599,7 @@ function Move({
     <Panel id="move-heading" title="Move to" headingRef={headingRef}>
       <Flex gap="2" wrap="wrap" ref={shelfButtons} role="group" aria-labelledby="move-heading" tabIndex={-1}>
         {MOVES[entry.shelf].map((shelf) => (
-          <Button
+          <FocusKeepingButton
             key={shelf}
             ref={(button) => {
               moveButtons.current[shelf] = button;
@@ -611,24 +607,22 @@ function Move({
             type="button"
             variant="soft"
             aria-expanded={asksFirst(shelf) ? confirming === shelf : undefined}
-            aria-disabled={busy}
-            data-disabled={busy || undefined}
+            unavailable={busy}
             onClick={(event) => {
-              if (busy) return;
               focusClicked(event);
               if (confirming === shelf) return cancel();
               choose(shelf);
             }}
           >
             {SHELF_NAMES[shelf]}
-          </Button>
+          </FocusKeepingButton>
         ))}
       </Flex>
       {asking && (
         <FinishQuestion
           firstChoice={firstChoice}
           refused={refused}
-          disabled={busy}
+          unavailable={busy}
           onAnswer={finish}
           onCancel={cancel}
         />
@@ -659,22 +653,19 @@ function Move({
             <Button ref={showReadsButton} type="button" size="3" className="below-header" onClick={showReads}>
               Show the reads
             </Button>
-            {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-            <Button
+            <FocusKeepingButton
               type="button"
               size="3"
               variant="soft"
-              aria-disabled={busy}
-              data-disabled={busy || undefined}
+              unavailable={busy}
               onClick={(event) => {
-                if (busy) return;
                 event.currentTarget.focus({ preventScroll: true });
                 setProblem(null);
                 void confirmMove('CURRENTLY_READING', readAgain(setProblem));
               }}
             >
               Read it again
-            </Button>
+            </FocusKeepingButton>
             <Button type="button" size="3" variant="soft" color="gray" onClick={cancel}>
               Cancel
             </Button>

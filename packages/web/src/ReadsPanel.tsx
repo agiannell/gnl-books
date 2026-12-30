@@ -9,7 +9,7 @@ import { formatDate, timesRead } from './format.ts';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import { AddReadDocument, RemoveReadDocument, SetReadDatesDocument } from './queries.generated.ts';
 import Question from './Question.tsx';
-import { Alert, Confirmation, Panel } from './ui.tsx';
+import { Alert, Confirmation, FocusKeepingButton, Panel } from './ui.tsx';
 import { dropCachedGoals, type Edit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
 
@@ -302,7 +302,7 @@ export default function ReadsPanel({
                 choices={['pick-a-date', 'a-while-ago']}
                 firstChoice={firstChoice}
                 refused={refused}
-                disabled={busy}
+                unavailable={busy}
                 onAnswer={(answer) => void add(answer)}
                 onCancel={() => {
                   setAsking(false);
@@ -310,24 +310,21 @@ export default function ReadsPanel({
                 }}
               />
             ) : (
-              // Not `disabled`, which would drop the focus while the read is added.
-              <Button
+              <FocusKeepingButton
                 ref={buttonRef('add')}
                 type="button"
                 size="3"
                 variant="soft"
                 className="below-header"
-                aria-disabled={busy}
-                data-disabled={busy || undefined}
+                unavailable={busy}
                 onClick={() => {
-                  if (busy) return;
                   startOver();
                   setRefused(undefined);
                   setAsking(true);
                 }}
               >
                 Add an earlier read
-              </Button>
+              </FocusKeepingButton>
             )}
             {problemAt === 'add' && <Alert>{problem!.message}</Alert>}
           </Flex>

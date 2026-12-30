@@ -6,7 +6,7 @@ import PageHeading from './PageHeading.tsx';
 import { UpdateProfileLookDocument } from './queries.generated.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
 import { COLORS, EMOJI_CHOICES, emojiProblem, type ProfileSummary, readerColor } from './readerLook.ts';
-import { Alert, Field } from './ui.tsx';
+import { Alert, Field, FocusKeepingButton } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 function LookForm({
@@ -37,6 +37,7 @@ function LookForm({
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     const refused = emojiProblem(chosen);
     if (refused) return setProblem(refused);
     setProblem(null);
@@ -105,13 +106,19 @@ function LookForm({
             >
               {chosen || <PersonIcon />}
             </span>
-            {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-            <Button type="submit" size="3" aria-disabled={busy}>
+            <FocusKeepingButton type="submit" size="3" unavailable={busy}>
               Save
-            </Button>
-            <Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={onCancel}>
+            </FocusKeepingButton>
+            <FocusKeepingButton
+              type="button"
+              size="3"
+              variant="soft"
+              color="gray"
+              unavailable={busy}
+              onClick={onCancel}
+            >
               Cancel
-            </Button>
+            </FocusKeepingButton>
           </Flex>
         </Flex>
       </form>

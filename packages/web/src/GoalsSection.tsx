@@ -13,7 +13,7 @@ import {
   type SettingsGoalsQuery,
 } from './queries.generated.ts';
 import Question from './Question.tsx';
-import { Alert, ErrorAlert, Field, Loading, Panel } from './ui.tsx';
+import { Alert, ErrorAlert, Field, FocusKeepingButton, Loading, Panel } from './ui.tsx';
 import { type Edit, useEdit } from './useEdit.ts';
 import { useFocusAfterQuestion } from './useFocusAfterQuestion.ts';
 import { useFocusWhenFewer } from './useFocusWhenFewer.ts';
@@ -43,11 +43,21 @@ function GoalForm({
   onSaving: () => void;
   children: ReactNode;
 }) {
-  const [text, setText] = useState(goal ? String(goal.target) : '');
+  const savedText = goal ? String(goal.target) : '';
+  const [text, setText] = useState(savedText);
   const [problem, setProblem] = useState<string | null>(null);
+
+  // Reset in place: a new `key` would rebuild the form and drop the focus inside it.
+  const [resetFor, setResetFor] = useState({ year, savedText });
+  if (resetFor.year !== year || resetFor.savedText !== savedText) {
+    setResetFor({ year, savedText });
+    setText(savedText);
+    setProblem(null);
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     const target = parseTarget(text);
     if (target === null) return setProblem(TARGET_RULE);
     setProblem(null);
@@ -72,9 +82,9 @@ function GoalForm({
             />
           </Field>
         </div>
-        <Button type="submit" size="3" disabled={busy}>
+        <FocusKeepingButton type="submit" size="3" unavailable={busy}>
           Set goal for {name}
-        </Button>
+        </FocusKeepingButton>
         {children}
       </Flex>
       {problem && (
@@ -128,33 +138,21 @@ function Goal({
         <Text ref={line} as="div" size="4" className="below-header" tabIndex={-1}>
           <Strong>{name}</Strong>: {goal ? `${goal.booksRead} of ${books(goal.target)} read` : 'no goal'}
         </Text>
-        {/* Reset the box when the saved goal (or the year) changes. */}
-        <GoalForm
-          key={goalKey(reader, year)}
-          profileId={id}
-          name={name}
-          year={year}
-          goal={goal}
-          edit={edit}
-          busy={busy}
-          onSaving={onClearProblem}
-        >
+        <GoalForm profileId={id} name={name} year={year} goal={goal} edit={edit} busy={busy} onSaving={onClearProblem}>
           {/* Stays while asking, or "Set goal" would slide under a second press. */}
           {goal && (
-            // Not `disabled`, which would drop the focus while another change is on its way.
-            <Button
+            <FocusKeepingButton
               ref={removeButton}
               type="button"
               size="3"
               variant="soft"
               color="gray"
               aria-expanded={asking}
-              aria-disabled={busy}
-              data-disabled={busy || undefined}
-              onClick={() => !busy && (asking ? keep() : ask())}
+              unavailable={busy}
+              onClick={() => (asking ? keep() : ask())}
             >
               Remove goal for {name}
-            </Button>
+            </FocusKeepingButton>
           )}
         </GoalForm>
         {goal && asking && (

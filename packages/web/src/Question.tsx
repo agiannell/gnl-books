@@ -1,7 +1,8 @@
-import { Button, Flex, Text } from '@radix-ui/themes';
+import { Flex, Text } from '@radix-ui/themes';
 import { useEffect, useId, useRef } from 'react';
 import { focusWithoutScrolling } from './focus.ts';
 import { DOUBLE_PRESS_MS, pageJustMoved, scrollWithinSight } from './scrollWithinSight.ts';
+import { FocusKeepingButton } from './ui.tsx';
 
 export default function Question({
   question,
@@ -24,7 +25,6 @@ export default function Question({
   onYes: () => void;
   onNo: () => void;
 }) {
-  const yesOff = busy || yesUnavailable;
   const questionId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -46,31 +46,28 @@ export default function Question({
           {question}
         </Text>
         <Flex gap="3" wrap="wrap">
-          {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-          <Button
+          <FocusKeepingButton
             type="button"
             size="3"
             color={danger ? 'red' : undefined}
             aria-label={about && `${yes}: ${about}`}
-            aria-disabled={yesOff}
-            data-disabled={yesOff || undefined}
+            unavailable={busy || yesUnavailable}
             // A scroll can bring "yes" under a finger that is about to tap again.
-            onClick={() => !yesOff && !pageJustMoved() && onYes()}
+            onClick={() => !pageJustMoved() && onYes()}
           >
             {yes}
-          </Button>
-          <Button
+          </FocusKeepingButton>
+          <FocusKeepingButton
             type="button"
             size="3"
             variant="soft"
             color="gray"
             aria-label={about && `${no}: ${about}`}
-            aria-disabled={busy}
-            data-disabled={busy || undefined}
-            onClick={() => !busy && onNo()}
+            unavailable={busy}
+            onClick={onNo}
           >
             {no}
-          </Button>
+          </FocusKeepingButton>
         </Flex>
       </Flex>
     </div>

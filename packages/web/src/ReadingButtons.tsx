@@ -1,8 +1,8 @@
-import { Button, Flex } from '@radix-ui/themes';
+import { Flex } from '@radix-ui/themes';
 import { type MouseEvent, type Ref, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
 import Question from './Question.tsx';
-import { Alert } from './ui.tsx';
+import { Alert, FocusKeepingButton } from './ui.tsx';
 
 type Press = (reportFailure: (message: string) => void) => void;
 
@@ -26,7 +26,6 @@ export function StartButton({
   }
 
   function press(event: MouseEvent<HTMLButtonElement>) {
-    if (busy) return;
     // Safari does not focus a button that is clicked.
     event.currentTarget.focus({ preventScroll: true });
     setProblem(null);
@@ -35,18 +34,16 @@ export function StartButton({
 
   return (
     <Flex direction="column" gap="3" align="start">
-      {/* Not `disabled`, which would drop the focus before a refusal can be shown. */}
-      <Button
+      <FocusKeepingButton
         ref={buttonRef}
         type="button"
         size="3"
         className="below-header"
-        aria-disabled={busy}
-        data-disabled={busy || undefined}
+        unavailable={busy}
         onClick={press}
       >
         {label}
-      </Button>
+      </FocusKeepingButton>
       {problem && <Alert>{problem}</Alert>}
     </Flex>
   );
@@ -79,7 +76,7 @@ export function StopReadingAgain({
 
   return (
     <Flex direction="column" gap="3" align="start">
-      <Button
+      <FocusKeepingButton
         ref={stopButton}
         type="button"
         size="3"
@@ -87,12 +84,10 @@ export function StopReadingAgain({
         color="gray"
         className="below-header"
         aria-expanded={progressLogged ? confirming : undefined}
-        aria-disabled={busy}
-        data-disabled={busy || undefined}
+        unavailable={busy}
         onClick={(event) => {
           if (confirming) return keepReading();
           if (!progressLogged) {
-            if (busy) return;
             event.currentTarget.focus({ preventScroll: true });
             return send();
           }
@@ -101,7 +96,7 @@ export function StopReadingAgain({
         }}
       >
         Stop reading it again
-      </Button>
+      </FocusKeepingButton>
       {confirming && (
         <Question
           question="Stop reading it again? It goes back to Read, with its earlier reads."

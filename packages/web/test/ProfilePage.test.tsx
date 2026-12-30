@@ -426,7 +426,7 @@ describe('setting and changing a goal on the reader’s page', () => {
     await user.type(box(), '5');
     await user.click(screen.getByRole('button', { name: 'Save goal' }));
     await waitFor(() =>
-      expect((screen.getByRole('button', { name: 'Save goal' }) as HTMLButtonElement).disabled).toBe(true),
+      expect(screen.getByRole('button', { name: 'Save goal' }).getAttribute('aria-disabled')).toBe('true'),
     );
     const shelves = screen.getByText('Want to read (0)');
     release({ data: { setGoal: goal(2027, 5) } });

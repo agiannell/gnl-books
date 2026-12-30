@@ -1,8 +1,35 @@
 import { CheckCircledIcon, ExclamationTriangleIcon } from '@radix-ui/react-icons';
 import { Button, Callout, Card, Flex, Heading, Link as ThemeLink, Spinner, Text } from '@radix-ui/themes';
-import type { ReactNode, Ref } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { Link as RouterLink, type LinkProps } from 'react-router';
 import { describeError } from './errors.ts';
+
+// Not `disabled`, which takes the focus of whoever just pressed it, so a refusal finds them nowhere.
+export function FocusKeepingButton({
+  unavailable,
+  answersPress,
+  disabled,
+  onClick,
+  ...button
+}: ComponentProps<typeof Button> & {
+  unavailable: boolean;
+  /** Looks unavailable, but a press still says what is wrong. */
+  answersPress?: boolean;
+}) {
+  return (
+    <Button
+      {...button}
+      disabled={disabled}
+      aria-disabled={unavailable}
+      data-disabled={unavailable || disabled || undefined}
+      onClick={(event) => {
+        // Preventing the default stops a submit too, by Enter in a field included.
+        if (unavailable && !answersPress) return event.preventDefault();
+        onClick?.(event);
+      }}
+    />
+  );
+}
 
 /** A link inside a sentence, in the theme's colour: a router link, so it never reloads the page. */
 export function TextLink(props: LinkProps) {

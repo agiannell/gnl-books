@@ -3,7 +3,62 @@ import { TextField } from '@radix-ui/themes';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { UNREACHABLE } from '../src/errors.ts';
-import { Alert, ErrorAlert, Field, Loading, Panel, Status, TextLink } from '../src/ui.tsx';
+import { Alert, ErrorAlert, Field, FocusKeepingButton, Loading, Panel, Status, TextLink } from '../src/ui.tsx';
+
+describe('FocusKeepingButton', () => {
+  const button = () => screen.getByRole('button') as HTMLButtonElement;
+  const inForm = (props: { unavailable: boolean; answersPress?: boolean; disabled?: boolean }) => {
+    const onClick = vi.fn();
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <FocusKeepingButton type="submit" {...props} onClick={onClick}>
+          Save
+        </FocusKeepingButton>
+      </form>,
+    );
+    return { onClick, onSubmit };
+  };
+
+  it('says it is unavailable without being disabled', () => {
+    inForm({ unavailable: true });
+    expect(button().disabled).toBe(false);
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    expect(button().hasAttribute('data-disabled')).toBe(true);
+  });
+
+  it('looks and is announced as usual when available', () => {
+    inForm({ unavailable: false });
+    expect(button().getAttribute('aria-disabled')).toBe('false');
+    expect(button().hasAttribute('data-disabled')).toBe(false);
+  });
+
+  it('neither clicks nor submits while unavailable', () => {
+    const { onClick, onSubmit } = inForm({ unavailable: true });
+    fireEvent.click(button());
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('clicks and submits when available', () => {
+    const { onClick, onSubmit } = inForm({ unavailable: false });
+    fireEvent.click(button());
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('still submits while unavailable if a press has an answer', () => {
+    const { onSubmit } = inForm({ unavailable: true, answersPress: true });
+    fireEvent.click(button());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays disabled, and looks it, when disabled for another reason', () => {
+    inForm({ unavailable: false, disabled: true });
+    expect(button().disabled).toBe(true);
+    expect(button().hasAttribute('data-disabled')).toBe(true);
+  });
+});
 
 describe('Alert', () => {
   it('is announced as an alert, with its words', () => {
