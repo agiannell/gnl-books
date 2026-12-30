@@ -4,10 +4,11 @@ import { withTransaction, type Db } from './db';
 import { isUuid } from './ids';
 import type { DB } from './schema';
 
-// A signed-in user with no family can ask to join one by naming a parent's
-// email. A parent approves the request (behind the PIN) or denies it; nobody
-// joins a family any other way. Requests are short-lived, capped per family,
-// and asking never reveals whether a family exists.
+// A signed-in user with no family can ask to join one by naming the email an
+// adult in it signs in with (every account is an adult's). A parent approves the
+// request (behind the PIN) or denies it; nobody joins a family any other way.
+// Requests are short-lived, capped per family, and asking never reveals whether
+// a family exists.
 
 /** How many open requests one family can have, so a stranger can't bury its parents in them. */
 export const MAX_PENDING_REQUESTS = 5;
@@ -119,6 +120,9 @@ export async function requestToJoin(
       .selectFrom('accounts')
       .select('family_id')
       .where('email', '=', parentEmail)
+      // Cognito gives a verified email to one live user, so the newest account is the current one.
+      .orderBy('created_at', 'desc')
+      .orderBy('cognito_sub') // so that a tie always gives the same answer
       .executeTakeFirst();
     await trx
       .insertInto('join_attempts')

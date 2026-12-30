@@ -2,7 +2,7 @@
 
 A reading tracker for a family. Adults sign in; kids are reader profiles under the family, so each person has their own shelves, ratings, reviews, progress and yearly goal. Live at <https://books.gnlfamily.com>.
 
-Sign-up is open so the app can be shown to others. A new user either creates a family or asks to join an existing one by naming a parent's email; a parent approves the request in Settings, behind the parent PIN.
+Sign-up is open so the app can be shown to others. A new user either creates a family or asks to join an existing one by naming the email an adult in that family signs in with; a parent approves the request in Settings, behind the parent PIN.
 
 ## What it does
 

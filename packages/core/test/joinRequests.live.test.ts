@@ -184,6 +184,57 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
     });
   });
 
+  describe('when two accounts have the same email', () => {
+    async function addAccount(sub: string, email: string, createdAt: Date) {
+      const { familyId } = await newFamily();
+      subs.push(sub);
+      await db
+        .insertInto('accounts')
+        .values({ cognito_sub: sub, family_id: familyId, email, created_at: createdAt })
+        .execute();
+      return familyId;
+    }
+
+    async function askByEmail(email: string) {
+      const stranger = newStranger();
+      await requestToJoin(db, { cognitoSub: stranger.sub, email: stranger.email, parentEmail: email });
+    }
+
+    it.each(['older', 'newer'] as const)(
+      'asks the newer account’s family, with the %s one stored first',
+      async (first) => {
+        const email = `shared-${randomUUID()}@example.test`;
+        const older = { sub: randomUUID(), createdAt: new Date('2026-01-01T00:00:00Z') };
+        const newer = { sub: randomUUID(), createdAt: new Date('2026-02-01T00:00:00Z') };
+        const familyOf = new Map<string, string>();
+        for (const account of first === 'older' ? [older, newer] : [newer, older])
+          familyOf.set(account.sub, await addAccount(account.sub, email, account.createdAt));
+
+        await askByEmail(email);
+
+        expect(await requestsFor(familyOf.get(newer.sub)!)).toHaveLength(1);
+        expect(await requestsFor(familyOf.get(older.sub)!)).toEqual([]);
+      },
+    );
+
+    it.each(['lower', 'higher'] as const)(
+      'asks the lower id’s family when both were made at once, with the %s id stored first',
+      async (first) => {
+        const email = `shared-${randomUUID()}@example.test`;
+        const createdAt = new Date('2026-01-01T00:00:00Z');
+        const [lower, higher] = [randomUUID(), randomUUID()].sort();
+        const familyOf = new Map<string, string>();
+        for (const sub of first === 'lower' ? [lower, higher] : [higher, lower])
+          familyOf.set(sub, await addAccount(sub, email, createdAt));
+
+        await askByEmail(email);
+
+        expect(await requestsFor(familyOf.get(lower)!)).toHaveLength(1);
+        expect(await requestsFor(familyOf.get(higher)!)).toEqual([]);
+      },
+    );
+  });
+
   describe('listing', () => {
     it('shows only this family’s requests, oldest first, and not expired ones', async () => {
       const parent = await newFamily();

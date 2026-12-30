@@ -10,7 +10,7 @@ mutation CreateFamily($familyName: String!, $parentName: String!, $pin: String!)
   }
 }
 
-# A signed-in user with no family asks to join the one of the parent with this email. The API answers
+# A signed-in user with no family asks to join the one of the adult with this email. The API answers
 # the same whether or not the email belongs to a family, so the page cannot say which it was.
 mutation RequestToJoin($parentEmail: String!) {
   requestToJoin(parentEmail: $parentEmail)

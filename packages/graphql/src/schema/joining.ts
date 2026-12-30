@@ -44,7 +44,7 @@ builder.queryFields((t) => ({
 }));
 
 builder.mutationFields((t) => ({
-  // Asks to join the family of the parent with this email, instead of making a new one. It
+  // Asks to join the family of the adult who signs in with this email, instead of making a new one. It
   // answers the same whether or not that email belongs to a family (so nobody can probe for
   // them); a parent then approves or denies the request in their settings.
   requestToJoin: t.boolean({

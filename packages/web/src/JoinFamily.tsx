@@ -11,9 +11,9 @@ import { Alert, Field } from './ui.tsx';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Asking to join a family instead of making one: the person enters the email of a parent in it, and
- * that parent approves them in their settings. The API answers the same whether or not the email
- * belongs to a family (so nobody can use this to find out), and so does this page.
+ * Asking to join a family instead of making one: the person enters the email an adult in it signs
+ * in with, and a parent there approves them in their settings. The API answers the same whether or
+ * not the email belongs to a family (so nobody can use this to find out), and so does this page.
  */
 export default function JoinFamily({
   initialEmail = '',
@@ -43,7 +43,7 @@ export default function JoinFamily({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const trimmed = parentEmail.trim();
-    const found = EMAIL.test(trimmed) ? undefined : 'Enter the email address of a parent in that family.';
+    const found = EMAIL.test(trimmed) ? undefined : 'Enter the email an adult in that family signs in with.';
     setInvalid(found);
     if (found) return;
     setSending(true);
@@ -72,10 +72,10 @@ export default function JoinFamily({
             Join a family
           </PageHeading>
           <Text color="gray">
-            Enter the email address of a parent in the family you want to join. They will see your request in their
-            settings and can approve it with their PIN.
+            Enter the email an adult in the family you want to join signs in with. A parent there will see your request
+            in their settings and can approve it with their PIN.
           </Text>
-          <Field label="Parent’s email">
+          <Field label="Their sign-in email">
             <TextField.Root
               size="3"
               type="email"

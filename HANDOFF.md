@@ -9,7 +9,7 @@ A private family reading tracker at **https://books.gnlfamily.com** (AWS `us-wes
 - shelves, search (Hardcover), manual add, book page (rating, review, progress, finish), reading goals, CSV export in Goodreads' format, time zone, parent PIN gate, a Settings page (readers, join requests, goals, time zone, export);
 - Radix Themes UI, favicon and apple-touch icon, search relevance ranking, remove-from-shelf;
 - the API connecting as a **limited database role**, not `admin`;
-- **open sign-up**: a new user makes a family or asks to join one by naming a parent's email; the parent approves or denies in Settings behind the PIN; a denied requester is told.
+- **open sign-up**: a new user makes a family or asks to join one by naming the email an adult in it signs in with; a parent approves or denies in Settings behind the PIN; a denied requester is told.
 
 The user pool (on the Essentials plan) has two sign-in pages (#130). The app uses the branded managed login page at `books-auth.gnlfamily.com` (since #171). Cognito's classic page on its own prefix domain is kept for pages opened before the switch and as the way back; removing it is a later change, once nothing uses it. **To go back**, change two lines and merge them as a PR. In `infra/lib/gnl-books-stack.ts`, under `SignInSettingsDeployment`, make the `signInUrl` line ``signInUrl: `https://${AUTH_DOMAIN_PREFIX}.auth.${this.region}.amazoncognito.com`,``. In `infra/test/gnl-books.test.ts`, in the test "publishes every value the web app reads", make the expected line `signInUrl: 'https://gnl-books.auth.us-west-2.amazoncognito.com',`. Sessions should carry over, since the pool and client are the same.
 
