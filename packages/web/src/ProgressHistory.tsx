@@ -2,12 +2,12 @@ import { useQuery } from '@apollo/client/react';
 import { Flex, Heading, Text } from '@radix-ui/themes';
 import { useEffect, useId, useRef } from 'react';
 import { formatDate } from './format.ts';
-import { READING_PROGRESS } from './queries.ts';
+import { ReadingProgressDocument } from './queries.generated.ts';
 import { ErrorAlert } from './ui.tsx';
 
 export default function ProgressHistory({ entryId, version }: { entryId: string; version: string }) {
   // Not cached: a saved list can be from an earlier read of the book.
-  const { data, error, refetch } = useQuery(READING_PROGRESS, {
+  const { data, error, refetch } = useQuery(ReadingProgressDocument, {
     variables: { shelfEntryId: entryId },
     fetchPolicy: 'no-cache',
   });

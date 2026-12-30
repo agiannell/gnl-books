@@ -3,12 +3,13 @@ import { Button, Card, Flex, Text } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import BookFields from './BookFields.tsx';
-import { bookFieldValues, type FieldProblem, typedBook } from './bookFields.ts';
+import { bookFieldValues, type EditableBook, type FieldProblem, typedBook } from './bookFields.ts';
 import BookNotFound from './BookNotFound.tsx';
 import { focusClicked } from './focus.ts';
 import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
-import { EDIT_BOOK_PAGE, EDIT_MANUAL_BOOK, type EditableBook, idOfShelvedBook } from './queries.ts';
+import { EditBookPageDocument, EditManualBookDocument } from './queries.generated.ts';
+import { idOfShelvedBook } from './shelvedBook.ts';
 import { Alert, ErrorAlert, Loading, TextLink } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
@@ -37,7 +38,10 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
       setInvalid(typed.problem);
       return setError(typed.problem.message);
     }
-    const change = { mutation: EDIT_MANUAL_BOOK, variables: { bookId: idOfShelvedBook(book), input: typed.book } };
+    const change = {
+      mutation: EditManualBookDocument,
+      variables: { bookId: idOfShelvedBook(book), input: typed.book },
+    };
     if (!(await edit(change, setError)) || !onThisPage.current) return;
     // Going back, so that one more Back does not show the book a second time.
     if (cameFromBookPage) void navigate(-1);
@@ -79,7 +83,7 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
 
 function EditBook({ profileId, bookId }: { profileId: string; bookId: string }) {
   // Not from the cache: old details in the boxes would be saved back over newer ones.
-  const { data, error, refetch } = useQuery(EDIT_BOOK_PAGE, {
+  const { data, error, refetch } = useQuery(EditBookPageDocument, {
     variables: { id: profileId, bookId },
     fetchPolicy: 'network-only',
   });

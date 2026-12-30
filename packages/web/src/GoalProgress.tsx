@@ -1,6 +1,8 @@
 import { Card, Flex, Text } from '@radix-ui/themes';
 import type { ReactNode } from 'react';
-import type { GoalSummary } from './queries.ts';
+import type { SetGoalMutation } from './queries.generated.ts';
+
+export type GoalSummary = SetGoalMutation['setGoal'];
 
 /** This year's reading goal as a progress bar with the numbers beside it. */
 export default function GoalProgress({ goal, children }: { goal: GoalSummary; children?: ReactNode }) {

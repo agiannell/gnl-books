@@ -8,7 +8,7 @@ import { createApolloClient } from '../src/apollo.ts';
 import { UNREACHABLE } from '../src/errors.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
-import { BOOK_PAGE } from '../src/queries.ts';
+import { BookPageDocument } from '../src/queries.generated.ts';
 import { routes } from '../src/routes.tsx';
 import { dayBox, findInPanel, openDayBox, region, yearBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
@@ -380,7 +380,11 @@ describe('BookPage', () => {
     };
     const refresh = async (api: ReturnType<typeof renderAt>) => {
       await act(() =>
-        api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+        api.client.query({
+          query: BookPageDocument,
+          variables: { id: 'p-2', bookId: 'b-1' },
+          fetchPolicy: 'network-only',
+        }),
       );
       // The cache has the new page before React has rendered it.
       await screen.findByText('3 out of 5 stars');
@@ -852,7 +856,11 @@ describe('BookPage', () => {
       await screen.findByRole('alert');
       button.blur();
       await act(() =>
-        api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+        api.client.query({
+          query: BookPageDocument,
+          variables: { id: 'p-2', bookId: 'b-1' },
+          fetchPolicy: 'network-only',
+        }),
       );
       await progressHeading();
       expect(document.activeElement).toBe(document.body);
@@ -1513,7 +1521,11 @@ describe('BookPage', () => {
         const group = within(await screen.findByRole('group', { name: 'Start date' }));
         await user.click(group.getByRole('button', { name: 'I don’t remember' }));
         await act(() =>
-          api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+          api.client.query({
+            query: BookPageDocument,
+            variables: { id: 'p-2', bookId: 'b-1' },
+            fetchPolicy: 'network-only',
+          }),
         );
         await waitFor(() => expect(question()).toBeNull());
         expect(document.activeElement).toBe(group.getByRole('button', { name: 'I don’t remember' }));

@@ -1,0 +1,14 @@
+# The token these return goes in the `X-Parent-Token` header; it is never stored (see parentSession.ts).
+mutation UnlockParent($pin: String!) {
+  unlockParent(pin: $pin) {
+    token
+    expiresAt
+  }
+}
+
+mutation RenewParentUnlock {
+  renewParentUnlock {
+    token
+    expiresAt
+  }
+}

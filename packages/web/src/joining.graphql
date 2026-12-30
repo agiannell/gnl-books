@@ -1,0 +1,55 @@
+query Me {
+  me {
+    familyId
+  }
+}
+
+mutation CreateFamily($familyName: String!, $parentName: String!, $pin: String!) {
+  createFamily(familyName: $familyName, parentName: $parentName, pin: $pin) {
+    id
+  }
+}
+
+# A signed-in user with no family asks to join the one of the parent with this email. The API answers
+# the same whether or not the email belongs to a family, so the page cannot say which it was.
+mutation RequestToJoin($parentEmail: String!) {
+  requestToJoin(parentEmail: $parentEmail)
+}
+
+# `me` comes along so that one answer tells approved, declined and waiting apart.
+query JoinRequestStatus {
+  joinRequestExpiresAt
+  joinRequestDenied
+  me {
+    familyId
+  }
+}
+
+query JoinRequestCount {
+  family {
+    id
+    joinRequestCount
+  }
+}
+
+# Parent-only: the open requests to join this family.
+query SettingsJoinRequests {
+  family {
+    id
+    joinRequests {
+      id
+      email
+      requestedAt
+      expiresAt
+    }
+  }
+}
+
+# Parent-only: approving lets the person in as an adult of the family; denying deletes the request.
+mutation ApproveJoinRequest($requestId: ID!) {
+  approveJoinRequest(requestId: $requestId)
+}
+
+mutation DenyJoinRequest($requestId: ID!) {
+  denyJoinRequest(requestId: $requestId)
+}

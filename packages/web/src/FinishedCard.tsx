@@ -6,13 +6,13 @@ import { confettiColor, type GoalStep } from './celebration.ts';
 import { focusBelowHeader, focusClicked, focusIfLost } from './focus.ts';
 import { makeMove } from './moveMade.ts';
 import {
-  ADD_TO_SHELF,
-  FINISHED_CARD_RATING,
-  idOfShelvedBook,
-  type NextBook,
-  NEXT_BOOKS,
-  RATE_BOOK,
-} from './queries.ts';
+  AddToShelfDocument,
+  FinishedCardRatingFragmentDoc,
+  NextBooksDocument,
+  type NextBooksQuery,
+  RateBookDocument,
+} from './queries.generated.ts';
+import { idOfShelvedBook } from './shelvedBook.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation } from './ui.tsx';
@@ -21,6 +21,8 @@ import type { Celebration } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
 import { useEdit, useSave } from './useEdit.ts';
 import { useUndo } from './useUndo.ts';
+
+type NextBook = NonNullable<NextBooksQuery['profile']>['shelf'][number]['book'];
 
 const PIECES = Array.from({ length: 36 }, (_, index) => ({
   left: `${(index * 37) % 98}%`,
@@ -64,7 +66,7 @@ function GoalMove({ goal: { year, target, from, to, reached }, hidden }: { goal:
 
 function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn }) {
   const { data, complete } = useFragment({
-    fragment: FINISHED_CARD_RATING,
+    fragment: FinishedCardRatingFragmentDoc,
     from: { __typename: 'ShelfEntry', id: entryId },
   });
   const { sending, saved, problem, save } = useSave<number>(inTurn);
@@ -73,7 +75,10 @@ function CardStars({ entryId, inTurn }: { entryId: string; inTurn: InTurn }) {
 
   function rate(stars: number) {
     if (sending?.value === stars) return;
-    void save(stars, 'Rating saved', { mutation: RATE_BOOK, variables: { shelfEntryId: entryId, rating: stars } });
+    void save(stars, 'Rating saved', {
+      mutation: RateBookDocument,
+      variables: { shelfEntryId: entryId, rating: stars },
+    });
   }
 
   return (
@@ -118,7 +123,7 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
       const bookId = idOfShelvedBook(book);
       const { made } = await makeMove(client, profileId, bookId, async () => {
         const { data } = await client.mutate({
-          mutation: ADD_TO_SHELF,
+          mutation: AddToShelfDocument,
           variables: { profileId, bookId, shelf: 'CURRENTLY_READING', seenRead: null },
         });
         return data!.addToShelf;
@@ -191,7 +196,7 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
 }
 
 function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn }) {
-  const { data, error } = useQuery(NEXT_BOOKS, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
+  const { data, error } = useQuery(NextBooksDocument, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
   // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
   const [shown, setShown] = useState<NextBook[] | null>(null);
   // The shelf comes newest first.

@@ -79,7 +79,7 @@ const sampleVariables = (operation: OperationDefinitionNode) =>
 
 describe('the web app’s own requests', () => {
   it('finds them', () => {
-    expect(webOperations.length).toBeGreaterThan(25);
+    expect(webOperations.length).toBeGreaterThanOrEqual(53);
   });
 
   it.each(webOperations.map((doc) => [operationName(doc), doc] as const))(

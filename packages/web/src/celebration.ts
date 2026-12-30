@@ -1,4 +1,5 @@
-import type { GoalSummary, ShelfName } from './queries.ts';
+import type { GoalSummary } from './GoalProgress.tsx';
+import type { ShelfName } from './shelfMoves.ts';
 
 export function isJustFinished(saved: { shelf: ShelfName; dateRead: string | null }, today: string): boolean {
   // No finish date is in the future, so this still holds if midnight passed since `today` was read.

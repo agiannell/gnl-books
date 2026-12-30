@@ -2,17 +2,11 @@ import { useApolloClient, useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Text } from '@radix-ui/themes';
 import { useId, useState } from 'react';
 import Cover from './Cover.tsx';
-import { othersReads } from './currentReads.ts';
-import {
-  ADD_TO_SHELF,
-  CURRENT_READS,
-  type CurrentRead,
-  idOfShelvedBook,
-  PROFILE,
-  type ShelfItem,
-  type ShelfName,
-} from './queries.ts';
-import { SHELF_NAMES } from './shelfMoves.ts';
+import { type CurrentRead, othersReads } from './currentReads.ts';
+import { AddToShelfDocument, CurrentReadsDocument, ProfilePageDocument } from './queries.generated.ts';
+import { idOfShelvedBook } from './shelvedBook.ts';
+import { SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
+import type { ShelfItem } from './shelfView.ts';
 import { Alert } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
@@ -36,7 +30,7 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
 
   async function fetchShelfEntry() {
     const result = await client.query({
-      query: PROFILE,
+      query: ProfilePageDocument,
       variables: { id: profileId },
       fetchPolicy: 'network-only',
       // A read already in flight may have been answered before the add.
@@ -55,7 +49,7 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
       if (await fetchShelfEntry()) return;
       const bookId = idOfShelvedBook(book);
       await client.mutate({
-        mutation: ADD_TO_SHELF,
+        mutation: AddToShelfDocument,
         variables: { profileId, bookId, shelf: 'TO_READ', seenRead: null },
       });
       await fetchShelfEntry();
@@ -113,7 +107,7 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
 }
 
 export default function FamilyReading({ profileId, shelf }: { profileId: string; shelf: ShelfItem[] }) {
-  const { data } = useQuery(CURRENT_READS, { fetchPolicy: 'cache-and-network' });
+  const { data } = useQuery(CurrentReadsDocument, { fetchPolicy: 'cache-and-network' });
   const [adding, setAdding] = useState(false);
   const books = data ? othersReads(data.family.currentReads, data.family.profiles, profileId) : [];
   if (books.length === 0) return null;

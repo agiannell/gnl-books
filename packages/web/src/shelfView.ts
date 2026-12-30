@@ -1,4 +1,7 @@
-import type { ShelfItem } from './queries.ts';
+import type { ProfilePageQuery } from './queries.generated.ts';
+
+/** One book on a reader's shelf. Start and finish dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; `coverUrl` is https on Hardcover's host. */
+export type ShelfItem = NonNullable<ProfilePageQuery['profile']>['shelf'][number];
 
 export type SortOrder = 'date' | 'title' | 'author' | 'rating';
 

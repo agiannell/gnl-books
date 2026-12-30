@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ShelfItem } from '../src/queries.ts';
-import { groupByYear, matchingBooks, sortBooks, type SortOrder } from '../src/shelfView.ts';
+import { groupByYear, matchingBooks, type ShelfItem, sortBooks, type SortOrder } from '../src/shelfView.ts';
 import { shelfItem } from './shelfItem.ts';
 
 const titles = (items: ShelfItem[]) => items.map((item) => item.book.title);

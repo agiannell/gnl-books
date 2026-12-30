@@ -5,7 +5,7 @@ import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
 import PinBox from './PinBox.tsx';
-import { CREATE_FAMILY, ME } from './queries.ts';
+import { CreateFamilyDocument, MeDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
 
@@ -25,7 +25,7 @@ function problem(familyName: string, parentName: string, pin: string, pinAgain: 
 /** First run: a signed-in adult with no family names it, and picks the parent PIN. */
 export default function CreateFamily() {
   const client = useApolloClient();
-  const [createFamily, { loading, error }] = useMutation(CREATE_FAMILY);
+  const [createFamily, { loading, error }] = useMutation(CreateFamilyDocument);
   const [familyName, setFamilyName] = useState('');
   const [parentName, setParentName] = useState('');
   const [pin, setPin] = useState('');
@@ -41,13 +41,13 @@ export default function CreateFamily() {
       await createFamily({
         variables: { familyName: familyName.trim(), parentName: parentName.trim(), pin },
         // Home reads the family from `me`; wait for it so the form never flashes back.
-        refetchQueries: [ME],
+        refetchQueries: [MeDocument],
         awaitRefetchQueries: true,
       });
     } catch (caught) {
       // The reason is in `error` below. If another tab already made the family, just look again.
       if (CombinedGraphQLErrors.is(caught) && caught.errors.some((e) => e.extensions?.code === 'CONFLICT')) {
-        await client.refetchQueries({ include: [ME] });
+        await client.refetchQueries({ include: [MeDocument] });
       }
     }
   };

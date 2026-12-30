@@ -48,38 +48,6 @@ export type Shelf =
   | 'READ'
   | 'TO_READ';
 
-export type MeQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type MeQuery = { me: { familyId: string | null } };
-
-export type FamilyQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type FamilyQuery = { family: { id: string, name: string, profiles: Array<{ id: string, name: string, emoji: string | null, color: string | null }> } };
-
-export type CurrentReadsQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type CurrentReadsQuery = { family: { id: string, profiles: Array<{ id: string, name: string, emoji: string | null, color: string | null }>, currentReads: Array<{ profileId: string, book: { id: string | null, title: string, authors: Array<string>, coverUrl: string | null } }> } };
-
-export type ProfilePageQueryVariables = Exact<{
-  id: string;
-}>;
-
-
-export type ProfilePageQuery = { family: { id: string, today: string }, profile: { id: string, name: string, emoji: string | null, color: string | null, goal: { year: number, target: number, booksRead: number } | null, shelf: Array<{ id: string, shelf: Shelf, rating: number | null, dateAdded: string, dateRead: string | null, readCount: number, currentPage: number | null, currentPercent: number | null, book: { id: string | null, title: string, authors: Array<string>, pages: number | null, coverUrl: string | null, seriesName: string | null, seriesPosition: number | null } }> } | null };
-
-export type LastYearGoalQueryVariables = Exact<{
-  id: string;
-  year: number;
-}>;
-
-
-export type LastYearGoalQuery = { profile: { id: string, goal: { year: number, target: number, booksRead: number } | null } | null };
-
-export type EntryFieldsFragment = { id: string, shelf: Shelf, rating: number | null, review: string | null, dateStarted: string | null, dateRead: string | null, currentPage: number | null, currentPercent: number | null, reads: Array<{ id: string, dateStarted: string | null, dateRead: string | null }> };
-
 export type BookPageQueryVariables = Exact<{
   id: string;
   bookId: string;
@@ -209,22 +177,22 @@ export type RemoveReadMutationVariables = Exact<{
 
 export type RemoveReadMutation = { removeRead: { readCount: number, id: string, shelf: Shelf, rating: number | null, review: string | null, dateStarted: string | null, dateRead: string | null, currentPage: number | null, currentPercent: number | null, reads: Array<{ id: string, dateStarted: string | null, dateRead: string | null }> } };
 
-export type SettingsProfilesQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type SettingsProfilesQuery = { family: { id: string, name: string, profiles: Array<{ id: string, name: string, emoji: string | null, color: string | null, isParent: boolean }> } };
-
-export type SettingsAdultsQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type SettingsAdultsQuery = { family: { id: string, adults: Array<{ id: string, email: string | null, isYou: boolean }> } };
-
-export type RemoveAdultMutationVariables = Exact<{
-  accountId: string;
+export type RemoveFromShelfMutationVariables = Exact<{
+  shelfEntryId: string;
 }>;
 
 
-export type RemoveAdultMutation = { removeAdult: boolean };
+export type RemoveFromShelfMutation = { removeFromShelf: boolean };
+
+export type EntryFieldsFragment = { id: string, shelf: Shelf, rating: number | null, review: string | null, dateStarted: string | null, dateRead: string | null, currentPage: number | null, currentPercent: number | null, reads: Array<{ id: string, dateStarted: string | null, dateRead: string | null }> };
+
+export type LastYearGoalQueryVariables = Exact<{
+  id: string;
+  year: number;
+}>;
+
+
+export type LastYearGoalQuery = { profile: { id: string, goal: { year: number, target: number, booksRead: number } | null } | null };
 
 export type SettingsGoalsQueryVariables = Exact<{
   year?: number | null | undefined;
@@ -250,68 +218,24 @@ export type RemoveGoalMutationVariables = Exact<{
 
 export type RemoveGoalMutation = { removeGoal: boolean };
 
-export type ExportGoodreadsCsvMutationVariables = Exact<{
+export type FinishDayQueryVariables = Exact<{
   profileId: string;
 }>;
 
 
-export type ExportGoodreadsCsvMutation = { exportGoodreadsCsv: string };
+export type FinishDayQuery = { family: { id: string, today: string }, profile: { id: string, color: string | null } | null };
 
-export type SettingsTimezoneQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type SettingsTimezoneQuery = { family: { id: string, timezone: string } };
-
-export type SetTimezoneMutationVariables = Exact<{
-  timezone: string;
-}>;
-
-
-export type SetTimezoneMutation = { setTimezone: { id: string, timezone: string } };
-
-export type CreateProfileMutationVariables = Exact<{
-  input: CreateProfileInput;
-}>;
-
-
-export type CreateProfileMutation = { createProfile: { id: string } };
-
-export type DeleteProfileMutationVariables = Exact<{
+export type FinishGoalQueryVariables = Exact<{
   profileId: string;
 }>;
 
 
-export type DeleteProfileMutation = { deleteProfile: boolean };
+export type FinishGoalQuery = { profile: { id: string, goal: { year: number, target: number, booksRead: number } | null } | null };
 
-export type UpdateProfileLookMutationVariables = Exact<{
-  profileId: string;
-  emoji?: string | null | undefined;
-  color?: string | null | undefined;
-}>;
+export type MeQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type UpdateProfileLookMutation = { updateProfileLook: { id: string, emoji: string | null, color: string | null } };
-
-export type EditProfileMutationVariables = Exact<{
-  profileId: string;
-  name: string;
-  isParent: boolean;
-}>;
-
-
-export type EditProfileMutation = { editProfile: { id: string, name: string, isParent: boolean } };
-
-export type UnlockParentMutationVariables = Exact<{
-  pin: string;
-}>;
-
-
-export type UnlockParentMutation = { unlockParent: { token: string, expiresAt: string } };
-
-export type RenewParentUnlockMutationVariables = Exact<{ [key: string]: never; }>;
-
-
-export type RenewParentUnlockMutation = { renewParentUnlock: { token: string, expiresAt: string } };
+export type MeQuery = { me: { familyId: string | null } };
 
 export type CreateFamilyMutationVariables = Exact<{
   familyName: string;
@@ -358,21 +282,17 @@ export type DenyJoinRequestMutationVariables = Exact<{
 
 export type DenyJoinRequestMutation = { denyJoinRequest: boolean };
 
-export type RemoveFromShelfMutationVariables = Exact<{
-  shelfEntryId: string;
+export type UnlockParentMutationVariables = Exact<{
+  pin: string;
 }>;
 
 
-export type RemoveFromShelfMutation = { removeFromShelf: boolean };
+export type UnlockParentMutation = { unlockParent: { token: string, expiresAt: string } };
 
-export type UndoRemovalMutationVariables = Exact<{
-  profileId: string;
-  bookId: string;
-  shelfEntryId: string;
-}>;
+export type RenewParentUnlockMutationVariables = Exact<{ [key: string]: never; }>;
 
 
-export type UndoRemovalMutation = { undoRemoval: { id: string, shelf: Shelf } };
+export type RenewParentUnlockMutation = { renewParentUnlock: { token: string, expiresAt: string } };
 
 export type SearchBooksQueryVariables = Exact<{
   query: string;
@@ -414,6 +334,100 @@ export type AddToShelfMutationVariables = Exact<{
 
 export type AddToShelfMutation = { addToShelf: { readCount: number, dateAdded: string, id: string, shelf: Shelf, rating: number | null, review: string | null, dateStarted: string | null, dateRead: string | null, currentPage: number | null, currentPercent: number | null, book: { id: string | null, sourceId: string | null, title: string, subtitle: string | null, authors: Array<string>, pages: number | null, releaseYear: number | null, coverUrl: string | null, seriesName: string | null, seriesPosition: number | null, description: string | null }, reads: Array<{ id: string, dateStarted: string | null, dateRead: string | null }> } };
 
+export type SettingsProfilesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type SettingsProfilesQuery = { family: { id: string, name: string, profiles: Array<{ id: string, name: string, emoji: string | null, color: string | null, isParent: boolean }> } };
+
+export type CreateProfileMutationVariables = Exact<{
+  input: CreateProfileInput;
+}>;
+
+
+export type CreateProfileMutation = { createProfile: { id: string } };
+
+export type EditProfileMutationVariables = Exact<{
+  profileId: string;
+  name: string;
+  isParent: boolean;
+}>;
+
+
+export type EditProfileMutation = { editProfile: { id: string, name: string, isParent: boolean } };
+
+export type DeleteProfileMutationVariables = Exact<{
+  profileId: string;
+}>;
+
+
+export type DeleteProfileMutation = { deleteProfile: boolean };
+
+export type SettingsAdultsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type SettingsAdultsQuery = { family: { id: string, adults: Array<{ id: string, email: string | null, isYou: boolean }> } };
+
+export type RemoveAdultMutationVariables = Exact<{
+  accountId: string;
+}>;
+
+
+export type RemoveAdultMutation = { removeAdult: boolean };
+
+export type SettingsTimezoneQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type SettingsTimezoneQuery = { family: { id: string, timezone: string } };
+
+export type SetTimezoneMutationVariables = Exact<{
+  timezone: string;
+}>;
+
+
+export type SetTimezoneMutation = { setTimezone: { id: string, timezone: string } };
+
+export type ExportGoodreadsCsvMutationVariables = Exact<{
+  profileId: string;
+}>;
+
+
+export type ExportGoodreadsCsvMutation = { exportGoodreadsCsv: string };
+
+export type FamilyQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type FamilyQuery = { family: { id: string, name: string, profiles: Array<{ id: string, name: string, emoji: string | null, color: string | null }> } };
+
+export type CurrentReadsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type CurrentReadsQuery = { family: { id: string, profiles: Array<{ id: string, name: string, emoji: string | null, color: string | null }>, currentReads: Array<{ profileId: string, book: { id: string | null, title: string, authors: Array<string>, coverUrl: string | null } }> } };
+
+export type ProfilePageQueryVariables = Exact<{
+  id: string;
+}>;
+
+
+export type ProfilePageQuery = { family: { id: string, today: string }, profile: { id: string, name: string, emoji: string | null, color: string | null, goal: { year: number, target: number, booksRead: number } | null, shelf: Array<{ id: string, shelf: Shelf, rating: number | null, dateAdded: string, dateRead: string | null, readCount: number, currentPage: number | null, currentPercent: number | null, book: { id: string | null, title: string, authors: Array<string>, pages: number | null, coverUrl: string | null, seriesName: string | null, seriesPosition: number | null } }> } | null };
+
+export type UpdateProfileLookMutationVariables = Exact<{
+  profileId: string;
+  emoji?: string | null | undefined;
+  color?: string | null | undefined;
+}>;
+
+
+export type UpdateProfileLookMutation = { updateProfileLook: { id: string, emoji: string | null, color: string | null } };
+
+export type UndoRemovalMutationVariables = Exact<{
+  profileId: string;
+  bookId: string;
+  shelfEntryId: string;
+}>;
+
+
+export type UndoRemovalMutation = { undoRemoval: { id: string, shelf: Shelf } };
+
 export type FinishedCardRatingFragment = { rating: number | null };
 
 export type NextBooksQueryVariables = Exact<{
@@ -422,20 +436,6 @@ export type NextBooksQueryVariables = Exact<{
 
 
 export type NextBooksQuery = { profile: { id: string, shelf: Array<{ id: string, book: { id: string | null, title: string } }> } | null };
-
-export type FinishDayQueryVariables = Exact<{
-  profileId: string;
-}>;
-
-
-export type FinishDayQuery = { family: { id: string, today: string }, profile: { id: string, color: string | null } | null };
-
-export type FinishGoalQueryVariables = Exact<{
-  profileId: string;
-}>;
-
-
-export type FinishGoalQuery = { profile: { id: string, goal: { year: number, target: number, booksRead: number } | null } | null };
 
 export const EntryFieldsFragmentDoc = gql`
     fragment EntryFields on ShelfEntry {
@@ -459,99 +459,6 @@ export const FinishedCardRatingFragmentDoc = gql`
   rating
 }
     ` as unknown as DocumentNode<FinishedCardRatingFragment, unknown>;
-export const MeDocument = gql`
-    query Me {
-  me {
-    familyId
-  }
-}
-    ` as unknown as DocumentNode<MeQuery, MeQueryVariables>;
-export const FamilyDocument = gql`
-    query Family {
-  family {
-    id
-    name
-    profiles {
-      id
-      name
-      emoji
-      color
-    }
-  }
-}
-    ` as unknown as DocumentNode<FamilyQuery, FamilyQueryVariables>;
-export const CurrentReadsDocument = gql`
-    query CurrentReads {
-  family {
-    id
-    profiles {
-      id
-      name
-      emoji
-      color
-    }
-    currentReads {
-      profileId
-      book {
-        id
-        title
-        authors
-        coverUrl
-      }
-    }
-  }
-}
-    ` as unknown as DocumentNode<CurrentReadsQuery, CurrentReadsQueryVariables>;
-export const ProfilePageDocument = gql`
-    query ProfilePage($id: ID!) {
-  family {
-    id
-    today
-  }
-  profile(id: $id) {
-    id
-    name
-    emoji
-    color
-    goal {
-      year
-      target
-      booksRead
-    }
-    shelf {
-      id
-      shelf
-      rating
-      dateAdded
-      dateRead
-      readCount
-      currentPage
-      currentPercent
-      book {
-        id
-        title
-        authors
-        pages
-        coverUrl
-        seriesName
-        seriesPosition
-      }
-    }
-  }
-}
-    ` as unknown as DocumentNode<ProfilePageQuery, ProfilePageQueryVariables>;
-export const LastYearGoalDocument = gql`
-    query LastYearGoal($id: ID!, $year: Int!) {
-  profile(id: $id) {
-    id
-    goal(year: $year) {
-      year
-      target
-      booksRead
-    }
-  }
-}
-    ` as unknown as DocumentNode<LastYearGoalQuery, LastYearGoalQueryVariables>;
 export const BookPageDocument = gql`
     query BookPage($id: ID!, $bookId: ID!) {
   profile(id: $id) {
@@ -738,38 +645,23 @@ export const RemoveReadDocument = gql`
   }
 }
     ${EntryFieldsFragmentDoc}` as unknown as DocumentNode<RemoveReadMutation, RemoveReadMutationVariables>;
-export const SettingsProfilesDocument = gql`
-    query SettingsProfiles {
-  family {
+export const RemoveFromShelfDocument = gql`
+    mutation RemoveFromShelf($shelfEntryId: ID!) {
+  removeFromShelf(shelfEntryId: $shelfEntryId)
+}
+    ` as unknown as DocumentNode<RemoveFromShelfMutation, RemoveFromShelfMutationVariables>;
+export const LastYearGoalDocument = gql`
+    query LastYearGoal($id: ID!, $year: Int!) {
+  profile(id: $id) {
     id
-    name
-    profiles {
-      id
-      name
-      emoji
-      color
-      isParent
+    goal(year: $year) {
+      year
+      target
+      booksRead
     }
   }
 }
-    ` as unknown as DocumentNode<SettingsProfilesQuery, SettingsProfilesQueryVariables>;
-export const SettingsAdultsDocument = gql`
-    query SettingsAdults {
-  family {
-    id
-    adults {
-      id
-      email
-      isYou
-    }
-  }
-}
-    ` as unknown as DocumentNode<SettingsAdultsQuery, SettingsAdultsQueryVariables>;
-export const RemoveAdultDocument = gql`
-    mutation RemoveAdult($accountId: ID!) {
-  removeAdult(accountId: $accountId)
-}
-    ` as unknown as DocumentNode<RemoveAdultMutation, RemoveAdultMutationVariables>;
+    ` as unknown as DocumentNode<LastYearGoalQuery, LastYearGoalQueryVariables>;
 export const SettingsGoalsDocument = gql`
     query SettingsGoals($year: Int) {
   family {
@@ -801,73 +693,37 @@ export const RemoveGoalDocument = gql`
   removeGoal(profileId: $profileId, year: $year)
 }
     ` as unknown as DocumentNode<RemoveGoalMutation, RemoveGoalMutationVariables>;
-export const ExportGoodreadsCsvDocument = gql`
-    mutation ExportGoodreadsCsv($profileId: ID!) {
-  exportGoodreadsCsv(profileId: $profileId)
-}
-    ` as unknown as DocumentNode<ExportGoodreadsCsvMutation, ExportGoodreadsCsvMutationVariables>;
-export const SettingsTimezoneDocument = gql`
-    query SettingsTimezone {
+export const FinishDayDocument = gql`
+    query FinishDay($profileId: ID!) {
   family {
     id
-    timezone
+    today
   }
-}
-    ` as unknown as DocumentNode<SettingsTimezoneQuery, SettingsTimezoneQueryVariables>;
-export const SetTimezoneDocument = gql`
-    mutation SetTimezone($timezone: String!) {
-  setTimezone(timezone: $timezone) {
+  profile(id: $profileId) {
     id
-    timezone
-  }
-}
-    ` as unknown as DocumentNode<SetTimezoneMutation, SetTimezoneMutationVariables>;
-export const CreateProfileDocument = gql`
-    mutation CreateProfile($input: CreateProfileInput!) {
-  createProfile(input: $input) {
-    id
-  }
-}
-    ` as unknown as DocumentNode<CreateProfileMutation, CreateProfileMutationVariables>;
-export const DeleteProfileDocument = gql`
-    mutation DeleteProfile($profileId: ID!) {
-  deleteProfile(profileId: $profileId)
-}
-    ` as unknown as DocumentNode<DeleteProfileMutation, DeleteProfileMutationVariables>;
-export const UpdateProfileLookDocument = gql`
-    mutation UpdateProfileLook($profileId: ID!, $emoji: String, $color: String) {
-  updateProfileLook(profileId: $profileId, emoji: $emoji, color: $color) {
-    id
-    emoji
     color
   }
 }
-    ` as unknown as DocumentNode<UpdateProfileLookMutation, UpdateProfileLookMutationVariables>;
-export const EditProfileDocument = gql`
-    mutation EditProfile($profileId: ID!, $name: String!, $isParent: Boolean!) {
-  editProfile(profileId: $profileId, name: $name, isParent: $isParent) {
+    ` as unknown as DocumentNode<FinishDayQuery, FinishDayQueryVariables>;
+export const FinishGoalDocument = gql`
+    query FinishGoal($profileId: ID!) {
+  profile(id: $profileId) {
     id
-    name
-    isParent
+    goal {
+      year
+      target
+      booksRead
+    }
   }
 }
-    ` as unknown as DocumentNode<EditProfileMutation, EditProfileMutationVariables>;
-export const UnlockParentDocument = gql`
-    mutation UnlockParent($pin: String!) {
-  unlockParent(pin: $pin) {
-    token
-    expiresAt
+    ` as unknown as DocumentNode<FinishGoalQuery, FinishGoalQueryVariables>;
+export const MeDocument = gql`
+    query Me {
+  me {
+    familyId
   }
 }
-    ` as unknown as DocumentNode<UnlockParentMutation, UnlockParentMutationVariables>;
-export const RenewParentUnlockDocument = gql`
-    mutation RenewParentUnlock {
-  renewParentUnlock {
-    token
-    expiresAt
-  }
-}
-    ` as unknown as DocumentNode<RenewParentUnlockMutation, RenewParentUnlockMutationVariables>;
+    ` as unknown as DocumentNode<MeQuery, MeQueryVariables>;
 export const CreateFamilyDocument = gql`
     mutation CreateFamily($familyName: String!, $parentName: String!, $pin: String!) {
   createFamily(familyName: $familyName, parentName: $parentName, pin: $pin) {
@@ -920,19 +776,22 @@ export const DenyJoinRequestDocument = gql`
   denyJoinRequest(requestId: $requestId)
 }
     ` as unknown as DocumentNode<DenyJoinRequestMutation, DenyJoinRequestMutationVariables>;
-export const RemoveFromShelfDocument = gql`
-    mutation RemoveFromShelf($shelfEntryId: ID!) {
-  removeFromShelf(shelfEntryId: $shelfEntryId)
-}
-    ` as unknown as DocumentNode<RemoveFromShelfMutation, RemoveFromShelfMutationVariables>;
-export const UndoRemovalDocument = gql`
-    mutation UndoRemoval($profileId: ID!, $bookId: ID!, $shelfEntryId: ID!) {
-  undoRemoval(profileId: $profileId, bookId: $bookId, shelfEntryId: $shelfEntryId) {
-    id
-    shelf
+export const UnlockParentDocument = gql`
+    mutation UnlockParent($pin: String!) {
+  unlockParent(pin: $pin) {
+    token
+    expiresAt
   }
 }
-    ` as unknown as DocumentNode<UndoRemovalMutation, UndoRemovalMutationVariables>;
+    ` as unknown as DocumentNode<UnlockParentMutation, UnlockParentMutationVariables>;
+export const RenewParentUnlockDocument = gql`
+    mutation RenewParentUnlock {
+  renewParentUnlock {
+    token
+    expiresAt
+  }
+}
+    ` as unknown as DocumentNode<RenewParentUnlockMutation, RenewParentUnlockMutationVariables>;
 export const SearchBooksDocument = gql`
     query SearchBooks($query: String!) {
   searchBooks(query: $query) {
@@ -1013,6 +872,171 @@ export const AddToShelfDocument = gql`
   }
 }
     ${EntryFieldsFragmentDoc}` as unknown as DocumentNode<AddToShelfMutation, AddToShelfMutationVariables>;
+export const SettingsProfilesDocument = gql`
+    query SettingsProfiles {
+  family {
+    id
+    name
+    profiles {
+      id
+      name
+      emoji
+      color
+      isParent
+    }
+  }
+}
+    ` as unknown as DocumentNode<SettingsProfilesQuery, SettingsProfilesQueryVariables>;
+export const CreateProfileDocument = gql`
+    mutation CreateProfile($input: CreateProfileInput!) {
+  createProfile(input: $input) {
+    id
+  }
+}
+    ` as unknown as DocumentNode<CreateProfileMutation, CreateProfileMutationVariables>;
+export const EditProfileDocument = gql`
+    mutation EditProfile($profileId: ID!, $name: String!, $isParent: Boolean!) {
+  editProfile(profileId: $profileId, name: $name, isParent: $isParent) {
+    id
+    name
+    isParent
+  }
+}
+    ` as unknown as DocumentNode<EditProfileMutation, EditProfileMutationVariables>;
+export const DeleteProfileDocument = gql`
+    mutation DeleteProfile($profileId: ID!) {
+  deleteProfile(profileId: $profileId)
+}
+    ` as unknown as DocumentNode<DeleteProfileMutation, DeleteProfileMutationVariables>;
+export const SettingsAdultsDocument = gql`
+    query SettingsAdults {
+  family {
+    id
+    adults {
+      id
+      email
+      isYou
+    }
+  }
+}
+    ` as unknown as DocumentNode<SettingsAdultsQuery, SettingsAdultsQueryVariables>;
+export const RemoveAdultDocument = gql`
+    mutation RemoveAdult($accountId: ID!) {
+  removeAdult(accountId: $accountId)
+}
+    ` as unknown as DocumentNode<RemoveAdultMutation, RemoveAdultMutationVariables>;
+export const SettingsTimezoneDocument = gql`
+    query SettingsTimezone {
+  family {
+    id
+    timezone
+  }
+}
+    ` as unknown as DocumentNode<SettingsTimezoneQuery, SettingsTimezoneQueryVariables>;
+export const SetTimezoneDocument = gql`
+    mutation SetTimezone($timezone: String!) {
+  setTimezone(timezone: $timezone) {
+    id
+    timezone
+  }
+}
+    ` as unknown as DocumentNode<SetTimezoneMutation, SetTimezoneMutationVariables>;
+export const ExportGoodreadsCsvDocument = gql`
+    mutation ExportGoodreadsCsv($profileId: ID!) {
+  exportGoodreadsCsv(profileId: $profileId)
+}
+    ` as unknown as DocumentNode<ExportGoodreadsCsvMutation, ExportGoodreadsCsvMutationVariables>;
+export const FamilyDocument = gql`
+    query Family {
+  family {
+    id
+    name
+    profiles {
+      id
+      name
+      emoji
+      color
+    }
+  }
+}
+    ` as unknown as DocumentNode<FamilyQuery, FamilyQueryVariables>;
+export const CurrentReadsDocument = gql`
+    query CurrentReads {
+  family {
+    id
+    profiles {
+      id
+      name
+      emoji
+      color
+    }
+    currentReads {
+      profileId
+      book {
+        id
+        title
+        authors
+        coverUrl
+      }
+    }
+  }
+}
+    ` as unknown as DocumentNode<CurrentReadsQuery, CurrentReadsQueryVariables>;
+export const ProfilePageDocument = gql`
+    query ProfilePage($id: ID!) {
+  family {
+    id
+    today
+  }
+  profile(id: $id) {
+    id
+    name
+    emoji
+    color
+    goal {
+      year
+      target
+      booksRead
+    }
+    shelf {
+      id
+      shelf
+      rating
+      dateAdded
+      dateRead
+      readCount
+      currentPage
+      currentPercent
+      book {
+        id
+        title
+        authors
+        pages
+        coverUrl
+        seriesName
+        seriesPosition
+      }
+    }
+  }
+}
+    ` as unknown as DocumentNode<ProfilePageQuery, ProfilePageQueryVariables>;
+export const UpdateProfileLookDocument = gql`
+    mutation UpdateProfileLook($profileId: ID!, $emoji: String, $color: String) {
+  updateProfileLook(profileId: $profileId, emoji: $emoji, color: $color) {
+    id
+    emoji
+    color
+  }
+}
+    ` as unknown as DocumentNode<UpdateProfileLookMutation, UpdateProfileLookMutationVariables>;
+export const UndoRemovalDocument = gql`
+    mutation UndoRemoval($profileId: ID!, $bookId: ID!, $shelfEntryId: ID!) {
+  undoRemoval(profileId: $profileId, bookId: $bookId, shelfEntryId: $shelfEntryId) {
+    id
+    shelf
+  }
+}
+    ` as unknown as DocumentNode<UndoRemovalMutation, UndoRemovalMutationVariables>;
 export const NextBooksDocument = gql`
     query NextBooks($id: ID!) {
   profile(id: $id) {
@@ -1027,27 +1051,3 @@ export const NextBooksDocument = gql`
   }
 }
     ` as unknown as DocumentNode<NextBooksQuery, NextBooksQueryVariables>;
-export const FinishDayDocument = gql`
-    query FinishDay($profileId: ID!) {
-  family {
-    id
-    today
-  }
-  profile(id: $profileId) {
-    id
-    color
-  }
-}
-    ` as unknown as DocumentNode<FinishDayQuery, FinishDayQueryVariables>;
-export const FinishGoalDocument = gql`
-    query FinishGoal($profileId: ID!) {
-  profile(id: $profileId) {
-    id
-    goal {
-      year
-      target
-      booksRead
-    }
-  }
-}
-    ` as unknown as DocumentNode<FinishGoalQuery, FinishGoalQueryVariables>;

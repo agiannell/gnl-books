@@ -1,5 +1,7 @@
 import { MAX_DESCRIPTION_CHARACTERS, MAX_PUBLISHER_CHARACTERS, MAX_SUBTITLE_CHARACTERS } from '@gnl-books/limits';
-import type { EditableBook } from './queries.ts';
+import type { EditBookPageQuery } from './queries.generated.ts';
+
+export type EditableBook = NonNullable<NonNullable<EditBookPageQuery['profile']>['entry']>['book'];
 
 export interface BookFieldValues {
   title: string;

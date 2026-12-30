@@ -1,12 +1,13 @@
 import { Button, Flex, Text, VisuallyHidden } from '@radix-ui/themes';
 import { type Ref, useEffect, useRef, useState } from 'react';
+import type { BookPageEntry, Read } from './bookPageEntry.ts';
 import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import type { FinishAnswer, FinishChoice } from './finishAnswer.ts';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import { focusBelowHeader } from './focus.ts';
 import { formatDate, timesRead } from './format.ts';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
-import { ADD_READ, type BookPageEntry, type Read, REMOVE_READ, SET_READ_DATES } from './queries.ts';
+import { AddReadDocument, RemoveReadDocument, SetReadDatesDocument } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { Alert, Confirmation, Panel } from './ui.tsx';
 import { dropCachedGoals, type Edit } from './useEdit.ts';
@@ -136,7 +137,7 @@ export default function ReadsPanel({
     hold();
     const variables = { shelfEntryId: entry.id, ...(answer.choice === 'pick-a-date' && { dateRead: answer.dateRead }) };
     const report = (message: string) => reportAddFailure(answer, message);
-    if (await edit({ mutation: ADD_READ, variables, update }, report)) setAnnouncement(timesRead(count));
+    if (await edit({ mutation: AddReadDocument, variables, update }, report)) setAnnouncement(timesRead(count));
   }
 
   function reportAddFailure(answer: FinishAnswer, message: string) {
@@ -163,7 +164,7 @@ export default function ReadsPanel({
     const panelStays = onRead || left > 0;
     if (panelStays) hold();
     const seenDates = { dateStarted: read.dateStarted, dateRead: read.dateRead };
-    const change = { mutation: REMOVE_READ, variables: { readId: read.id, seenDates }, update };
+    const change = { mutation: RemoveReadDocument, variables: { readId: read.id, seenDates }, update };
     setSendingRemoval(line);
     const removed = await edit(change, reportAt(line));
     setSendingRemoval(null);
@@ -180,7 +181,7 @@ export default function ReadsPanel({
   function save(readId: string, changes: DateChanges, reportFailure: (message: string) => void) {
     return edit(
       {
-        mutation: SET_READ_DATES,
+        mutation: SetReadDatesDocument,
         variables: { readId, ...changes },
         ...('dateRead' in changes && { update }),
       },

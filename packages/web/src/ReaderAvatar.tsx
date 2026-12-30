@@ -1,6 +1,5 @@
 import { PersonIcon } from '@radix-ui/react-icons';
-import type { ProfileSummary } from './queries.ts';
-import { readerColor } from './readerLook.ts';
+import { type ProfileSummary, readerColor } from './readerLook.ts';
 
 // Hidden from screen readers because the name is always beside it.
 export default function ReaderAvatar({ reader, size }: { reader: ProfileSummary; size?: 'sm' | 'xs' }) {

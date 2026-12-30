@@ -5,11 +5,10 @@ import { Link } from 'react-router';
 import Cover from './Cover.tsx';
 import { formatDate, seriesLabel, stars, timesRead } from './format.ts';
 import PageProgress from './PageProgress.tsx';
-import type { ShelfItem, ShelfName } from './queries.ts';
 import { useShelfChoices } from './shelfChoices.ts';
 import { SearchBox, SearchResult, SortChoice } from './ShelfControls.tsx';
-import { SHELF_NAMES } from './shelfMoves.ts';
-import { groupByYear, matchingBooks, sortBooks, type YearGroup } from './shelfView.ts';
+import { SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
+import { groupByYear, matchingBooks, type ShelfItem, sortBooks, type YearGroup } from './shelfView.ts';
 import { useHeldControl } from './useHeldControl.ts';
 
 // In the order a reader cares about: what they are in the middle of first.

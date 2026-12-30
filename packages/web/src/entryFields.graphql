@@ -1,0 +1,18 @@
+# The fields of a shelf entry that the book page edits. Every edit returns these, and since
+# Apollo stores an entry by its id, the page and the shelves both update from the reply.
+# `readCount` is only the shelves', so the edits add it.
+fragment EntryFields on ShelfEntry {
+  id
+  shelf
+  rating
+  review
+  dateStarted
+  dateRead
+  currentPage
+  currentPercent
+  reads {
+    id
+    dateStarted
+    dateRead
+  }
+}

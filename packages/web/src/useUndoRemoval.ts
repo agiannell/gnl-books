@@ -1,7 +1,8 @@
 import { useApolloClient } from '@apollo/client/react';
 import { useState } from 'react';
 import { isConflict } from './errors.ts';
-import { CURRENT_READS, PROFILE, type ShelfName, UNDO_REMOVAL } from './queries.ts';
+import { CurrentReadsDocument, ProfilePageDocument, UndoRemovalDocument } from './queries.generated.ts';
+import type { ShelfName } from './shelfMoves.ts';
 import { useEdit } from './useEdit.ts';
 
 export interface Removal {
@@ -22,9 +23,9 @@ export function useUndoRemoval(profileId: string, { entryId, bookId }: Removal) 
     await run(async () => {
       try {
         const { data } = await client.mutate({
-          mutation: UNDO_REMOVAL,
+          mutation: UndoRemovalDocument,
           variables: { profileId, bookId, shelfEntryId: entryId },
-          refetchQueries: [PROFILE, CURRENT_READS],
+          refetchQueries: [ProfilePageDocument, CurrentReadsDocument],
         });
         setPutBackOn(data!.undoRemoval.shelf);
       } catch (error) {

@@ -3,7 +3,7 @@ import { MAX_EMAIL_CHARACTERS } from '@gnl-books/limits';
 import { Button, Card, Flex, Text, TextField } from '@radix-ui/themes';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
-import { JOIN_REQUEST_STATUS, REQUEST_TO_JOIN } from './queries.ts';
+import { JoinRequestStatusDocument, RequestToJoinDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
 import { Alert, Field } from './ui.tsx';
 
@@ -28,7 +28,7 @@ export default function JoinFamily({
   onShowRequest: () => void;
 }) {
   const client = useApolloClient();
-  const [requestToJoin, { error }] = useMutation(REQUEST_TO_JOIN);
+  const [requestToJoin, { error }] = useMutation(RequestToJoinDocument);
   const [parentEmail, setParentEmail] = useState(initialEmail);
   const [invalid, setInvalid] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -55,7 +55,7 @@ export default function JoinFamily({
       return;
     }
     // Not through the mutation's refetchQueries: a failure there would read as the request failing.
-    const readBack = await client.refetchQueries({ include: [JOIN_REQUEST_STATUS] }).then(
+    const readBack = await client.refetchQueries({ include: [JoinRequestStatusDocument] }).then(
       () => true,
       () => false,
     );

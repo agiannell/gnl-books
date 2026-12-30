@@ -17,17 +17,16 @@ import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import {
-  ADD_TO_SHELF,
-  idOfShelvedBook,
-  IMPORT_BOOK,
-  SEARCH_BOOKS,
-  SEARCH_SHELF,
-  type SearchHit,
-  type ShelfName,
-} from './queries.ts';
-import type { SearchShelfQuery } from './queries.generated.ts';
+  AddToShelfDocument,
+  ImportBookDocument,
+  SearchBooksDocument,
+  type SearchBooksQuery,
+  SearchShelfDocument,
+  type SearchShelfQuery,
+} from './queries.generated.ts';
 import Question from './Question.tsx';
-import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES } from './shelfMoves.ts';
+import { idOfShelvedBook } from './shelvedBook.ts';
+import { keptOnReadNotice, moveQuestion, READING_ORDER, seenRead, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import { describeError } from './errors.ts';
 import { turnsFor } from './turns.ts';
 import { Alert, Field, Loading, Status, TextLink } from './ui.tsx';
@@ -37,6 +36,9 @@ import { useEdit } from './useEdit.ts';
 import { undoneMessage, useUndo } from './useUndo.ts';
 import YearAndPages from './YearAndPages.tsx';
 
+/** A catalog hit from the search. `sourceId` is the catalog's id, not ours. */
+type SearchHit = SearchBooksQuery['searchBooks'][number];
+
 function searchedWords(param: string | null): string {
   const words = param?.trim() ?? '';
   return words.length <= MAX_SEARCH_CHARACTERS ? words : '';
@@ -44,7 +46,7 @@ function searchedWords(param: string | null): string {
 
 // Going back shows the cached shelf first, and a mutation does not add a new entry to it.
 function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedShelfEntry) {
-  cache.updateQuery({ query: SEARCH_SHELF, variables: { id: profileId } }, (cached) => {
+  cache.updateQuery({ query: SearchShelfDocument, variables: { id: profileId } }, (cached) => {
     if (!cached?.profile) return;
     const others = cached.profile.shelf.filter((other) => other.id !== entry.id);
     // First, as the API lists the latest change first.
@@ -155,7 +157,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     try {
       // Importing the same book twice returns the same id, so retrying is safe.
       const imported = await client.mutate({
-        mutation: IMPORT_BOOK,
+        mutation: ImportBookDocument,
         variables: { sourceId: hit.sourceId },
       });
       const bookId = imported.data?.importBook.id;
@@ -165,7 +167,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
         inTurn(async () => {
           const { saved, made } = await makeMove(client, profileId, bookId, async () => {
             const { data } = await client.mutate({
-              mutation: ADD_TO_SHELF,
+              mutation: AddToShelfDocument,
               variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
             });
             keepOnCachedShelf(client.cache, profileId, data!.addToShelf);
@@ -372,7 +374,7 @@ export default function SearchPage() {
     setText(query);
   }
   const [firstChoice, setFirstChoice] = useState<FinishChoice>('just-now');
-  const searchQuery = useQuery(SEARCH_BOOKS, {
+  const searchQuery = useQuery(SearchBooksDocument, {
     variables: { query },
     skip: !query,
     context: NEVER_REREAD,
@@ -384,7 +386,7 @@ export default function SearchPage() {
   useEffect(() => {
     pushedWords.current = null;
   }, [query]);
-  const shelfQuery = useQuery(SEARCH_SHELF, {
+  const shelfQuery = useQuery(SearchShelfDocument, {
     variables: { id: profileId },
     fetchPolicy: 'cache-and-network',
   });

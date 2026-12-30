@@ -7,8 +7,9 @@ import { Link, useLocation, useParams } from 'react-router';
 import { logoutUrl } from './config.ts';
 import { hasEndedSession } from './endedSession.ts';
 import { focusWithoutScrolling } from './focus.ts';
-import { FAMILY, ME, type ProfileSummary } from './queries.ts';
+import { FamilyDocument, MeDocument } from './queries.generated.ts';
 import ReaderAvatar from './ReaderAvatar.tsx';
+import type { ProfileSummary } from './readerLook.ts';
 
 export default function AppHeader() {
   const auth = useAuth();
@@ -35,8 +36,8 @@ function Brand({ besideReader = false }: { besideReader?: boolean }) {
 
 function useHeaderFamily({ skip }: { skip: boolean }) {
   const { profileId } = useParams();
-  const familyId = useQuery(ME, { skip }).data?.me.familyId;
-  const family = useQuery(FAMILY, { skip: !familyId || !profileId });
+  const familyId = useQuery(MeDocument, { skip }).data?.me.familyId;
+  const family = useQuery(FamilyDocument, { skip: !familyId || !profileId });
   return {
     hasFamily: Boolean(familyId),
     reader: family.data?.family.profiles.find((profile) => profile.id === profileId),

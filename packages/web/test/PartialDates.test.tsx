@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
-import { BOOK_PAGE } from '../src/queries.ts';
+import { BookPageDocument } from '../src/queries.generated.ts';
 import { routes } from '../src/routes.tsx';
 import { dayBox, findInPanel, monthList, openDayBox, region, switchButton, yearBox } from './dateFields.ts';
 import { fakeApi } from './fakeApi.ts';
@@ -414,7 +414,11 @@ describe('a saved date', () => {
     ]);
 
     await act(() =>
-      api.client.query({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, fetchPolicy: 'network-only' }),
+      api.client.query({
+        query: BookPageDocument,
+        variables: { id: 'p-2', bookId: 'b-1' },
+        fetchPolicy: 'network-only',
+      }),
     );
 
     await waitFor(() => expect(dayBox('Finish date').value).toBe('1998-06-14'));

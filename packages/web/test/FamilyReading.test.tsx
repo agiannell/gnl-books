@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { UNREACHABLE } from '../src/errors.ts';
 import ProfilePage from '../src/ProfilePage.tsx';
-import { PROFILE } from '../src/queries.ts';
+import { ProfilePageDocument } from '../src/queries.generated.ts';
 import { fakeApi } from './fakeApi.ts';
 
 const reader = (id: string, name: string) => ({ __typename: 'Profile', id, name, emoji: null, color: null });
@@ -262,7 +262,7 @@ describe('what the family is reading, on a reader’s page', () => {
       AddToShelf: added,
     });
     await rows();
-    void client.query({ query: PROFILE, variables: { id: 'p-2' }, fetchPolicy: 'network-only' });
+    void client.query({ query: ProfilePageDocument, variables: { id: 'p-2' }, fetchPolicy: 'network-only' });
 
     await press();
 

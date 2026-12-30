@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
-import { BOOK_PAGE, type ShelfName } from '../src/queries.ts';
+import { BookPageDocument } from '../src/queries.generated.ts';
 import { routes } from '../src/routes.tsx';
+import type { ShelfName } from '../src/shelfMoves.ts';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads, nextBooks, TODAY } from './finishReads.ts';
 import { noProgress } from './noProgress.ts';
@@ -93,7 +94,7 @@ describe('a book finished since the page was drawn', () => {
       AddToShelf: refusal(MOVE_REFUSED),
     });
     const saved = profile(onShelf('CURRENTLY_READING', []));
-    client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: saved } });
+    client.writeQuery({ query: BookPageDocument, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: saved } });
     show();
 
     await user.click(await screen.findByRole('button', { name: 'Want to read' }));

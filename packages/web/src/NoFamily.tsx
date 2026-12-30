@@ -5,7 +5,7 @@ import CreateFamily from './CreateFamily.tsx';
 import JoinFamily from './JoinFamily.tsx';
 import PageHeading from './PageHeading.tsx';
 import RequestSent from './RequestSent.tsx';
-import { JOIN_REQUEST_STATUS } from './queries.ts';
+import { JoinRequestStatusDocument } from './queries.generated.ts';
 import { Loading } from './ui.tsx';
 
 /**
@@ -21,7 +21,7 @@ export default function NoFamily() {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const confirm = useCallback(() => setUnconfirmed(false), []);
   // A failed lookup is treated as no request: it must never stand between someone and setting up a family.
-  const { data, loading } = useQuery(JOIN_REQUEST_STATUS, {
+  const { data, loading } = useQuery(JoinRequestStatusDocument, {
     fetchPolicy: 'cache-and-network',
   });
 

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { createParentSession } from '../src/parentSession.ts';
 import { ParentSessionProvider } from '../src/ParentSessionProvider.tsx';
-import { BOOK_PAGE } from '../src/queries.ts';
+import { BookPageDocument } from '../src/queries.generated.ts';
 import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
@@ -61,7 +61,11 @@ const renderAt = (handlers: Parameters<typeof fakeApi>[0], saved?: Read[], path 
   const api = fakeApi({ ...finishReads, ...handlers });
   const client = createApolloClient({ getAccessToken: async () => 'tok', fetch: api.fetch });
   if (saved)
-    client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(saved) } });
+    client.writeQuery({
+      query: BookPageDocument,
+      variables: { id: 'p-2', bookId: 'b-1' },
+      data: { profile: profile(saved) },
+    });
   const router = createMemoryRouter(routes[0]!.children!, { initialEntries: [path] });
   render(
     <ApolloProvider client={client}>
@@ -75,7 +79,11 @@ const renderAt = (handlers: Parameters<typeof fakeApi>[0], saved?: Read[], path 
 
 const changedElsewhere = (client: ReturnType<typeof renderAt>['client'], reads: Read[]) =>
   act(async () =>
-    client.writeQuery({ query: BOOK_PAGE, variables: { id: 'p-2', bookId: 'b-1' }, data: { profile: profile(reads) } }),
+    client.writeQuery({
+      query: BookPageDocument,
+      variables: { id: 'p-2', bookId: 'b-1' },
+      data: { profile: profile(reads) },
+    }),
   );
 
 const held = () => {

@@ -1,0 +1,61 @@
+query LastYearGoal($id: ID!, $year: Int!) {
+  profile(id: $id) {
+    id
+    goal(year: $year) {
+      year
+      target
+      booksRead
+    }
+  }
+}
+
+query SettingsGoals($year: Int) {
+  family {
+    id
+    today
+    profiles {
+      id
+      name
+      goal(year: $year) {
+        year
+        target
+        booksRead
+      }
+    }
+  }
+}
+
+mutation SetGoal($profileId: ID!, $year: Int!, $target: Int!) {
+  setGoal(profileId: $profileId, year: $year, target: $target) {
+    year
+    target
+    booksRead
+  }
+}
+
+mutation RemoveGoal($profileId: ID!, $year: Int!) {
+  removeGoal(profileId: $profileId, year: $year)
+}
+
+# Apart from the goal, so that a goal that cannot be read does not take the day with it.
+query FinishDay($profileId: ID!) {
+  family {
+    id
+    today
+  }
+  profile(id: $profileId) {
+    id
+    color
+  }
+}
+
+query FinishGoal($profileId: ID!) {
+  profile(id: $profileId) {
+    id
+    goal {
+      year
+      target
+      booksRead
+    }
+  }
+}

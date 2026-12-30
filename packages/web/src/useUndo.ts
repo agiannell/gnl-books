@@ -3,8 +3,8 @@ import { useRef, useState } from 'react';
 import { latestChange, useLatestChange } from './changes.ts';
 import { isConflict } from './errors.ts';
 import type { MoveMade } from './moveMade.ts';
-import { UNDO_MOVE, type ShelfName } from './queries.ts';
-import { SHELF_NAMES } from './shelfMoves.ts';
+import { UndoMoveDocument } from './queries.generated.ts';
+import { SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import { dropCachedGoals, type useEdit } from './useEdit.ts';
 
 export const undoneMessage = (shelf: ShelfName) => `Move undone. Back on ${SHELF_NAMES[shelf]}`;
@@ -42,7 +42,7 @@ export function useUndo(profileId: string, run: ReturnType<typeof useEdit>['run'
         const { entryId, before, after } = made;
         const variables = { shelfEntryId: entryId, before, after };
         try {
-          await client.mutate({ mutation: UNDO_MOVE, variables, update: dropCachedGoals(profileId) });
+          await client.mutate({ mutation: UndoMoveDocument, variables, update: dropCachedGoals(profileId) });
         } catch (error) {
           conflicted = isConflict(error);
           throw error;

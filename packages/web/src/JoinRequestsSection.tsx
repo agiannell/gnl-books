@@ -4,7 +4,12 @@ import { useRef, useState } from 'react';
 import { isNotFound } from './errors.ts';
 import { focusBelowHeader } from './focus.ts';
 import { formatLocalDay } from './format.ts';
-import { APPROVE_JOIN_REQUEST, DENY_JOIN_REQUEST, SETTINGS_ADULTS, SETTINGS_JOIN_REQUESTS } from './queries.ts';
+import {
+  ApproveJoinRequestDocument,
+  DenyJoinRequestDocument,
+  SettingsAdultsDocument,
+  SettingsJoinRequestsDocument,
+} from './queries.generated.ts';
 import type { SettingsJoinRequestsQuery } from './queries.generated.ts';
 import Question from './Question.tsx';
 import { scrollWithinSight } from './scrollWithinSight.ts';
@@ -18,7 +23,7 @@ type Choice = 'approve' | 'deny';
 
 const ANSWERS = {
   approve: {
-    mutation: APPROVE_JOIN_REQUEST,
+    mutation: ApproveJoinRequestDocument,
     question: (email: string) =>
       `Let ${email} into your family? They will see every reader’s books, ratings and reviews, and can add and change books.`,
     yes: 'Yes, let them in',
@@ -26,7 +31,7 @@ const ANSWERS = {
     done: (email: string) => `${email} is in your family`,
   },
   deny: {
-    mutation: DENY_JOIN_REQUEST,
+    mutation: DenyJoinRequestDocument,
     question: (email: string) =>
       `Deny the request from ${email}? They will be told, and can ask to join your family again after a week.`,
     yes: 'Yes, deny',
@@ -130,7 +135,7 @@ function RequestRow({
  * family, with the same access to every reader's books, so it says so.
  */
 export default function JoinRequestsSection() {
-  const { data, error, refetch } = useQuery(SETTINGS_JOIN_REQUESTS, {
+  const { data, error, refetch } = useQuery(SettingsJoinRequestsDocument, {
     fetchPolicy: 'cache-and-network',
   });
   const client = useApolloClient();
@@ -167,7 +172,7 @@ export default function JoinRequestsSection() {
             mutation,
             variables: { requestId: id },
             update: dropFromCache('JoinRequest', id),
-            refetchQueries: [SETTINGS_JOIN_REQUESTS, SETTINGS_ADULTS],
+            refetchQueries: [SettingsJoinRequestsDocument, SettingsAdultsDocument],
           })
           .catch(async (failure: unknown) => {
             if (!isNotFound(failure)) throw failure;
