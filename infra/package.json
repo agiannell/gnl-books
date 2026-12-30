@@ -8,10 +8,10 @@
     "cdk": "cdk"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.164",
-    "aws-cdk": "2.1151.0",
+    "@types/aws-lambda": "^8.10.166",
+    "aws-cdk": "2.1152.0",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   },
   "dependencies": {
     "@aws-cdk/aws-dsql-alpha": "^2.279.0-alpha.0",
