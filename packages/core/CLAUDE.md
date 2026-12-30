@@ -62,7 +62,7 @@ An entry's `date_read`, `date_started` and `read_count` follow its rows in `read
 
 ### Join requests (non-obvious behavior)
 
-`requestToJoin` must stay indistinguishable whether or not the named email belongs to a family (it silently records nothing for an unknown email or a full family). One open request per user; 5 open per family; 7 days. Denying **keeps** the row (`denied_at` set, `created_at` restarted) so `wasJoinRequestDenied` can tell the requester; only a parent's action makes it true. `bootstrapFamily` withdraws the user's request and enforces `MAX_FAMILIES`. `backfillAccountEmail` fills in an older account's email on first use.
+`requestToJoin` takes the email any adult in the family signs in with; if two accounts have it, the newest counts. It must stay indistinguishable whether or not the named email belongs to a family (it silently records nothing for an unknown email or a full family). One open request per user; 5 open per family; 7 days. Denying **keeps** the row (`denied_at` set, `created_at` restarted) so `wasJoinRequestDenied` can tell the requester; only a parent's action makes it true. `bootstrapFamily` withdraws the user's request and enforces `MAX_FAMILIES`. `backfillAccountEmail` fills in an older account's email on first use.
 
 ## Tests
 

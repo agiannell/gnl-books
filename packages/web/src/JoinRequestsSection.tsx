@@ -197,8 +197,8 @@ export default function JoinRequestsSection() {
     <div ref={container}>
       <Panel id="join-requests-heading" title="Join requests" headingRef={heading}>
         <Text color="gray">
-          Someone who signs up can ask to join your family by entering a parent’s email. Only approve people you know:
-          they will see every reader’s books and ratings.
+          Someone who signs up can ask to join your family by entering the email an adult in it signs in with. Only
+          approve people you know: they will see every reader’s books and ratings.
         </Text>
         {error && <ErrorAlert error={error} onRetry={refetch} />}
         {!error && !data && <Loading />}

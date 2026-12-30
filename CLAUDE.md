@@ -54,7 +54,7 @@ A family reading tracker: a web SPA over a GraphQL API and one dataset. (An Alex
 - The SPA and the API share one CloudFront distribution (API at `/graphql`), so there is no CORS.
 - Data scoping: every query is scoped by `familyId` at the data layer. Never trust an ID from the client.
 - Kids are profiles, not Cognito accounts. A parent PIN gates sensitive actions.
-- Sign-up is open. A new user (no `accounts` row) makes a family or asks to join one by naming a parent's email; a parent approves it behind the PIN (`packages/core/src/joinRequests.ts`). Asking must stay indistinguishable whether or not the email belongs to a family. The API gets a user's email from Cognito (`AdminGetUser`, verified only) because the access token it checks has none; never take an email from the client.
+- Sign-up is open. A new user (no `accounts` row) makes a family or asks to join one by naming the email an adult in it signs in with; a parent approves it behind the PIN (`packages/core/src/joinRequests.ts`). Asking must stay indistinguishable whether or not the email belongs to a family. The API gets a user's email from Cognito (`AdminGetUser`, verified only) because the access token it checks has none; never take an email from the client.
 - Voice (shelved): it would be adult-only, because Amazon Kids mode refuses the skill; if it is ever revived, resolve the reader by `personId` first, otherwise ask "Who's reading?", never guess, and keep the `alexa::person_id:read` scope in the manifest. The design is in `PLAN.md`.
 - The per-person data model is a superset of the Goodreads export CSV; `shelf` uses Goodreads' exact `Exclusive Shelf` values so export is a pass-through. The CSV writes both `Bookshelves` and `Exclusive Shelf`.
 

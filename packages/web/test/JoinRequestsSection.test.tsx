@@ -73,7 +73,9 @@ describe('the join requests section of the settings', () => {
     renderSettings({ SettingsJoinRequests: requests() });
     const s = await section();
     expect(await s.findByText('No one is waiting to join.')).toBeTruthy();
-    expect(s.getByText(/Only approve people you know/)).toBeTruthy();
+    expect(s.getByText(/Only approve people you know/).textContent).toContain(
+      'by entering the email an adult in it signs in with.',
+    );
     expect(s.queryByRole('button')).toBeNull();
   });
 

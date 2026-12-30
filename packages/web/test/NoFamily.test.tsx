@@ -56,7 +56,7 @@ const openJoin = async (user = userEvent.setup()) => {
   return user;
 };
 const ask = async (user: ReturnType<typeof userEvent.setup>, email: string) => {
-  if (email) await user.type(screen.getByLabelText('Parent’s email'), email);
+  if (email) await user.type(screen.getByLabelText('Their sign-in email'), email);
   await user.click(button('Ask to join'));
 };
 
@@ -67,10 +67,12 @@ describe('a signed-in user with no family', () => {
     expect(button('Join someone else’s family instead')).toBeTruthy();
   });
 
-  it('asks for a parent’s email when they choose to join', async () => {
+  it('asks for the email an adult in that family signs in with when they choose to join', async () => {
     renderHome({});
     await openJoin();
     expect(screen.getByRole('heading', { name: 'Join a family' })).toBeTruthy();
+    expect(screen.getByText(/the email an adult in the family you want to join signs in with/)).toBeTruthy();
+    expect(screen.getByLabelText('Their sign-in email')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Welcome to Family Library' })).toBeNull();
   });
 
@@ -134,7 +136,9 @@ describe('a signed-in user with no family', () => {
       const api = renderHome({});
       const user = await openJoin();
       await ask(user, email);
-      expect((await screen.findByRole('alert')).textContent).toContain('email address of a parent');
+      expect((await screen.findByRole('alert')).textContent).toContain(
+        'the email an adult in that family signs in with',
+      );
       expect(requests(api)).toEqual([]);
     },
   );
@@ -144,7 +148,7 @@ describe('a signed-in user with no family', () => {
     const user = await openJoin();
     await ask(user, 'parent@example.test');
     expect((await screen.findByRole('alert')).textContent).toContain('Verify your email address');
-    expect((screen.getByLabelText('Parent’s email') as HTMLInputElement).value).toBe('parent@example.test');
+    expect((screen.getByLabelText('Their sign-in email') as HTMLInputElement).value).toBe('parent@example.test');
   });
 
   it('lets them try another email after sending one, starting from the one they sent', async () => {
@@ -152,7 +156,7 @@ describe('a signed-in user with no family', () => {
     const user = await openJoin();
     await ask(user, 'first@example.test');
     await user.click(await screen.findByRole('button', { name: 'Use a different email' }));
-    expect((screen.getByLabelText('Parent’s email') as HTMLInputElement).value).toBe('first@example.test');
+    expect((screen.getByLabelText('Their sign-in email') as HTMLInputElement).value).toBe('first@example.test');
   });
 
   describe('who leaves the form while the request is being sent', () => {
@@ -184,10 +188,10 @@ describe('a signed-in user with no family', () => {
     it('stays on a new join form, with what they typed there', async () => {
       const { api, user, send } = await sendThenSetUp({ JoinRequestStatus: [nothing, waiting] });
       await user.click(button('Join someone else’s family instead'));
-      await user.type(screen.getByLabelText('Parent’s email'), 'second@');
+      await user.type(screen.getByLabelText('Their sign-in email'), 'second@');
       await send.finish();
       await waitFor(() => expect(sentOf(api, 'JoinRequestStatus')).toBe(2));
-      expect((screen.getByLabelText('Parent’s email') as HTMLInputElement).value).toBe('second@');
+      expect((screen.getByLabelText('Their sign-in email') as HTMLInputElement).value).toBe('second@');
     });
   });
 
@@ -349,10 +353,10 @@ describe('a signed-in user with no family', () => {
       await heading('Request sent');
       const typist = user();
       await typist.click(button('Use a different email'));
-      await typist.type(screen.getByLabelText('Parent’s email'), 'half@');
+      await typist.type(screen.getByLabelText('Their sign-in email'), 'half@');
       await wait(120);
       expect(sentOf(api, 'JoinRequestStatus')).toBe(1);
-      expect((screen.getByLabelText('Parent’s email') as HTMLInputElement).value).toBe('half@');
+      expect((screen.getByLabelText('Their sign-in email') as HTMLInputElement).value).toBe('half@');
     });
 
     it('says nothing is new, with the time, when they check again', async () => {

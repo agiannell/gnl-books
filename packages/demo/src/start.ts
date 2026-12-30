@@ -31,7 +31,7 @@ Demo running at ${address}
   Parent PIN:            ${DEMO_PIN}
   Try a new family:      ${address}?as=newcomer
   Back to the parent:    ${address}?as=parent
-  Parent's email:        ${DEMO_PEOPLE.parent.email}
+  Their sign-in email:   ${DEMO_PEOPLE.parent.email}
 Press Ctrl+C to stop. Changes are lost when it stops.
 `);
 }
