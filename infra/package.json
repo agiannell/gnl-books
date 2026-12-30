@@ -9,14 +9,14 @@
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.164",
-    "aws-cdk": "2.1147.0",
+    "aws-cdk": "2.1151.0",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.0"
+    "tsx": "^4.23.15"
   },
   "dependencies": {
-    "@aws-cdk/aws-dsql-alpha": "^2.275.0-alpha.0",
+    "@aws-cdk/aws-dsql-alpha": "^2.279.0-alpha.0",
     "@gnl-books/core": "0.1.0",
-    "aws-cdk-lib": "^2.275.0",
+    "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.5.0"
   }
 }

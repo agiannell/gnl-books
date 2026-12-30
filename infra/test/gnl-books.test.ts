@@ -622,15 +622,8 @@ describe('web hosting', () => {
       const { SourceObjectKeys, SourceMarkers } = settingsDeployment().properties;
       const asset = `asset.${path.basename(SourceObjectKeys[0], '.zip')}`;
       let file = readFileSync(path.join(app.synth().directory, asset, 'config.json'), 'utf8');
-      // Each value is a Fn::Join that puts the quotes around a Ref.
-      for (const [marker, value] of Object.entries<{ 'Fn::Join': [string, (string | { Ref: string })[]] }>(
-        SourceMarkers[0],
-      )) {
-        const [separator, parts] = value['Fn::Join'];
-        file = file.replace(
-          marker,
-          parts.map((part) => (typeof part === 'string' ? part : `Ref ${part.Ref}`)).join(separator),
-        );
+      for (const [marker, value] of Object.entries<{ Ref: string }>(SourceMarkers[0])) {
+        file = file.replace(marker, `Ref ${value.Ref}`);
       }
       return JSON.parse(file);
     };
