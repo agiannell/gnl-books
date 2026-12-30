@@ -124,7 +124,13 @@ function Picker({ saved, query, onQuery }: PickerProps) {
           <Text size="2" color="gray">
             This device is set to {cityAndName(devicePlace)}.
           </Text>
-          <FocusKeepingButton type="button" variant="soft" unavailable={busy} onClick={() => choose(devicePlace.zone)}>
+          <FocusKeepingButton
+            type="button"
+            variant="soft"
+            highContrast
+            unavailable={busy}
+            onClick={() => choose(devicePlace.zone)}
+          >
             Use {devicePlace.city}
           </FocusKeepingButton>
         </Flex>

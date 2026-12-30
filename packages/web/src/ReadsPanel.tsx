@@ -216,6 +216,7 @@ export default function ReadsPanel({
             ref={buttonRef(`change-${line}`)}
             type="button"
             variant="soft"
+            highContrast
             className="below-header"
             aria-label={named && `${changeLabel} of ${named}`}
             onClick={() => correct(line, read)}
@@ -315,6 +316,7 @@ export default function ReadsPanel({
                 type="button"
                 size="3"
                 variant="soft"
+                highContrast
                 className="below-header"
                 unavailable={busy}
                 onClick={() => {

@@ -49,7 +49,7 @@ export default function NoFamily() {
             <Button type="button" size="3" onClick={() => setChosen('join')}>
               Ask another family
             </Button>
-            <Button type="button" size="3" variant="soft" onClick={() => setChosen('create')}>
+            <Button type="button" size="3" variant="soft" highContrast onClick={() => setChosen('create')}>
               Set up my own family
             </Button>
           </Flex>
@@ -87,7 +87,7 @@ export default function NoFamily() {
   return (
     <Flex direction="column" gap="4" align="center">
       <CreateFamily />
-      <Button type="button" variant="ghost" onClick={() => setChosen(waiting ? null : 'join')}>
+      <Button type="button" variant="ghost" highContrast onClick={() => setChosen(waiting ? null : 'join')}>
         Join someone else’s family instead
       </Button>
     </Flex>

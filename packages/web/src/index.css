@@ -13,6 +13,11 @@
   --color-background: var(--sand-2);
 }
 
+/* White on this orange is only 2.97 to 1, short of the 4.5 that WCAG AA asks. */
+:root {
+  --orange-contrast: #2a1200;
+}
+
 body {
   margin: 0;
 }

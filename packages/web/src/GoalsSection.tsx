@@ -222,6 +222,7 @@ export default function GoalsSection() {
         <Button
           type="button"
           variant="soft"
+          highContrast
           disabled={year === null || year <= MIN_GOAL_YEAR}
           onClick={() => setPickedYear(year! - 1)}
         >
@@ -233,6 +234,7 @@ export default function GoalsSection() {
         <Button
           type="button"
           variant="soft"
+          highContrast
           disabled={year === null || year >= MAX_GOAL_YEAR}
           onClick={() => setPickedYear(year! + 1)}
         >

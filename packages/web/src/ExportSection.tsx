@@ -50,6 +50,7 @@ export default function ExportSection() {
               <FocusKeepingButton
                 type="button"
                 variant="soft"
+                highContrast
                 size="3"
                 unavailable={busyId !== null}
                 onClick={() => void exportFor(profile.id, profile.name)}

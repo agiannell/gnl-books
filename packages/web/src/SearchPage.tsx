@@ -275,6 +275,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                     type="button"
                     size="2"
                     variant="soft"
+                    highContrast
                     disabled={!hit.sourceId || !shelfLoaded || shelf === currentShelf}
                     aria-expanded={
                       moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined
@@ -455,7 +456,7 @@ export default function SearchPage() {
       {shelfQuery.error && (
         <Flex direction="column" gap="2" align="start">
           <Alert>Couldn’t load this reader’s shelf, so books can’t be added until it loads.</Alert>
-          <Button type="button" variant="soft" onClick={reloadShelf}>
+          <Button type="button" variant="soft" highContrast onClick={reloadShelf}>
             Try again
           </Button>
         </Flex>
