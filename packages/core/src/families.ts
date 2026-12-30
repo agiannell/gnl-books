@@ -40,7 +40,7 @@ export async function findFamilyIdForAccount(db: Db, cognitoSub: string): Promis
 }
 
 /**
- * Stores the account's verified email if it has none yet, so a new user can name this parent to ask to
+ * Stores the account's verified email if it has none yet, so a new user can name this adult to ask to
  * join. Accounts made before emails were kept (or by hand) get theirs the first time they are used.
  * `lookup` is only called for an account that has no email, and an email already stored is never replaced.
  */

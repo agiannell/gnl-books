@@ -120,7 +120,7 @@ export async function requestToJoin(
       .selectFrom('accounts')
       .select('family_id')
       .where('email', '=', parentEmail)
-      // Cognito gives a verified email to one live user, so the newest account is the current one.
+      // The newest is the one its owner signed up with last.
       .orderBy('created_at', 'desc')
       .orderBy('cognito_sub') // so that a tie always gives the same answer
       .executeTakeFirst();

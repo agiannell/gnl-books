@@ -204,8 +204,10 @@ describe.skipIf(!endpoint && !localUrl)('join requests (live)', () => {
       'asks the newer account’s family, with the %s one stored first',
       async (first) => {
         const email = `shared-${randomUUID()}@example.test`;
-        const older = { sub: randomUUID(), createdAt: new Date('2026-01-01T00:00:00Z') };
-        const newer = { sub: randomUUID(), createdAt: new Date('2026-02-01T00:00:00Z') };
+        // The older one has the lower id, so that the tie-break alone would pick it.
+        const [lower, higher] = [randomUUID(), randomUUID()].sort();
+        const older = { sub: lower, createdAt: new Date('2026-01-01T00:00:00Z') };
+        const newer = { sub: higher, createdAt: new Date('2026-02-01T00:00:00Z') };
         const familyOf = new Map<string, string>();
         for (const account of first === 'older' ? [older, newer] : [newer, older])
           familyOf.set(account.sub, await addAccount(account.sub, email, account.createdAt));
