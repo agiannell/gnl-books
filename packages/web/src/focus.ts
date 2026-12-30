@@ -1,4 +1,9 @@
-import type { MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
+
+// For a textarea or date field: a browser scrolls only as far as the part being typed in.
+export function showWholeAfterTab(event: KeyboardEvent<HTMLElement>) {
+  if (event.key === 'Tab') event.currentTarget.scrollIntoView({ block: 'nearest' });
+}
 
 // Safari does not focus a button that is clicked. A click made by the Enter key has no `detail`.
 export function focusClicked(event: MouseEvent<HTMLButtonElement>) {

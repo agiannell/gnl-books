@@ -307,6 +307,18 @@ describe('BookPage', () => {
   });
 
   describe('review', () => {
+    it('shows the whole review box to someone who tabs back to it', async () => {
+      renderAt(PATH, { BookPage: bookPage({ review: 'Fun' }) });
+      const user = userEvent.setup();
+      const box = await screen.findByLabelText(/what did you think/i);
+      screen.getByRole('button', { name: 'Save review' }).focus();
+      const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+      await user.tab({ shift: true });
+      expect(scroll.mock.contexts).toEqual([box]);
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+      scroll.mockRestore();
+    });
+
     it('saves the trimmed review, and only offers to save when it changed', async () => {
       const api = renderAt(PATH, {
         BookPage: bookPage({ review: 'Fun' }),

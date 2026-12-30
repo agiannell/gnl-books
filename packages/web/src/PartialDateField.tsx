@@ -1,6 +1,7 @@
 import { Button, Flex, Text, TextField } from '@radix-ui/themes';
 import { type CSSProperties, type ReactNode, type Ref, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { showWholeAfterTab } from './focus.ts';
 import { type DateEntry, otherForm } from './partialDateEntry.ts';
 import { Alert, Field } from './ui.tsx';
 
@@ -112,6 +113,7 @@ export default function PartialDateField({
               autoFocus={autoFocus}
               size="3"
               type="date"
+              onKeyUp={showWholeAfterTab}
               value={entry.day}
               onChange={(event) => onChange({ ...entry, day: event.target.value })}
             />

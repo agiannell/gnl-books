@@ -2,6 +2,7 @@ import { MAX_TITLE_CHARACTERS } from '@gnl-books/limits';
 import { Flex, Grid, TextArea, TextField } from '@radix-ui/themes';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import type { BookFieldValues, FieldProblem } from './bookFields.ts';
+import { showWholeAfterTab } from './focus.ts';
 import { Field } from './ui.tsx';
 
 export default function BookFields({
@@ -64,7 +65,14 @@ export default function BookFields({
             <TextField.Root ref={publisher} size="3" value={values.publisher} onChange={set('publisher')} />
           </Field>
           <Field label="Description (optional)">
-            <TextArea ref={description} size="3" rows={5} value={values.description} onChange={set('description')} />
+            <TextArea
+              ref={description}
+              size="3"
+              rows={5}
+              value={values.description}
+              onChange={set('description')}
+              onKeyUp={showWholeAfterTab}
+            />
           </Field>
         </Flex>
       </details>

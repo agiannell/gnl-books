@@ -12,7 +12,14 @@ import DatesForm, { type DateChanges } from './DatesForm.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
-import { focusBelowHeader, focusClicked, focusProblem, focusWithoutScrolling, refocus } from './focus.ts';
+import {
+  focusBelowHeader,
+  focusClicked,
+  focusProblem,
+  focusWithoutScrolling,
+  refocus,
+  showWholeAfterTab,
+} from './focus.ts';
 import { formatDate, seriesLabel, timesRead } from './format.ts';
 import { makeMove, type MoveState } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
@@ -187,6 +194,7 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
                 value={text}
                 maxLength={MAX_REVIEW_CHARACTERS}
                 aria-describedby={showsCounter ? counterId : undefined}
+                onKeyUp={showWholeAfterTab}
                 onChange={(event) => {
                   setTyped(event.target.value);
                   setAsking(null);
