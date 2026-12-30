@@ -358,21 +358,46 @@ describe('a shelf button in the search results while its book is being added', (
     seriesPosition: null,
   };
 
-  async function pressWantToRead() {
+  const entry = {
+    __typename: 'ShelfEntry',
+    id: 'e-1',
+    shelf: 'TO_READ',
+    rating: null,
+    review: null,
+    dateStarted: null,
+    dateAdded: '2027-01-15',
+    dateRead: null,
+    readCount: 0,
+    reads: [],
+    currentPage: null,
+    currentPercent: null,
+    book: { ...hit, id: 'book-1', subtitle: null, description: null },
+  };
+  const added = { data: { addToShelf: entry } };
+
+  async function openResults() {
     const held = heldReply();
     const api = renderAt('/p/p-1/search', {
       ...finishReads,
       SearchShelf: { data: { profile: { __typename: 'Profile', id: 'p-1', name: 'Pat', shelf: [] } } },
       SearchBooks: { data: { searchBooks: [hit] } },
-      ImportBook: held.handler,
+      ImportBook: { data: { importBook: { __typename: 'Book', id: 'book-1' } } },
+      AddToShelf: held.handler,
     });
     await userEvent.type(box(/title, author or isbn/i), 'dog');
     await userEvent.click(button('Search'));
     const press = await screen.findByRole<HTMLButtonElement>('button', { name: 'Want to read' });
     await waitFor(() => expect(press.disabled).toBe(false));
-    await userEvent.click(press);
+    const book = press.closest<HTMLElement>('[tabindex="-1"]')!;
+    return { api, press, book, release: held.release };
+  }
+
+  async function pressWantToRead() {
+    const results = await openResults();
+    await userEvent.click(results.press);
     await waitUntilUnavailable('Want to read');
-    return { api, press, release: held.release };
+    await waitFor(() => expect(sent(results.api, 'AddToShelf')).toBe(1));
+    return results;
   }
 
   it('stays focusable and sends one request', async () => {
@@ -385,24 +410,46 @@ describe('a shelf button in the search results while its book is being added', (
     expect(sent(api, 'ImportBook')).toBe(1);
   });
 
-  it('leaves the focus on the book when the add is refused', async () => {
-    const held = heldReply();
-    renderAt('/p/p-1/search', {
-      ...finishReads,
-      SearchShelf: { data: { profile: { __typename: 'Profile', id: 'p-1', name: 'Pat', shelf: [] } } },
-      SearchBooks: { data: { searchBooks: [hit] } },
-      ImportBook: held.handler,
-    });
-    await userEvent.type(box(/title, author or isbn/i), 'dog');
-    await userEvent.click(button('Search'));
-    const press = await screen.findByRole<HTMLButtonElement>('button', { name: 'Want to read' });
-    await waitFor(() => expect(press.disabled).toBe(false));
-    await userEvent.click(press);
+  it.each([
+    ['added', added, 'Added to Want to read'],
+    ['refused', refusal, 'Not like that'],
+  ])('moves the focus from it to the book when the book is %s', async (_outcome, reply, message) => {
+    const { press, book, release } = await pressWantToRead();
+    press.focus();
 
-    held.release(refusal);
+    release(reply);
 
-    await screen.findByRole('alert');
-    expect(press.closest('li')!.contains(document.activeElement)).toBe(true);
+    await screen.findByText(message);
+    await waitFor(() => expect(document.activeElement).toBe(book));
+  });
+
+  it.each([
+    ['added', added, 'Added to Want to read'],
+    ['refused', refusal, 'Not like that'],
+  ])('leaves the focus elsewhere alone when the book is %s', async (_outcome, reply, message) => {
+    const { release } = await pressWantToRead();
+    box(/title, author or isbn/i).focus();
+
+    release(reply);
+
+    await screen.findByText(message);
+    expect(document.activeElement).toBe(box(/title, author or isbn/i));
+  });
+
+  it('gives the focus to a refused finish date over a shelf button', async () => {
+    const { press, release } = await openResults();
+    await userEvent.click(button('Read'));
+    await userEvent.click(button('Pick a date'));
+    await userEvent.type(box('Year'), '2026');
+    await userEvent.click(button('Save'));
+    await waitUntilUnavailable('Want to read');
+    press.focus();
+    const message = 'A book cannot be finished on a day that has not happened yet';
+
+    release({ errors: [{ message, extensions: { code: 'BAD_USER_INPUT' } }] });
+
+    await screen.findByText(message);
+    await waitFor(() => expect(document.activeElement).toBe(box('Year')));
   });
 });
 

@@ -3,7 +3,7 @@ import { useApolloClient, useQuery } from '@apollo/client/react';
 import { MAX_SEARCH_CHARACTERS } from '@gnl-books/limits';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { NEVER_REREAD } from './apollo.ts';
 import { noteChange } from './changes.ts';
@@ -11,6 +11,7 @@ import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
 import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
+import { focusWithoutScrolling } from './focus.ts';
 import { seriesLabel } from './format.ts';
 import { makeMove } from './moveMade.ts';
 import NotFound from './NotFound.tsx';
@@ -116,6 +117,15 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     if (pending?.kind === 'kept') bookLink.current?.focus();
   }, [pending]);
 
+  const isShelfButton = (element: Element | null) =>
+    Object.values(shelfButtons.current).some((button) => button === element);
+
+  // An answer or a reload can disable the button that has the focus, at no one moment in `add`.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (isShelfButton(focused) && focused!.matches(':disabled')) focusWithoutScrolling(card.current);
+  });
+
   const moveQuestionFor = (shelf: ShelfName) =>
     shelved && !keptOnReadNotice(shelved.shelf, shelf, shelved.readCount)
       ? moveQuestion(shelved.shelf, shelf, shelved)
@@ -182,7 +192,8 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
     } catch (error) {
       const message = describeError(error);
       if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
-        const takeFocus = document.activeElement === card.current || document.activeElement === document.body;
+        const focused = document.activeElement;
+        const takeFocus = focused === card.current || focused === document.body || isShelfButton(focused);
         setOutcome(null);
         setPending({ kind: 'finish', refused: { dateRead: finishedOn.dateRead, message, takeFocus } });
       } else {

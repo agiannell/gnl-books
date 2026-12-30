@@ -158,8 +158,8 @@ function EditForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name) return setProblem(NAME_MISSING);
     if (busy) return;
+    if (!name) return setProblem(NAME_MISSING);
     if (name === profile.name.trim()) return void save();
     if (asking) return keep();
     setProblem(null);
