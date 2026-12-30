@@ -35,7 +35,6 @@ export default function CreateFamily() {
     const found = problem(familyName, parentName, pin, pinAgain);
     setInvalid(found);
     if (found) return;
-    // If another tab already made the family, the conflict's reload shows it.
     await edit({
       mutation: CreateFamilyDocument,
       variables: { familyName: familyName.trim(), parentName: parentName.trim(), pin },

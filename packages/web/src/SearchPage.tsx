@@ -54,7 +54,6 @@ function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedS
   });
 }
 
-/** How the last add from this hit ended. */
 type Outcome = { kind: 'added'; shelf: ShelfName; text: string } | { kind: 'failed'; message: string };
 
 type CachedShelfEntry = NonNullable<SearchShelfQuery['profile']>['shelf'][number];
