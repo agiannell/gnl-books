@@ -16,7 +16,7 @@ describe('useHeldPosition', () => {
     expect(document.documentElement.style.overflowAnchor).toBe('');
   });
 
-  describe('once the row has settled', () => {
+  describe('holding a row on a faked page', () => {
     let rowTop: number;
     let scrollY: number;
     let resized: (() => void) | null;
@@ -40,7 +40,7 @@ describe('useHeldPosition', () => {
       vi.restoreAllMocks();
     });
 
-    const settle = () => {
+    const startSaving = () => {
       const hook = renderHook(({ settled }) => useHeldPosition<HTMLDivElement>(settled), {
         initialProps: { settled: false },
       });
@@ -48,60 +48,101 @@ describe('useHeldPosition', () => {
       row.getBoundingClientRect = () => ({ top: rowTop }) as DOMRect;
       hook.result.current.row.current = row;
       hook.result.current.hold();
-      hook.rerender({ settled: true });
       return hook;
     };
 
-    const growAbove = (height: number) => {
-      rowTop += height;
-      resized?.();
-    };
+    describe('while it still saves', () => {
+      it('keeps the row in place at each draw', () => {
+        const hook = startSaving();
+        rowTop -= 200;
 
-    it('keeps the row in place when more loads above it', () => {
-      settle();
+        hook.rerender({ settled: false });
 
-      growAbove(220);
+        expect(rowTop).toBe(300);
+      });
 
-      expect(rowTop).toBe(300);
+      it('brings the row back once the page is long enough again', () => {
+        const hook = startSaving();
+        vi.mocked(window.scrollBy).mockImplementationOnce(() => {});
+        rowTop -= 200;
+        scrollY = 40;
+        hook.rerender({ settled: false });
+        window.dispatchEvent(new Event('scroll'));
+
+        hook.rerender({ settled: true });
+
+        expect(rowTop).toBe(300);
+      });
+
+      it('lets go of a row that goes away', () => {
+        const hook = startSaving();
+        hook.result.current.row.current = null;
+
+        hook.rerender({ settled: false });
+        hook.rerender({ settled: true });
+
+        expect(document.documentElement.style.overflowAnchor).toBe('');
+      });
     });
 
-    it('does not move the page twice when it settles again', () => {
-      const hook = settle();
-      growAbove(220);
+    describe('once the row has settled', () => {
+      const settle = () => {
+        const hook = startSaving();
+        hook.rerender({ settled: true });
+        return hook;
+      };
 
-      hook.rerender({ settled: false });
-      hook.rerender({ settled: true });
+      const growAbove = (height: number) => {
+        rowTop += height;
+        resized?.();
+      };
 
-      expect(rowTop).toBe(300);
-    });
+      it('keeps the row in place when more loads above it', () => {
+        settle();
 
-    it('leaves the page where the reader has scrolled it', () => {
-      settle();
-      scrollY = 50;
+        growAbove(220);
 
-      growAbove(220);
+        expect(rowTop).toBe(300);
+      });
 
-      expect(rowTop).toBe(520);
-      expect(document.documentElement.style.overflowAnchor).toBe('');
-    });
+      it('does not move the page twice when it settles again', () => {
+        const hook = settle();
+        growAbove(220);
 
-    it.each(['scroll', 'pointerdown', 'keydown', 'resize'])('lets go on %s', (type) => {
-      settle();
-      if (type === 'scroll') scrollY = 50;
+        hook.rerender({ settled: false });
+        hook.rerender({ settled: true });
 
-      window.dispatchEvent(new Event(type));
+        expect(rowTop).toBe(300);
+      });
 
-      expect(resized).toBeNull();
-      expect(document.documentElement.style.overflowAnchor).toBe('');
-    });
+      it('leaves the page where the reader has scrolled it', () => {
+        settle();
+        scrollY = 50;
 
-    it('lets go when the page is left', () => {
-      const hook = settle();
+        growAbove(220);
 
-      hook.unmount();
+        expect(rowTop).toBe(520);
+        expect(document.documentElement.style.overflowAnchor).toBe('');
+      });
 
-      expect(resized).toBeNull();
-      expect(document.documentElement.style.overflowAnchor).toBe('');
+      it.each(['scroll', 'pointerdown', 'keydown', 'resize'])('lets go on %s', (type) => {
+        settle();
+        if (type === 'scroll') scrollY = 50;
+
+        window.dispatchEvent(new Event(type));
+
+        expect(resized).toBeNull();
+        expect(document.documentElement.style.overflowAnchor).toBe('');
+      });
+
+      it('lets go when the page is left', () => {
+        const hook = settle();
+
+        hook.unmount();
+
+        expect(resized).toBeNull();
+        expect(document.documentElement.style.overflowAnchor).toBe('');
+      });
     });
   });
 });

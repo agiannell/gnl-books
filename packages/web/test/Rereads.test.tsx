@@ -619,6 +619,18 @@ describe('removing a read', () => {
     expect(announced()).toContain('Read removed');
   });
 
+  it('keeps the page up when the other read turns out to be removed already', async () => {
+    const { user } = await open('CURRENTLY_READING', twice, {
+      RemoveRead: reply('removeRead', 'CURRENTLY_READING', []),
+    });
+
+    await user.click(button('Remove the read finished Feb 14, 2025'));
+    await user.click(button('Remove it'));
+
+    await waitFor(() => expect(region('Earlier reads')).toBeNull());
+    expect(summary()).toBe('On Sam’s shelf: Reading now');
+  });
+
   it('keeps the question and focus when refused', async () => {
     const { user } = await open('READ', twice, { RemoveRead: refusal('Read not found', 'NOT_FOUND') });
 
