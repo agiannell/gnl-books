@@ -52,7 +52,9 @@ function AdultRow({
             {nameOf(adult)}
           </Text>
           {adult.isYou ? (
-            <Badge variant="soft">You</Badge>
+            <Badge variant="soft" highContrast>
+              You
+            </Badge>
           ) : (
             <FocusKeepingButton
               ref={removeButton}

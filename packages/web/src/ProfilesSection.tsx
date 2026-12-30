@@ -261,7 +261,7 @@ function Reader({
             <Strong>{profile.name}</Strong>
           </Text>
           {profile.isParent && (
-            <Badge color="orange" variant="soft">
+            <Badge color="orange" variant="soft" highContrast>
               Parent
             </Badge>
           )}
@@ -270,6 +270,7 @@ function Reader({
               ref={editButton}
               type="button"
               variant="soft"
+              highContrast
               aria-label={`Edit ${profile.name}`}
               aria-expanded={editing}
               onClick={toggleEdit}

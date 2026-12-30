@@ -34,7 +34,7 @@ export function FocusKeepingButton({
 /** A link inside a sentence, in the theme's colour: a router link, so it never reloads the page. */
 export function TextLink(props: LinkProps) {
   return (
-    <ThemeLink asChild>
+    <ThemeLink asChild highContrast underline="always">
       <RouterLink {...props} />
     </ThemeLink>
   );
@@ -76,7 +76,7 @@ export function Panel({
 /** Something went wrong, in a red box that a screen reader announces. */
 export function Alert({ children }: { children: ReactNode }) {
   return (
-    <Callout.Root color="red" size="1" role="alert">
+    <Callout.Root color="red" highContrast size="1" role="alert">
       <Callout.Icon>
         <ExclamationTriangleIcon />
       </Callout.Icon>
@@ -91,7 +91,7 @@ export function Alert({ children }: { children: ReactNode }) {
  */
 export function ErrorAlert({ error, onRetry }: { error: unknown; onRetry?: () => Promise<unknown> }) {
   return (
-    <Callout.Root color="red" size="1" role="alert">
+    <Callout.Root color="red" highContrast size="1" role="alert">
       <Callout.Icon>
         <ExclamationTriangleIcon />
       </Callout.Icon>

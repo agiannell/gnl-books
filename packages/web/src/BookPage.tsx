@@ -606,6 +606,7 @@ function Move({
             }}
             type="button"
             variant="soft"
+            highContrast
             aria-expanded={asksFirst(shelf) ? confirming === shelf : undefined}
             unavailable={busy}
             onClick={(event) => {
@@ -657,6 +658,7 @@ function Move({
               type="button"
               size="3"
               variant="soft"
+              highContrast
               unavailable={busy}
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true });

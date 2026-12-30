@@ -119,6 +119,8 @@ export default function FinishQuestion({
               type="button"
               size="3"
               variant={position === 0 ? 'solid' : 'soft'}
+              // On a solid button this would turn the orange brown.
+              highContrast={position !== 0}
               unavailable={unavailable}
               onClick={() => (choice === 'pick-a-date' ? setPicking(true) : onAnswer({ choice }))}
             >

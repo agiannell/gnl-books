@@ -85,11 +85,11 @@ export default function RequestSent({
           <Button type="button" size="3" disabled={checking} onClick={() => void checkAgain()}>
             {checking ? 'Checking…' : 'Check again'}
           </Button>
-          <Button type="button" size="3" variant="soft" onClick={onChangeEmail}>
+          <Button type="button" size="3" variant="soft" highContrast onClick={onChangeEmail}>
             Use a different email
           </Button>
         </Flex>
-        <Button type="button" variant="ghost" onClick={onCreateInstead}>
+        <Button type="button" variant="ghost" highContrast onClick={onCreateInstead}>
           Set up my own family instead
         </Button>
       </Flex>

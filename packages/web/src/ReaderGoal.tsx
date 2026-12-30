@@ -122,7 +122,7 @@ function CurrentGoal({
         <GoalForm profileId={profileId} year={goal.year} currentTarget={goal.target} onClose={close} />
       ) : (
         <Flex>
-          <Button ref={openButtonRef} type="button" variant="ghost" onClick={open}>
+          <Button ref={openButtonRef} type="button" variant="ghost" highContrast onClick={open}>
             Change goal
           </Button>
         </Flex>
