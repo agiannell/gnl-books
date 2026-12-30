@@ -85,7 +85,10 @@ export function useHeldPosition<Row extends HTMLElement>(settled: boolean) {
 
   // At every draw, as the press itself can take away what is above, long before the save is done.
   useLayoutEffect(() => {
-    if (held.current && !held.current.hasSettled) keepInPlace();
+    if (!held.current || held.current.hasSettled) return;
+    // A change made elsewhere can take the row's panel away mid-save.
+    if (!row.current) return release();
+    keepInPlace();
   });
 
   useLayoutEffect(() => {
