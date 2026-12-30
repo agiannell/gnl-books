@@ -4,21 +4,19 @@ import { Text } from '@radix-ui/themes';
 import { useState } from 'react';
 import { downloadTextFile, exportFileName } from './download.ts';
 import { ExportGoodreadsCsvDocument, SettingsProfilesDocument } from './queries.generated.ts';
-import { describeError } from './errors.ts';
 import { Alert, ErrorAlert, FocusKeepingButton, Loading, Panel, Status } from './ui.tsx';
+import { useEdit } from './useEdit.ts';
 
 /** A reader's whole shelf as a file Goodreads can import: for a child who grows up and gets their own account. */
 export default function ExportSection() {
   const client = useApolloClient();
   const { data, error, refetch } = useQuery(SettingsProfilesDocument, { fetchPolicy: 'cache-and-network' });
-  // The reader being exported, so only that one waits and the others stay ready.
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ kind: 'done' | 'failed'; text: string } | null>(null);
+  const { run, busy, error: exportError } = useEdit();
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   async function exportFor(id: string, name: string) {
-    setBusyId(id);
-    setMessage(null);
-    try {
+    setDownloading(null);
+    await run(async () => {
       const result = await client.mutate({
         mutation: ExportGoodreadsCsvDocument,
         variables: { profileId: id },
@@ -27,12 +25,8 @@ export default function ExportSection() {
       if (csv === undefined) throw new Error('The API sent no file');
       const fileName = exportFileName(name);
       downloadTextFile(fileName, csv);
-      setMessage({ kind: 'done', text: `Downloading ${fileName}` });
-    } catch (e) {
-      setMessage({ kind: 'failed', text: describeError(e) });
-    } finally {
-      setBusyId(null);
-    }
+      setDownloading(fileName);
+    });
   }
 
   return (
@@ -52,7 +46,7 @@ export default function ExportSection() {
                 variant="soft"
                 highContrast
                 size="3"
-                unavailable={busyId !== null}
+                unavailable={busy}
                 onClick={() => void exportFor(profile.id, profile.name)}
               >
                 <DownloadIcon aria-hidden="true" />
@@ -62,8 +56,8 @@ export default function ExportSection() {
           ))}
         </ul>
       )}
-      {message?.kind === 'done' && <Status>{message.text}</Status>}
-      {message?.kind === 'failed' && <Alert>{message.text}</Alert>}
+      {downloading && <Status>Downloading {downloading}</Status>}
+      {exportError && <Alert>{exportError}</Alert>}
     </Panel>
   );
 }

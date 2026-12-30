@@ -10,10 +10,10 @@ import FinishQuestion, { type RefusedDate } from './FinishQuestion.tsx';
 import PageHeading from './PageHeading.tsx';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import { AddManualBookDocument, AddToShelfDocument, FamilyDocument } from './queries.generated.ts';
-import { describeError } from './errors.ts';
 import { READING_ORDER, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
 import { Alert, Field, FocusKeepingButton, Loading, Status, TextLink } from './ui.tsx';
 import { useCelebration } from './useCelebration.ts';
+import { useEdit } from './useEdit.ts';
 
 /** For a book the catalog does not have: type it in and put it on the reader's shelf. */
 export default function ManualAddPage() {
@@ -26,7 +26,8 @@ export default function ManualAddPage() {
   const [fields, setFields] = useState(EMPTY_BOOK_FIELDS);
   const [invalid, setInvalid] = useState<FieldProblem | null>(null);
   const [shelf, setShelf] = useState<ShelfName>('TO_READ');
-  const [busy, setBusy] = useState(false);
+  const { run, busy } = useEdit();
+  // Not the hook's `error`: what is refused before saving shows here too.
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -81,39 +82,38 @@ export default function ManualAddPage() {
   async function add(input: TypedBook, finishedOn: ReturnType<typeof finishVariables> = {}) {
     const key = JSON.stringify(input);
     setError(null);
-    setBusy(true);
-    try {
-      let bookId = saved.current?.key === key ? saved.current.bookId : undefined;
-      if (!bookId) {
-        const result = await client.mutate({
-          mutation: AddManualBookDocument,
-          variables: { input },
+    await run(
+      async () => {
+        let bookId = saved.current?.key === key ? saved.current.bookId : undefined;
+        if (!bookId) {
+          const result = await client.mutate({
+            mutation: AddManualBookDocument,
+            variables: { input },
+          });
+          bookId = result.data?.addManualBook.id ?? undefined;
+          if (!bookId) throw new Error('The book could not be saved');
+          saved.current = { key, bookId };
+        }
+        const variables = { profileId, bookId, shelf, ...finishedOn, seenRead: null };
+        const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
+          const result = await client.mutate({ mutation: AddToShelfDocument, variables });
+          return result.data!.addToShelf;
         });
-        bookId = result.data?.addManualBook.id ?? undefined;
-        if (!bookId) throw new Error('The book could not be saved');
-        saved.current = { key, bookId };
-      }
-      const variables = { profileId, bookId, shelf, ...finishedOn, seenRead: null };
-      const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, async () => {
-        const result = await client.mutate({ mutation: AddToShelfDocument, variables });
-        return result.data!.addToShelf;
-      });
-      if (celebrating) setFinishedTitle(input.title);
-      else setAdded(`Added “${input.title}” to ${SHELF_NAMES[shelf]}`);
-      saved.current = null;
-      setFields(EMPTY_BOOK_FIELDS);
-    } catch (e) {
-      const message = describeError(e);
-      if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
-        const takeFocus = document.activeElement === card.current || document.activeElement === document.body;
-        setRefused({ dateRead: finishedOn.dateRead, message, takeFocus });
-        setAsking(true);
-      } else {
-        setError(message);
-      }
-    } finally {
-      setBusy(false);
-    }
+        if (celebrating) setFinishedTitle(input.title);
+        else setAdded(`Added “${input.title}” to ${SHELF_NAMES[shelf]}`);
+        saved.current = null;
+        setFields(EMPTY_BOOK_FIELDS);
+      },
+      (message) => {
+        if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
+          const takeFocus = document.activeElement === card.current || document.activeElement === document.body;
+          setRefused({ dateRead: finishedOn.dateRead, message, takeFocus });
+          setAsking(true);
+        } else {
+          setError(message);
+        }
+      },
+    );
   }
 
   return (

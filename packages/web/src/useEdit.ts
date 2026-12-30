@@ -57,17 +57,21 @@ export function useEdit(inTurn: InTurn = atOnce) {
   const attempt = useAttempt(inTurn);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A second press can arrive before `busy` is drawn.
+  const running = useRef(false);
   async function run(
     change: (changeNumber: number) => Promise<unknown>,
     // For a form that shows its own failure; `error` then stays empty.
     reportFailure: (message: string) => void = setError,
   ): Promise<boolean> {
-    if (busy) return false;
+    if (running.current) return false;
+    running.current = true;
     setBusy(true);
     setError(null);
     try {
       return await attempt(change, reportFailure);
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }

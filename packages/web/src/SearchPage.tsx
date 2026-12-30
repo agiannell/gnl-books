@@ -6,7 +6,6 @@ import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { NEVER_REREAD } from './apollo.ts';
-import { noteChange } from './changes.ts';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
@@ -55,9 +54,8 @@ function keepOnCachedShelf(cache: ApolloCache, profileId: string, entry: CachedS
   });
 }
 
-/** What happened the last time a button on this hit was pressed. */
-type Outcome =
-  { kind: 'adding' } | { kind: 'added'; shelf: ShelfName; text: string } | { kind: 'failed'; message: string };
+/** How the last add from this hit ended. */
+type Outcome = { kind: 'added'; shelf: ShelfName; text: string } | { kind: 'failed'; message: string };
 
 type CachedShelfEntry = NonNullable<SearchShelfQuery['profile']>['shelf'][number];
 
@@ -89,8 +87,10 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
   const shelfButtons = useRef<Partial<Record<ShelfName, HTMLButtonElement | null>>>({});
   const inTurn = turnsFor(client);
-  const { run } = useEdit(inTurn);
-  const undo = useUndo(profileId, run);
+  const { run: runUndo } = useEdit(inTurn);
+  const undo = useUndo(profileId, runUndo);
+  // Apart from Undo's, as importing a book must not take a turn.
+  const { run: runAdd, busy: adding } = useEdit();
   const cardPlace = useRef<HTMLDivElement>(null);
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const currentShelf = shelved?.shelf;
@@ -155,53 +155,51 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   }
 
   async function add(shelf: ShelfName, finishedOn: ReturnType<typeof finishVariables> = {}) {
-    if (!hit.sourceId) return;
+    const { sourceId } = hit;
+    if (!sourceId) return;
     const done = `${currentShelf ? 'Moved' : 'Added'} to ${SHELF_NAMES[shelf]}`;
     // The button that was pressed is about to be disabled or removed; keep focus on this book.
     card.current?.focus();
     setPending(null);
-    setOutcome({ kind: 'adding' });
+    setOutcome(null);
     setKeptHeight(null);
     undo.forget();
-    const change = noteChange(client);
-    try {
-      // Importing the same book twice returns the same id, so retrying is safe.
-      const imported = await client.mutate({
-        mutation: ImportBookDocument,
-        variables: { sourceId: hit.sourceId },
-      });
-      const bookId = imported.data?.importBook.id;
-      if (!bookId) throw new Error('The book could not be saved');
-      let undoable = false;
-      const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, () =>
-        inTurn(async () => {
-          const { saved, made } = await makeMove(client, profileId, bookId, async () => {
-            const { data } = await client.mutate({
-              mutation: AddToShelfDocument,
-              variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
+    await runAdd(
+      async (change) => {
+        // Importing the same book twice returns the same id, so retrying is safe.
+        const imported = await client.mutate({ mutation: ImportBookDocument, variables: { sourceId } });
+        const bookId = imported.data?.importBook.id;
+        if (!bookId) throw new Error('The book could not be saved');
+        let undoable = false;
+        const celebrating = await celebrate({ shelf, dateUnknown: finishedOn.dateUnknown }, () =>
+          inTurn(async () => {
+            const { saved, made } = await makeMove(client, profileId, bookId, async () => {
+              const { data } = await client.mutate({
+                mutation: AddToShelfDocument,
+                variables: { profileId, bookId, shelf, ...finishedOn, seenRead: seenRead(shelved) },
+              });
+              keepOnCachedShelf(client.cache, profileId, data!.addToShelf);
+              return data!.addToShelf;
             });
-            keepOnCachedShelf(client.cache, profileId, data!.addToShelf);
-            return data!.addToShelf;
-          });
-          undo.offerUndo(made, change);
-          undoable = made !== null;
-          return saved;
-        }),
-      );
-      setOutcome(celebrating && !undoable ? null : { kind: 'added', shelf, text: done });
-    } catch (error) {
-      const message = describeError(error);
-      if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
-        const focused = document.activeElement;
-        const takeFocus = focused === card.current || focused === document.body || isShelfButton(focused);
-        setOutcome(null);
-        setPending({ kind: 'finish', refused: { dateRead: finishedOn.dateRead, message, takeFocus } });
-      } else {
-        setOutcome({ kind: 'failed', message });
-      }
-      // The save may have reached the server even though the reply did not.
-      reloadShelf();
-    }
+            undo.offerUndo(made, change);
+            undoable = made !== null;
+            return saved;
+          }),
+        );
+        setOutcome(celebrating && !undoable ? null : { kind: 'added', shelf, text: done });
+      },
+      (message) => {
+        if (finishedOn.dateRead && dateRefusedAsFuture(message)) {
+          const focused = document.activeElement;
+          const takeFocus = focused === card.current || focused === document.body || isShelfButton(focused);
+          setPending({ kind: 'finish', refused: { dateRead: finishedOn.dateRead, message, takeFocus } });
+        } else {
+          setOutcome({ kind: 'failed', message });
+        }
+        // The save may have reached the server even though the reply did not.
+        reloadShelf();
+      },
+    );
   }
 
   const added = outcome?.kind === 'added' ? outcome : null;
@@ -281,7 +279,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                       moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined
                     }
                     // While undoing, the shelf on screen may be the one being undone.
-                    unavailable={outcome?.kind === 'adding' || undo.undoing}
+                    unavailable={adding || undo.undoing}
                     onClick={() => {
                       if (pending?.kind === 'move' && pending.shelf === shelf) cancel();
                       else choose(shelf);
@@ -321,7 +319,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   </Flex>
                 </Flex>
               )}
-              {outcome?.kind === 'adding' && <Loading>Adding…</Loading>}
+              {adding && <Loading>Adding…</Loading>}
               {!showsCardPlace && undo.offered && moveLine}
               {added && !undo.offered && !celebration && <Status>{added.text}</Status>}
               {outcome?.kind === 'failed' && <Alert>{outcome.message}</Alert>}

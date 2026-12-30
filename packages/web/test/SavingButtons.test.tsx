@@ -1,5 +1,5 @@
 import { ApolloProvider } from '@apollo/client/react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -204,6 +204,19 @@ describe.each(FORMS)('$form', ({ operation, pressed, open }) => {
 
     expect(sent(api, operation)).toBe(1);
   });
+
+  it('sends one request for two presses in the same tick', async () => {
+    const api = await open(heldReply().handler);
+    const press = button(pressed);
+
+    act(() => {
+      press.click();
+      press.click();
+    });
+
+    await waitUntilUnavailable(whileSaving(pressed));
+    expect(sent(api, operation)).toBe(1);
+  });
 });
 
 describe.each(FORMS.filter(({ field }) => field))('$form, by Enter', ({ operation, pressed, field, open }) => {
@@ -399,6 +412,18 @@ describe('a shelf button in the search results while its book is being added', (
     await waitFor(() => expect(sent(results.api, 'AddToShelf')).toBe(1));
     return results;
   }
+
+  it('sends one request for two presses in the same tick', async () => {
+    const { api, press } = await openResults();
+
+    act(() => {
+      press.click();
+      press.click();
+    });
+
+    await waitFor(() => expect(sent(api, 'AddToShelf')).toBe(1));
+    expect(sent(api, 'ImportBook')).toBe(1);
+  });
 
   it('stays focusable and sends one request', async () => {
     const { api, press } = await pressWantToRead();
