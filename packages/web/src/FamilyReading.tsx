@@ -75,26 +75,28 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
               <Text as="div" size="2" className="shared-title">
                 {nameList.format(readerNames)} {readerNames.length === 1 ? 'is' : 'are'} reading this
               </Text>
-              <div className="shared-action">
-                {shelf ? (
-                  <Text as="div" size="2" weight="medium">
-                    On your {SHELF_NAMES[shelf]} shelf
-                  </Text>
-                ) : (
-                  <FocusKeepingButton
-                    type="button"
-                    size="3"
-                    variant="soft"
-                    highContrast
-                    aria-describedby={titleId}
-                    unavailable={sectionAdding}
-                    onClick={() => void addToWantToRead()}
-                  >
-                    {busy ? 'Adding…' : SHELF_NAMES.TO_READ}
-                  </FocusKeepingButton>
-                )}
-              </div>
-              {error && <Alert>{error}</Alert>}
+              <Flex direction="column" gap="1" align="start" pt="2" className="tile-foot">
+                <div className="shared-action">
+                  {shelf ? (
+                    <Text as="div" size="2" weight="medium">
+                      On your {SHELF_NAMES[shelf]} shelf
+                    </Text>
+                  ) : (
+                    <FocusKeepingButton
+                      type="button"
+                      size="3"
+                      variant="soft"
+                      highContrast
+                      aria-describedby={titleId}
+                      unavailable={sectionAdding}
+                      onClick={() => void addToWantToRead()}
+                    >
+                      {busy ? 'Adding…' : SHELF_NAMES.TO_READ}
+                    </FocusKeepingButton>
+                  )}
+                </div>
+                {error && <Alert>{error}</Alert>}
+              </Flex>
             </Flex>
           </div>
         </div>
