@@ -8,19 +8,3 @@ yarn.lock
 packages/core/src/schema.ts
 packages/graphql/schema.graphql
 packages/web/src/queries.generated.ts
-
-# High-risk paths, formatted in #136
-infra/
-db/
-packages/core/src/appRole.ts
-packages/core/src/bootstrap.ts
-packages/core/src/joinRequests.ts
-packages/core/src/migrate.ts
-packages/core/src/pin.ts
-packages/core/src/unlock.ts
-packages/graphql/src/auth.ts
-packages/graphql/src/context.ts
-packages/graphql/src/identity.ts
-packages/graphql/src/parentToken.ts
-packages/web/src/auth.ts
-packages/web/src/config.ts
