@@ -314,10 +314,9 @@ body {
   -webkit-line-clamp: 3;
   overflow: hidden;
   overflow-wrap: anywhere;
-  /* Keeps accents on capitals whole, and those of the fourth line out of sight. */
+  /* Keeps accents on the first line's capitals whole. */
   padding-top: 0.15em;
   margin-top: -0.15em;
-  clip-path: inset(0 0 0.1em);
 }
 
 /* The page's own heading with the reader's face beside it. */
