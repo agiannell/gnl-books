@@ -1,10 +1,17 @@
 import { MAX_PIN_DIGITS } from '@gnl-books/limits';
 import { TextField } from '@radix-ui/themes';
-import { useEffect } from 'react';
+import { type Ref, useEffect } from 'react';
 
-export default function PinBox({ value, onChange }: { value: string; onChange: (pin: string) => void }) {
+export default function PinBox({
+  value,
+  onChange,
+  ref,
+}: {
+  value: string;
+  onChange: (pin: string) => void;
+  ref?: Ref<HTMLInputElement>;
+}) {
   useEffect(() => {
-    // CSS alone would fetch the font only once something is typed.
     document.fonts
       .load('1em "PIN Dots"')
       .catch((error: unknown) => console.error('The PIN box font did not load', error));
@@ -12,6 +19,7 @@ export default function PinBox({ value, onChange }: { value: string; onChange: (
 
   return (
     <TextField.Root
+      ref={ref}
       className="pin-box"
       size="3"
       type="password"

@@ -383,6 +383,129 @@ describe('keeping the unlock short', () => {
   });
 });
 
+describe('where focus goes on the PIN screen', () => {
+  const heading = (name: string) => screen.getByRole('heading', { name });
+  const unlockButton = () => screen.getByRole('button', { name: 'Unlock' });
+  const backLink = () => screen.getByRole('link', { name: 'Back to who’s reading' });
+
+  const unlockSettings = async (user = userEvent.setup(), expiresAt = new Date(Date.now() + 120_000).toISOString()) => {
+    renderSettings({ UnlockParent: unlockReply('p', expiresAt) });
+    await enterPin(user, '1234');
+    await screen.findByRole('heading', { name: 'Settings' });
+    return user;
+  };
+  const hideTab = () => {
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    onTestFinished(() => state.mockRestore());
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  const heldCheck = () => {
+    let release!: (reply: unknown) => void;
+    const reply = new Promise((resolve) => (release = resolve));
+    const rendered = renderSettings({ UnlockParent: () => reply });
+    return { ...rendered, answer: (value: unknown) => act(async () => release(value)) };
+  };
+  const wrongPin = failure('PIN_INCORRECT', 'Incorrect PIN', { attemptsRemaining: 4 });
+
+  it('is left alone when the page first opens', () => {
+    renderSettings({});
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('is on the Settings heading, at the top of the page, after a right PIN', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    onTestFinished(() => scrollTo.mockRestore());
+    await unlockSettings();
+    expect(document.activeElement).toBe(heading('Settings'));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('is on the "Parents only" heading after Lock', async () => {
+    const user = await unlockSettings();
+    await user.click(screen.getByRole('button', { name: 'Lock' }));
+    expect(document.activeElement).toBe(heading('Parents only'));
+  });
+
+  it('follows to the heading when a hidden tab locks Settings from under it', async () => {
+    await unlockSettings();
+    screen.getByRole('button', { name: 'Lock' }).focus();
+    hideTab();
+    expect(document.activeElement).toBe(heading('Parents only'));
+  });
+
+  it('goes to the heading when the unlock runs out and it was on nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await unlockSettings(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+    (document.activeElement as HTMLElement).blur();
+    act(() => void vi.advanceTimersByTime(121_000));
+    expect(document.activeElement).toBe(heading('Parents only'));
+  });
+
+  it('stays outside Settings when Settings locks by itself', async () => {
+    await unlockSettings();
+    backLink().focus();
+    hideTab();
+    expect(document.activeElement).toBe(backLink());
+  });
+
+  it.each([
+    ['a wrong PIN', '1234', wrongPin],
+    ['a lockout', '1234', failure('PIN_LOCKED', 'locked')],
+    ['a failed request', '1234', failure('INTERNAL_SERVER_ERROR', 'boom')],
+    ['a malformed PIN', '12', wrongPin],
+  ])('is in the PIN box after %s', async (_name, pin, reply) => {
+    renderSettings({ UnlockParent: reply });
+    await enterPin(userEvent.setup(), pin);
+    await screen.findByRole('alert');
+    expect(document.activeElement).toBe(pinBox());
+  });
+
+  it('stays where they moved it while a wrong PIN is checked', async () => {
+    const { answer } = heldCheck();
+    await enterPin(userEvent.setup(), '1234');
+    backLink().focus();
+    await answer(wrongPin);
+    expect(document.activeElement).toBe(backLink());
+  });
+
+  it('stays where they moved it while a right PIN is checked', async () => {
+    const { answer } = heldCheck();
+    await enterPin(userEvent.setup(), '1234');
+    backLink().focus();
+    await answer(unlockReply());
+    expect(heading('Settings')).toBeTruthy();
+    expect(document.activeElement).toBe(backLink());
+  });
+
+  it('does not disable the Unlock button while the PIN is checked', async () => {
+    heldCheck();
+    await enterPin(userEvent.setup(), '1234');
+    expect(unlockButton().hasAttribute('disabled')).toBe(false);
+    expect(unlockButton().getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(unlockButton());
+  });
+
+  it('sends one PIN for a second press or Enter while the check is out', async () => {
+    const { api } = heldCheck();
+    const user = userEvent.setup();
+    await enterPin(user, '1234');
+    await user.click(unlockButton());
+    await user.type(pinBox(), '{Enter}');
+    expect(parentCalls(api)).toEqual(['UnlockParent']);
+  });
+
+  it('sends one PIN for two submits before the wait is drawn', async () => {
+    const { api } = heldCheck();
+    await userEvent.setup().type(pinBox(), '1234');
+    const form = pinBox().closest('form')!;
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(parentCalls(api)).toEqual(['UnlockParent']);
+  });
+});
+
 describe('getting to the screen', () => {
   it('links to /settings from the profile picker', async () => {
     const api = fakeApi({

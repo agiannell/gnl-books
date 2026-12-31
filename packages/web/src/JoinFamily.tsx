@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import PageHeading from './PageHeading.tsx';
 import { JoinRequestStatusDocument, RequestToJoinDocument } from './queries.generated.ts';
 import { describeError } from './errors.ts';
-import { Alert, Field } from './ui.tsx';
+import { Alert, Field, FocusKeepingButton } from './ui.tsx';
 
 // The server checks the address again. This only catches a typo before the request is made.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,6 +32,8 @@ export default function JoinFamily({
   const [parentEmail, setParentEmail] = useState(initialEmail);
   const [invalid, setInvalid] = useState<string>();
   const [sending, setSending] = useState(false);
+  // A second press can arrive before `sending` is drawn.
+  const running = useRef(false);
   const onScreen = useRef(true);
   useEffect(() => {
     onScreen.current = true;
@@ -42,15 +44,18 @@ export default function JoinFamily({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (running.current) return;
     const trimmed = parentEmail.trim();
     const found = EMAIL.test(trimmed) ? undefined : 'Enter the email an adult in that family signs in with.';
     setInvalid(found);
     if (found) return;
+    running.current = true;
     setSending(true);
     try {
       await requestToJoin({ variables: { parentEmail: trimmed } });
     } catch {
       // The reason is in `error` below.
+      running.current = false;
       setSending(false);
       return;
     }
@@ -86,9 +91,9 @@ export default function JoinFamily({
             />
           </Field>
           {(invalid ?? error) && <Alert>{invalid ?? describeError(error)}</Alert>}
-          <Button type="submit" size="3" disabled={sending}>
+          <FocusKeepingButton type="submit" size="3" unavailable={sending}>
             {sending ? 'Sending…' : 'Ask to join'}
-          </Button>
+          </FocusKeepingButton>
           <Button type="button" variant="ghost" highContrast onClick={onCreateInstead}>
             Set up my own family instead
           </Button>

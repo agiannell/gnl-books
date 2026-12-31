@@ -1,12 +1,24 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Text } from '@radix-ui/themes';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import CreateFamily from './CreateFamily.tsx';
+import { focusWithoutRing } from './focus.ts';
 import JoinFamily from './JoinFamily.tsx';
 import PageHeading from './PageHeading.tsx';
 import RequestSent from './RequestSent.tsx';
 import { JoinRequestStatusDocument } from './queries.generated.ts';
 import { Loading } from './ui.tsx';
+
+// Call the returned function along with the state change that swaps the page's heading.
+function useFocusNextHeading() {
+  const due = useRef(false);
+  useLayoutEffect(() => {
+    if (!due.current) return;
+    due.current = false;
+    if (document.activeElement === document.body) focusWithoutRing(document.querySelector('h1')!);
+  });
+  return useCallback(() => void (due.current = true), []);
+}
 
 /**
  * A signed-in user with no family: they set one up, or ask a parent of an existing one to let them
@@ -20,6 +32,7 @@ export default function NoFamily() {
   // A request just went in but could not be read back, so what was read before says nothing about it.
   const [unconfirmed, setUnconfirmed] = useState(false);
   const confirm = useCallback(() => setUnconfirmed(false), []);
+  const focusNextHeading = useFocusNextHeading();
   // A failed lookup is treated as no request: it must never stand between someone and setting up a family.
   const { data, loading } = useQuery(JoinRequestStatusDocument, {
     fetchPolicy: 'cache-and-network',
@@ -67,7 +80,10 @@ export default function NoFamily() {
           setSentTo(parentEmail);
           setUnconfirmed(!readBack);
         }}
-        onShowRequest={() => setChosen(null)}
+        onShowRequest={() => {
+          focusNextHeading();
+          setChosen(null);
+        }}
       />
     );
   }
@@ -78,7 +94,10 @@ export default function NoFamily() {
         email={sentTo}
         expiresAt={expiresAt}
         onChecked={confirm}
-        onChangeEmail={() => setChosen('join')}
+        onChangeEmail={() => {
+          focusNextHeading();
+          setChosen('join');
+        }}
         onCreateInstead={() => setChosen('create')}
       />
     );
