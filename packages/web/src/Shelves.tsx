@@ -34,7 +34,7 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
             <Flex direction="column" gap="1">
               {/* The link's own area is stretched over the whole card (see index.css), so the card is the tap target. */}
               <Link to={`/p/${profileId}/book/${book.id}`} className="book-title">
-                {book.title}
+                <span className="clamped-title">{book.title}</span>
               </Link>
               <Text as="div" size="2" color="gray">
                 by {book.authors.join(', ')}
@@ -58,19 +58,21 @@ const Entry = memo(function Entry({ item, profileId }: { item: ShelfItem; profil
                   size="2"
                 />
               )}
-              {item.shelf === 'READ' && item.rating !== null && (
-                <div role="img" aria-label={`${item.rating} out of ${MAX_RATING} stars`} className="stars">
-                  {stars(item.rating)}
-                </div>
-              )}
               {item.shelf === 'READ' && (
-                <Text as="div" size="2" color="gray">
-                  {item.readCount > 1
-                    ? timesRead(item.readCount)
-                    : item.dateRead
-                      ? `Finished ${formatDate(item.dateRead)}`
-                      : SHELF_NAMES.READ}
-                </Text>
+                <Flex direction="column" gap="1" className="tile-foot">
+                  {item.rating !== null && (
+                    <div role="img" aria-label={`${item.rating} out of ${MAX_RATING} stars`} className="stars">
+                      {stars(item.rating)}
+                    </div>
+                  )}
+                  <Text as="div" size="2" color="gray">
+                    {item.readCount > 1
+                      ? timesRead(item.readCount)
+                      : item.dateRead
+                        ? `Finished ${formatDate(item.dateRead)}`
+                        : SHELF_NAMES.READ}
+                  </Text>
+                </Flex>
               )}
             </Flex>
           </div>

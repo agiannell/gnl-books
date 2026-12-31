@@ -164,6 +164,19 @@ describe('Shelves', () => {
     expect(screen.queryByText(/Finished/)).toBeNull();
   });
 
+  it('dates an unrated finished book and shows no stars or word about a rating', () => {
+    render(<Shelves items={[item({ shelf: 'READ', rating: null, dateRead: '2026-02-14' })]} />);
+    expect(screen.getByText('Finished Feb 14, 2026')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByText(/★|☆|rating|rated/i)).toBeNull();
+  });
+
+  it('names a long title’s link with the whole title', () => {
+    const title = 'The Extraordinarily Long and Thoroughly Unhurried Voyage of a Teacup '.repeat(4).trim();
+    render(<Shelves items={[item({ book: { title } })]} />);
+    expect(screen.getByRole('link', { name: title })).toBeTruthy();
+  });
+
   it('says just “Read” on a finished book with no known date', () => {
     render(<Shelves items={[item({ shelf: 'READ', dateRead: null })]} />);
     expect(screen.getByText('Read', { exact: true })).toBeTruthy();

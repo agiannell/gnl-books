@@ -286,6 +286,39 @@ body {
   text-decoration: underline;
 }
 
+.card-grid > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.card-grid .book-row {
+  height: 100%;
+  align-items: stretch;
+}
+.card-grid .book-row > .cover {
+  align-self: flex-start;
+}
+.card-grid .book-body {
+  display: flex;
+  flex-direction: column;
+}
+.card-grid .book-body > * {
+  flex: 1;
+}
+.tile-foot {
+  margin-top: auto;
+}
+
+.clamped-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  /* Keeps accents on the first line's capitals whole. */
+  padding-top: 0.15em;
+  margin-top: -0.15em;
+}
+
 /* The page's own heading with the reader's face beside it. */
 .page-title {
   /* Clears the sticky header when scrolled into view. */
@@ -625,7 +658,6 @@ main input[type='date'] {
   display: flex;
   align-items: center;
   min-height: var(--space-7);
-  margin-top: var(--space-2);
 }
 
 .goal-track {

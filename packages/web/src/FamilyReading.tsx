@@ -10,6 +10,7 @@ import type { ShelfItem } from './shelfView.ts';
 import { Alert, FocusKeepingButton } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 import { useHeldPosition } from './useHeldPosition.ts';
+import { usePinnedTop } from './usePinnedTop.ts';
 
 const nameList = new Intl.ListFormat('en-US');
 
@@ -26,6 +27,7 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
   const client = useApolloClient();
   const { run, busy, error } = useEdit();
   const { row, hold, release } = useHeldPosition<HTMLDivElement>(shelf !== undefined);
+  const { pinned: foot, pin: pinFoot } = usePinnedTop<HTMLDivElement>();
   const titleId = useId();
 
   async function fetchShelfEntry() {
@@ -43,6 +45,8 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
     // Two at once would each scroll back for the same growth of the shelf.
     onAddingChange(true);
     hold();
+    // A refusal's words then grow the tile downward, under the button.
+    pinFoot();
     const added = await run(async () => {
       // Adding a shelved book would move it, and this page may be older than the shelf.
       if (await fetchShelfEntry()) return;
@@ -75,26 +79,28 @@ function SharedBook({ book, readerNames, profileId, shelf, sectionAdding, onAddi
               <Text as="div" size="2" className="shared-title">
                 {nameList.format(readerNames)} {readerNames.length === 1 ? 'is' : 'are'} reading this
               </Text>
-              <div className="shared-action">
-                {shelf ? (
-                  <Text as="div" size="2" weight="medium">
-                    On your {SHELF_NAMES[shelf]} shelf
-                  </Text>
-                ) : (
-                  <FocusKeepingButton
-                    type="button"
-                    size="3"
-                    variant="soft"
-                    highContrast
-                    aria-describedby={titleId}
-                    unavailable={sectionAdding}
-                    onClick={() => void addToWantToRead()}
-                  >
-                    {busy ? 'Adding…' : SHELF_NAMES.TO_READ}
-                  </FocusKeepingButton>
-                )}
-              </div>
-              {error && <Alert>{error}</Alert>}
+              <Flex ref={foot} direction="column" gap="1" align="start" pt="2" className="tile-foot">
+                <div className="shared-action">
+                  {shelf ? (
+                    <Text as="div" size="2" weight="medium">
+                      On your {SHELF_NAMES[shelf]} shelf
+                    </Text>
+                  ) : (
+                    <FocusKeepingButton
+                      type="button"
+                      size="3"
+                      variant="soft"
+                      highContrast
+                      aria-describedby={titleId}
+                      unavailable={sectionAdding}
+                      onClick={() => void addToWantToRead()}
+                    >
+                      {busy ? 'Adding…' : SHELF_NAMES.TO_READ}
+                    </FocusKeepingButton>
+                  )}
+                </div>
+                {error && <Alert>{error}</Alert>}
+              </Flex>
             </Flex>
           </div>
         </div>

@@ -2,7 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import { UNREACHABLE } from '../src/errors.ts';
 import ProfilePage from '../src/ProfilePage.tsx';
@@ -201,6 +201,54 @@ describe('what the family is reading, on a reader’s page', () => {
     expect((await within(first!).findByRole('alert')).textContent).toContain('Profile or book not found');
     expect(within(second!).queryByRole('alert')).toBeNull();
     expect(within(first!).getByRole('button', { name: 'Want to read' })).toBeTruthy();
+  });
+
+  const refused = { errors: [{ message: 'Profile or book not found', extensions: { code: 'NOT_FOUND' } }] };
+
+  // There is no layout here, so a rule stands in for where `margin-top: auto` puts the foot.
+  async function pressAndBeRefused() {
+    const stylesheet = document.head.appendChild(document.createElement('style'));
+    stylesheet.textContent = '.tile-foot { margin-top: 37px; }';
+    onTestFinished(() => stylesheet.remove());
+    renderPage({ AddToShelf: refused });
+    const button = await (await section()).findByRole('button', { name: 'Want to read' });
+    await userEvent.click(button);
+    await (await section()).findByRole('alert');
+    return { button, foot: button.closest<HTMLElement>('.tile-foot')! };
+  }
+
+  function resizeTo(width: number) {
+    vi.stubGlobal('innerWidth', width);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  it('keeps the focus on the button when the book is refused', async () => {
+    const { button } = await pressAndBeRefused();
+
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('fixes the foot of the tile where it was when the button was pressed', async () => {
+    const { foot } = await pressAndBeRefused();
+
+    expect(foot.style.marginTop).toBe('37px');
+  });
+
+  it('keeps the foot fixed when only the window’s height changes', async () => {
+    const { foot } = await pressAndBeRefused();
+
+    resizeTo(window.innerWidth);
+
+    expect(foot.style.marginTop).toBe('37px');
+  });
+
+  it('lets the foot go when the window’s width changes', async () => {
+    const { foot } = await pressAndBeRefused();
+
+    resizeTo(window.innerWidth - 100);
+
+    expect(foot.style.marginTop).toBe('');
   });
 
   const twoBooks = currentReads(read('p-1', 'b-1'), read('p-1', 'b-2'));
