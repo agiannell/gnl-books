@@ -171,13 +171,17 @@ export default function DatesForm({
                 <FocusKeepingButton
                   ref={(button) => void (forgetButtons.current[field] = button)}
                   type="button"
-                  size="3"
+                  size="2"
                   variant="soft"
                   color="gray"
                   className="below-header"
                   aria-expanded={asking?.field === field}
                   unavailable={busy}
-                  style={{ alignSelf: 'flex-start', visibility: saved(field) ? undefined : 'hidden' }}
+                  style={{
+                    alignSelf: 'flex-start',
+                    paddingInline: 'var(--space-2)',
+                    visibility: saved(field) ? undefined : 'hidden',
+                  }}
                   onClick={(event) => {
                     focusClicked(event);
                     if (asking?.field === field) keep();

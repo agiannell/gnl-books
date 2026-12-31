@@ -101,6 +101,7 @@ function Rating({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
         {entry.rating !== null && (
           <FocusKeepingButton
             type="button"
+            size="2"
             variant="soft"
             color="gray"
             unavailable={clearing}
@@ -211,6 +212,7 @@ function Review({ entry, inTurn }: { entry: BookPageEntry; inTurn: InTurn }) {
           <FocusKeepingButton
             ref={saveButton}
             type="submit"
+            size="3"
             className="below-header"
             aria-expanded={asking !== null}
             unavailable={unavailable}
@@ -613,6 +615,7 @@ function Move({
               moveButtons.current[shelf] = button;
             }}
             type="button"
+            size="3"
             variant="soft"
             highContrast
             aria-expanded={asksFirst(shelf) ? confirming === shelf : undefined}
@@ -941,7 +944,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
             </Text>
             {book.sourceId === null && (
               <Flex mt="1">
-                <Button asChild variant="soft" color="gray">
+                <Button asChild size="2" variant="soft" color="gray">
                   <Link to={`/p/${profileId}/book/${book.id}/edit`} state={{ fromBookPage: true }}>
                     Edit this book
                   </Link>
