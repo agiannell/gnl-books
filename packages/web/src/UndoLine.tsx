@@ -42,6 +42,7 @@ export default function UndoLine({
             type="button"
             variant="soft"
             highContrast
+            className={undone ? 'undo-spent' : undefined}
             style={{ visibility: undo.available ? undefined : 'hidden' }}
             unavailable={undo.undoing}
             onClick={(event) => {

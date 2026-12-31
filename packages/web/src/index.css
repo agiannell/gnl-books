@@ -269,6 +269,39 @@ body {
   min-width: 0;
   flex: 1;
 }
+.book-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-4);
+  align-items: start;
+}
+.book-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+/* No row gap on the grid, so that no actions leave no space. */
+.book-actions:has(> :not(.undo-line-empty)) {
+  margin-top: var(--space-4);
+}
+@media (max-width: 767px) {
+  .book-actions > * > button {
+    align-self: stretch;
+  }
+}
+@media (min-width: 768px) {
+  /* The second row takes a tall cover's spare height, so the actions stay under the words. */
+  .book-head {
+    grid-template-rows: auto 1fr;
+  }
+  .book-head > .cover {
+    grid-row: span 2;
+  }
+  .book-actions {
+    grid-column: 2;
+  }
+}
 .book-title {
   font-weight: 800;
   font-size: var(--font-size-4);
@@ -646,9 +679,11 @@ main input[type='date'] {
   outline: none;
 }
 
-/* Gives the card a row to itself, so that closing it moves no panel to the other column. */
-.finished-place + * {
-  grid-column-start: 1;
+@media (min-width: 1024px) {
+  /* Or the longer "Move undone" pushes the hidden button onto a second line of the narrow column. */
+  .book-column .undo-line > .undo-spent {
+    position: absolute;
+  }
 }
 
 /* Once the card has gone, its words stay at its foot, where Undo was. */
