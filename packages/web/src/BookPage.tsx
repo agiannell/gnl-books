@@ -902,7 +902,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   return (
     <Flex direction="column" gap="5">
       {error && <ErrorAlert error={error} onRetry={refetch} />}
-      <div className="book-row">
+      <div className="book-head">
         <Cover url={book.coverUrl} size="lg" />
         <div className="book-body">
           <Flex direction="column" gap="2">
@@ -950,6 +950,28 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
             )}
           </Flex>
         </div>
+        <div className="book-actions">
+          {/* One button for both, so that a refused "Start reading" keeps it when the book turns out to be Read. */}
+          {entry.shelf !== 'CURRENTLY_READING' && (
+            <StartButton
+              key={`start-${entry.id}`}
+              label={entry.shelf === 'READ' ? 'Read it again' : 'Start reading'}
+              start={(reportFailure) => void startFromAbove(reportFailure)}
+              busy={busy}
+              buttonRef={entry.shelf === 'READ' ? focusReadItAgain : undefined}
+            />
+          )}
+          {readingAgain && (
+            <StopReadingAgain
+              key={`stop-${entry.id}`}
+              stop={(reportFailure) => void stopReadingAgain(reportFailure)}
+              busy={busy}
+              progressLogged={Boolean(entry.currentPage || entry.currentPercent)}
+              onAsk={dropSettledConfirmation}
+            />
+          )}
+          <UndoLine message={confirmationAt('above')} undo={undoAt('above')} />
+        </div>
       </div>
       {book.description && (
         <Text as="p" size="3" className={book.sourceId === null ? 'typed-description' : undefined}>
@@ -957,28 +979,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
         </Text>
       )}
 
-      {/* One button for both, so that a refused "Start reading" keeps it when the book turns out to be Read. */}
-      {entry.shelf !== 'CURRENTLY_READING' && (
-        <StartButton
-          key={`start-${entry.id}`}
-          label={entry.shelf === 'READ' ? 'Read it again' : 'Start reading'}
-          start={(reportFailure) => void startFromAbove(reportFailure)}
-          busy={busy}
-          buttonRef={entry.shelf === 'READ' ? focusReadItAgain : undefined}
-        />
-      )}
-      {readingAgain && (
-        <StopReadingAgain
-          key={`stop-${entry.id}`}
-          stop={(reportFailure) => void stopReadingAgain(reportFailure)}
-          busy={busy}
-          progressLogged={Boolean(entry.currentPage || entry.currentPercent)}
-          onAsk={dropSettledConfirmation}
-        />
-      )}
-      <UndoLine message={confirmationAt('above')} undo={undoAt('above')} />
-
-      <Grid columns={{ initial: '1', md: '2' }} gap="4">
+      <Flex direction="column" gap="4">
         {/* First, so that the panels an undo brings back come after the space the card held. */}
         {(((celebration || keptHeight !== null) && entry.shelf === 'READ') || undoingFromCard) && (
           <div ref={cardPlace} className="finished-place kept-place" style={{ height: keptHeight ?? undefined }}>
@@ -995,52 +996,58 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
             )}
           </div>
         )}
-        {entry.shelf === 'CURRENTLY_READING' && (
-          <Progress key={`progress-${entry.id}`} entry={entry} inTurn={inTurn} headingRef={focusStartedProgress} />
-        )}
-        {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
-        <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />
-        <Review key={`review-${entry.id}`} entry={entry} inTurn={inTurn} />
-        <Move
-          key={`move-${entry.id}`}
-          entry={entry}
-          move={move}
-          readAgain={readAgain}
-          showReads={() => focusBelowHeader(readsList.current)}
-          headingRef={moveHeading}
-          busy={busy}
-          answered={answered}
-          confirmation={confirmationAt('panel')}
-          undo={undoAt('panel')}
-          onMoved={(shelf) => confirm('panel', shelf)}
-          onAsk={dropSettledConfirmation}
-        />
-        {/* After "Move to", so that moving a book to Read does not push that panel down. */}
-        <ReadsPanel
-          key={`reads-${entry.id}`}
-          entry={entry}
-          profileId={profileId}
-          edit={edit}
-          busy={busy}
-          answered={answered}
-          listRef={readsList}
-          onReadsChanging={closeCardInPlace}
-          onPanelGone={() => {
-            if (document.activeElement === document.body) focusBelowHeader(moveHeading.current);
-          }}
-        />
-        {/* Keyed by the shelf too, so that nothing typed for a field that was hidden comes back. */}
-        {entry.shelf !== 'TO_READ' && !readSeveralTimes && (
-          <EditDates
-            key={`dates-${entry.id}-${entry.shelf}`}
-            entry={entry}
-            profileId={profileId}
-            edit={edit}
-            busy={busy}
-            onFinishDateSaved={closeCardInPlace}
-          />
-        )}
-      </Grid>
+        <Grid columns={{ initial: '1', md: 'minmax(0, 2fr) minmax(0, 1fr)' }} gap="4">
+          <Flex direction="column" gap="4" className="book-column">
+            {entry.shelf === 'CURRENTLY_READING' && (
+              <Progress key={`progress-${entry.id}`} entry={entry} inTurn={inTurn} headingRef={focusStartedProgress} />
+            )}
+            {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
+            <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />
+            <Review key={`review-${entry.id}`} entry={entry} inTurn={inTurn} />
+          </Flex>
+          <Flex direction="column" gap="4" className="book-column">
+            <Move
+              key={`move-${entry.id}`}
+              entry={entry}
+              move={move}
+              readAgain={readAgain}
+              showReads={() => focusBelowHeader(readsList.current)}
+              headingRef={moveHeading}
+              busy={busy}
+              answered={answered}
+              confirmation={confirmationAt('panel')}
+              undo={undoAt('panel')}
+              onMoved={(shelf) => confirm('panel', shelf)}
+              onAsk={dropSettledConfirmation}
+            />
+            {/* After "Move to", so that moving a book to Read does not push that panel down. */}
+            <ReadsPanel
+              key={`reads-${entry.id}`}
+              entry={entry}
+              profileId={profileId}
+              edit={edit}
+              busy={busy}
+              answered={answered}
+              listRef={readsList}
+              onReadsChanging={closeCardInPlace}
+              onPanelGone={() => {
+                if (document.activeElement === document.body) focusBelowHeader(moveHeading.current);
+              }}
+            />
+            {/* Keyed by the shelf too, so that nothing typed for a field that was hidden comes back. */}
+            {entry.shelf !== 'TO_READ' && !readSeveralTimes && (
+              <EditDates
+                key={`dates-${entry.id}-${entry.shelf}`}
+                entry={entry}
+                profileId={profileId}
+                edit={edit}
+                busy={busy}
+                onFinishDateSaved={closeCardInPlace}
+              />
+            )}
+          </Flex>
+        </Grid>
+      </Flex>
 
       <RemoveFromShelf
         profileId={profileId}

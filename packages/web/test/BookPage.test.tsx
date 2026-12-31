@@ -803,6 +803,21 @@ describe('BookPage', () => {
     });
   });
 
+  it('puts what to do next before the description, then the panels in their order', async () => {
+    renderAt(PATH, { BookPage: bookPage({ shelf: 'CURRENTLY_READING', reads: [read('r-1', '2025-03-01')] }) });
+    const stop = await screen.findByRole('button', { name: 'Stop reading it again' });
+    const inOrder = [
+      stop,
+      screen.getByText('A hero with a dog’s head.'),
+      ...['Progress', 'Finished?', 'Rating', 'Review', 'Move to', 'Earlier reads', 'Edit dates'].map((name) =>
+        screen.getByRole('region', { name }),
+      ),
+    ];
+    const follows = (earlier: Element, later: Element) =>
+      Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(inOrder.slice(1).map((later, index) => follows(inOrder[index]!, later))).not.toContain(false);
+  });
+
   describe('starting a book', () => {
     const started = reply('addToShelf', { shelf: 'CURRENTLY_READING' });
     const start = async (saved: unknown) => {
