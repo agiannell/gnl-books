@@ -430,6 +430,28 @@ select.native {
   background: var(--color-surface);
   color: var(--gray-12);
   font: inherit;
+
+  /* The browser's own arrow can't be moved in from the edge. */
+  --arrow-width: 0.75rem;
+  /* The 1px evens it with the gap before the first letter's ink. */
+  --arrow-inset: calc(var(--space-3) + 1px);
+  appearance: none;
+  padding-right: calc(var(--arrow-inset) + var(--arrow-width) + var(--space-2));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7.5'%3E%3Cpath fill='%2363635e' d='M0 1.5 1.5 0 6 4.5 10.5 0 12 1.5 6 7.5Z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--arrow-inset) center;
+  background-size: var(--arrow-width);
+}
+:where(.dark, .dark-theme) select.native {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7.5'%3E%3Cpath fill='%23b5b3ad' d='M0 1.5 1.5 0 6 4.5 10.5 0 12 1.5 6 7.5Z'/%3E%3C/svg%3E");
+}
+/* A background can't follow the system's colors, so the browser draws the arrow here. */
+@media (forced-colors: active) {
+  select.native {
+    appearance: auto;
+    padding-right: var(--space-3);
+    background-image: none;
+  }
 }
 select.native:focus-visible {
   outline: 2px solid var(--focus-8);
