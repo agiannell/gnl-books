@@ -6,6 +6,7 @@ import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { NEVER_REREAD } from './apollo.ts';
+import BackLink from './BackLink.tsx';
 import Cover from './Cover.tsx';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
 import FinishedCard from './FinishedCard.tsx';
@@ -426,6 +427,7 @@ export default function SearchPage() {
 
   return (
     <Flex direction="column" gap="5">
+      <BackLink to={`/p/${profileId}`}>Back to the shelves</BackLink>
       <PageHeading titleParts={['Find a book', reader?.name]} size={{ initial: '7', sm: '8' }}>
         Find a book
       </PageHeading>
@@ -485,11 +487,6 @@ export default function SearchPage() {
         Can’t find it?{' '}
         <TextLink to={{ pathname: `/p/${profileId}/add`, search: addressSearch }}>Add it yourself</TextLink>
       </Text>
-      <Flex>
-        <Button asChild variant="ghost" color="gray">
-          <Link to={`/p/${profileId}`}>Back to the shelves</Link>
-        </Button>
-      </Flex>
     </Flex>
   );
 }

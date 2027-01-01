@@ -5,6 +5,7 @@ import { Button, Flex, Grid, Strong, Text, TextArea, TextField } from '@radix-ui
 import { type FocusEvent, type FormEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router';
+import BackLink from './BackLink.tsx';
 import BookNotFound from './BookNotFound.tsx';
 import type { BookPageEntry } from './bookPageEntry.ts';
 import Cover from './Cover.tsx';
@@ -748,15 +749,23 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
     if (document.activeElement === document.body) focusBelowHeader(title.current);
   }, [finishedWithoutCard]);
 
-  if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
+  const back = <BackLink to={`/p/${profileId}`}>Back to the shelves</BackLink>;
+  // Shaped like the loaded page, so that the link stays the same element, and keeps focus.
+  const waiting = (
+    <Flex direction="column" gap="5">
+      {back}
+      {error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />}
+    </Flex>
+  );
+
+  if (!data) return waiting;
   if (!data.profile) return <NotFound />;
 
   const { entry } = data.profile;
   if (!entry) {
     if (removing) return null;
     // A saved answer can be older than the book, so only a new one can say it is not there.
-    if (error) return <ErrorAlert error={error} onRetry={refetch} />;
-    if (loading) return <Loading />;
+    if (error || loading) return waiting;
     return <BookNotFound profileId={profileId} readerName={data.profile.name} />;
   }
 
@@ -978,6 +987,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
 
   return (
     <Flex direction="column" gap="5">
+      {back}
       {error && <ErrorAlert error={error} onRetry={refetch} />}
       <div className="book-head">
         <Cover url={book.coverUrl} size="lg" />
@@ -1101,12 +1111,6 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
           navigate(`/p/${profileId}`, { state: { removed: { entryId: entry.id, bookId: book.id, title: book.title } } })
         }
       />
-
-      <Flex>
-        <Button asChild variant="ghost" color="gray">
-          <Link to={`/p/${profileId}`}>Back to the shelves</Link>
-        </Button>
-      </Flex>
     </Flex>
   );
 }

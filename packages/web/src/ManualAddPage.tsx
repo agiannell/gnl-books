@@ -1,7 +1,8 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import { Card, Flex, Text } from '@radix-ui/themes';
+import { Card, Flex } from '@radix-ui/themes';
 import { type FormEvent, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
+import BackLink from './BackLink.tsx';
 import BookFields from './BookFields.tsx';
 import { EMPTY_BOOK_FIELDS, type FieldProblem, type TypedBook, typedBook } from './bookFields.ts';
 import { type FinishAnswer, type FinishChoice, finishVariables } from './finishAnswer.ts';
@@ -11,7 +12,7 @@ import PageHeading from './PageHeading.tsx';
 import { dateRefusedAsFuture } from './partialDateEntry.ts';
 import { AddManualBookDocument, AddToShelfDocument, FamilyDocument } from './queries.generated.ts';
 import { READING_ORDER, SHELF_NAMES, type ShelfName } from './shelfMoves.ts';
-import { Alert, Field, FocusKeepingButton, Loading, Status, TextLink } from './ui.tsx';
+import { Alert, Field, FocusKeepingButton, Loading, Status } from './ui.tsx';
 import { useCelebration } from './useCelebration.ts';
 import { useEdit } from './useEdit.ts';
 
@@ -118,6 +119,8 @@ export default function ManualAddPage() {
 
   return (
     <Flex direction="column" gap="5">
+      <BackLink to={{ pathname: `/p/${profileId}/search`, search: addressSearch }}>Back to search</BackLink>
+      <BackLink to={`/p/${profileId}`}>Back to the shelves</BackLink>
       <PageHeading titleParts={['Add a book', reader?.name]} size={{ initial: '7', sm: '8' }}>
         Add a book yourself
       </PageHeading>
@@ -166,10 +169,6 @@ export default function ManualAddPage() {
           {error && <Alert>{error}</Alert>}
         </Flex>
       </Card>
-      <Text>
-        <TextLink to={{ pathname: `/p/${profileId}/search`, search: addressSearch }}>Back to search</TextLink> ·{' '}
-        <TextLink to={`/p/${profileId}`}>Back to the shelves</TextLink>
-      </Text>
     </Flex>
   );
 }

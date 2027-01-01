@@ -1,7 +1,8 @@
 import { useQuery } from '@apollo/client/react';
-import { Card, Flex, Text } from '@radix-ui/themes';
+import { Card, Flex } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
+import BackLink from './BackLink.tsx';
 import BookFields from './BookFields.tsx';
 import { bookFieldValues, type EditableBook, type FieldProblem, typedBook } from './bookFields.ts';
 import BookNotFound from './BookNotFound.tsx';
@@ -10,7 +11,7 @@ import NotFound from './NotFound.tsx';
 import PageHeading from './PageHeading.tsx';
 import { EditBookPageDocument, EditManualBookDocument } from './queries.generated.ts';
 import { idOfShelvedBook } from './shelvedBook.ts';
-import { Alert, ErrorAlert, FocusKeepingButton, Loading, TextLink } from './ui.tsx';
+import { Alert, ErrorAlert, FocusKeepingButton, Loading } from './ui.tsx';
 import { useEdit } from './useEdit.ts';
 
 function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath: string; readerName: string }) {
@@ -49,7 +50,7 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
   }
 
   return (
-    <Flex direction="column" gap="5">
+    <>
       <PageHeading titleParts={['Edit book', book.title, readerName]} size={{ initial: '7', sm: '8' }}>
         Edit this book
       </PageHeading>
@@ -67,10 +68,7 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
           </Flex>
         </form>
       </Card>
-      <Text>
-        <TextLink to={bookPath}>Back to the book</TextLink>
-      </Text>
-    </Flex>
+    </>
   );
 }
 
@@ -81,12 +79,27 @@ function EditBook({ profileId, bookId }: { profileId: string; bookId: string }) 
     fetchPolicy: 'network-only',
   });
 
-  if (!data) return error ? <ErrorAlert error={error} onRetry={refetch} /> : <Loading />;
-  if (!data.profile) return <NotFound />;
+  if (data && !data.profile) return <NotFound />;
+  const profile = data?.profile;
+  const book = profile?.entry?.book;
+  if (profile && (!book || book.sourceId !== null)) {
+    return <BookNotFound profileId={profileId} readerName={profile.name} />;
+  }
 
-  const book = data.profile.entry?.book;
-  if (!book || book.sourceId !== null) return <BookNotFound profileId={profileId} readerName={data.profile.name} />;
-  return <EditForm book={book} bookPath={`/p/${profileId}/book/${bookId}`} readerName={data.profile.name} />;
+  const bookPath = `/p/${profileId}/book/${bookId}`;
+  // One link for the whole visit, so that it keeps focus when the form arrives.
+  return (
+    <Flex direction="column" gap="5">
+      <BackLink to={bookPath}>Back to the book</BackLink>
+      {profile && book ? (
+        <EditForm book={book} bookPath={bookPath} readerName={profile.name} />
+      ) : error ? (
+        <ErrorAlert error={error} onRetry={refetch} />
+      ) : (
+        <Loading />
+      )}
+    </Flex>
+  );
 }
 
 export default function EditBookPage() {
