@@ -76,7 +76,6 @@ const TO_READERS = ['Back to who’s reading', '/'] as const;
 
 const linksBack = () => screen.getAllByRole('link', { name: /^Back to/ });
 
-// Every way back, with nothing to read, press or type into ahead of it.
 const expectFirstOnThePage = (...expected: (readonly [string, string])[]) => {
   const links = linksBack();
   expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual(expected);
