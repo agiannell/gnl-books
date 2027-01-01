@@ -1,13 +1,21 @@
 import { useApolloClient } from '@apollo/client/react';
 import { useState } from 'react';
 import { type GoalStep, goalStep, isJustFinished } from './celebration.ts';
-import { type AddToShelfMutation, FinishDayDocument, FinishGoalDocument } from './queries.generated.ts';
+import {
+  type AddToShelfMutation,
+  FinishDayDocument,
+  FinishGoalDocument,
+  NextBooksDocument,
+  type NextBooksQuery,
+} from './queries.generated.ts';
 import type { ShelfName } from './shelfMoves.ts';
 
 export type SavedEntry = Pick<
   AddToShelfMutation['addToShelf'],
   'id' | 'shelf' | 'dateRead' | 'readCount' | 'reads' | 'rating'
 >;
+
+export type NextBook = NonNullable<NextBooksQuery['profile']>['shelf'][number]['book'];
 
 export interface Celebration {
   entryId: string;
@@ -16,6 +24,8 @@ export interface Celebration {
   // The step expected until `goalArrived`, so that the card can keep its place.
   goal: GoalStep | null;
   goalArrived: boolean;
+  // Null when the card suggests nothing, not even “Find a book”.
+  nextBooks: NextBook[] | null;
 }
 
 const LONGEST_WAIT_MS = 1000;
@@ -27,7 +37,7 @@ export const giveUpAfter = <Answer>(milliseconds: number, read: Promise<Answer |
 const firstAnswer = <Answer>(one: Promise<Answer | null>, other: Promise<Answer | null>) =>
   Promise.race([one.then((answer) => answer ?? other), other.then((answer) => answer ?? one)]);
 
-export function useCelebration(profileId: string) {
+export function useCelebration(profileId: string, { suggestsNextBooks = false } = {}) {
   const client = useApolloClient();
   const [celebration, setCelebration] = useState<Celebration | null>(null);
   // Without this, a read left hanging would be handed out again as the answer to the next one.
@@ -37,7 +47,7 @@ export function useCelebration(profileId: string) {
     context: { queryDeduplication: false },
   } as const;
 
-  // Both reads answer null on failure: a card missing something must never stop or fail the save.
+  // Every read answers null on failure: a card missing something must never stop or fail the save.
   const readDay = () =>
     client
       .query({ query: FinishDayDocument, ...readOptions })
@@ -48,6 +58,14 @@ export function useCelebration(profileId: string) {
       .query({ query: FinishGoalDocument, ...readOptions })
       .then(({ data }) => data?.profile?.goal ?? null)
       .catch(() => null);
+  const readToRead = () =>
+    client
+      .query({ query: NextBooksDocument, ...readOptions, variables: { id: profileId } })
+      .then(({ data }) => data?.profile?.shelf ?? null)
+      .catch((error: unknown) => {
+        console.error('Could not read Want to read, so the card suggests no next book', error);
+        return null;
+      });
 
   async function celebrate(
     press: { shelf: ShelfName; dateUnknown?: boolean | undefined },
@@ -60,9 +78,10 @@ export function useCelebration(profileId: string) {
     }
 
     const firstDayRead = readDay();
-    const [dayBefore, goalBefore] = await Promise.all([
+    const [dayBefore, goalBefore, toRead] = await Promise.all([
       giveUpAfter(LONGEST_WAIT_MS, firstDayRead),
       giveUpAfter(LONGEST_WAIT_MS, readGoal()),
+      suggestsNextBooks ? giveUpAfter(LONGEST_WAIT_MS, readToRead()) : null,
     ]);
     const saved = await save();
     const day = dayBefore ?? (await giveUpAfter(LONGEST_WAIT_MS, firstAnswer(firstDayRead, readDay())));
@@ -75,6 +94,13 @@ export function useCelebration(profileId: string) {
       offerStars: saved.rating === null,
       goal: expected,
       goalArrived: false,
+      // Newest first, and read before the save, so the finished book can still be among them.
+      nextBooks:
+        toRead &&
+        toRead
+          .filter((entry) => entry.id !== saved.id)
+          .slice(0, 3)
+          .map((entry) => entry.book),
     });
     if (goalBefore && expected) {
       void readGoal().then((goalAfter) => {

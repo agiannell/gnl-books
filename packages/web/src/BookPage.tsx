@@ -725,7 +725,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const client = useApolloClient();
   const inTurn = turnsFor(client);
   const { edit, run, busy } = useEdit(inTurn);
-  const { celebration, celebrate, closeCelebration } = useCelebration(profileId);
+  const { celebration, celebrate, closeCelebration } = useCelebration(profileId, { suggestsNextBooks: true });
   const navigate = useNavigate();
   const title = useRef<HTMLHeadingElement>(null);
   const startedHere = useRef(false);
@@ -920,9 +920,10 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   );
   const undoingFromCard = confirmation?.place === 'card' && (undo.undoing || Boolean(undo.undone ?? undo.problem));
 
+  const cardAsksForRating = entry.shelf === 'READ' && Boolean(celebration?.offerStars);
   const ratingAndReview = (
     <>
-      {shown.rating && <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />}
+      {shown.rating && !cardAsksForRating && <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />}
       {shown.review && <Review key={`review-${entry.id}`} entry={entry} inTurn={inTurn} />}
     </>
   );

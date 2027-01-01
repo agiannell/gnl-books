@@ -1,28 +1,20 @@
-import { useApolloClient, useFragment, useQuery } from '@apollo/client/react';
+import { useApolloClient, useFragment } from '@apollo/client/react';
 import { Button, Card, Flex, Heading, Link as ThemeLink, Text, VisuallyHidden } from '@radix-ui/themes';
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { confettiColor, type GoalStep } from './celebration.ts';
 import { focusBelowHeader, focusClicked, focusIfLost } from './focus.ts';
 import { makeMove } from './moveMade.ts';
-import {
-  AddToShelfDocument,
-  FinishedCardRatingFragmentDoc,
-  NextBooksDocument,
-  type NextBooksQuery,
-  RateBookDocument,
-} from './queries.generated.ts';
+import { AddToShelfDocument, FinishedCardRatingFragmentDoc, RateBookDocument } from './queries.generated.ts';
 import { idOfShelvedBook } from './shelvedBook.ts';
 import { SHELF_NAMES } from './shelfMoves.ts';
 import StarButtons from './StarButtons.tsx';
 import { Alert, Confirmation, FocusKeepingButton } from './ui.tsx';
 import { type InTurn, turnsFor } from './turns.ts';
-import type { Celebration } from './useCelebration.ts';
+import type { Celebration, NextBook } from './useCelebration.ts';
 import { useDarkMode } from './useDarkMode.ts';
 import { useEdit, useSave } from './useEdit.ts';
 import { useUndo } from './useUndo.ts';
-
-type NextBook = NonNullable<NextBooksQuery['profile']>['shelf'][number]['book'];
 
 const PIECES = Array.from({ length: 36 }, (_, index) => ({
   left: `${(index * 37) % 98}%`,
@@ -192,23 +184,6 @@ function NextBookRow({ book, profileId, inTurn }: { book: NextBook; profileId: s
   );
 }
 
-function NextBooks({ profileId, inTurn }: { profileId: string; inTurn: InTurn }) {
-  const { data, error } = useQuery(NextBooksDocument, { variables: { id: profileId }, fetchPolicy: 'no-cache' });
-  // Kept as first shown: a book started from here leaves Want to read, and its row must stay.
-  const [shown, setShown] = useState<NextBook[] | null>(null);
-  // The shelf comes newest first.
-  if (shown === null && data?.profile) setShown(data.profile.shelf.slice(0, 3).map((entry) => entry.book));
-
-  useEffect(() => {
-    if (error) console.error('Could not read Want to read, so the card suggests no next book', error);
-  }, [error]);
-
-  // Room is kept before the answer, so that “Undo” and the page below rarely move when it comes.
-  return (
-    <div className="next-books">{shown && <Suggestions profileId={profileId} books={shown} inTurn={inTurn} />}</div>
-  );
-}
-
 function Suggestions({ profileId, books, inTurn }: { profileId: string; books: NextBook[]; inTurn: InTurn }) {
   const headingId = useId();
 
@@ -284,7 +259,9 @@ export default function FinishedCard({
             <GoalMove key={String(celebration.goalArrived)} goal={celebration.goal} hidden={!celebration.goalArrived} />
           )}
           {celebration.offerStars && <CardStars entryId={celebration.entryId} inTurn={inTurn} />}
-          {suggestNextFor && <NextBooks profileId={suggestNextFor} inTurn={inTurn} />}
+          {suggestNextFor && celebration.nextBooks && (
+            <Suggestions profileId={suggestNextFor} books={celebration.nextBooks} inTurn={inTurn} />
+          )}
           {/* Last, so that it pushes no other button under a second press on “I finished it”. */}
           {confirmation}
         </Flex>
