@@ -143,10 +143,23 @@ describe('removing a book from a shelf', () => {
       const user = userEvent.setup();
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
-      expect(c.getByText(/Remove “Dog Man” from Sam’s shelf\?/)).toBeTruthy();
-      expect(c.getByText(/rating, review and reading history go too/)).toBeTruthy();
-      expect(c.getByText(/but not later/)).toBeTruthy();
+      expect(c.getByRole('group', { name: 'Remove “Dog Man” from Sam’s shelf?' })).toBeTruthy();
       expect(operations(r)).toEqual(['BookPage']);
+    });
+
+    const warning =
+      'Take this book off Sam’s shelf, with its rating, review and reading history. You can undo this right afterward, but not later.';
+
+    it('warns above the button, before anything is pressed, that it can only be undone right afterward', async () => {
+      renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
+      expect((await card()).getByText(warning)).toBeTruthy();
+    });
+
+    it('describes the question with that warning, for a screen reader', async () => {
+      const { c, opener, user } = await openUnlocked();
+      await user.click(opener);
+      const question = c.getByRole('group', { name: /^Remove “Dog Man”/ });
+      expect(document.getElementById(question.getAttribute('aria-describedby')!)?.textContent).toBe(warning);
     });
 
     it('leaves the book alone when the parent keeps it', async () => {
@@ -155,7 +168,7 @@ describe('removing a book from a shelf', () => {
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       await user.click(c.getByRole('button', { name: 'Keep it' }));
-      expect(c.queryByText(/but not later/)).toBeNull();
+      expect(c.queryByRole('group', { name: /^Remove / })).toBeNull();
       expect(c.getByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
       expect(operations(r)).toEqual(['BookPage']);
     });
@@ -179,7 +192,7 @@ describe('removing a book from a shelf', () => {
       const { r, c, opener, user } = await openUnlocked();
       opener.focus();
       await user.keyboard('{Enter}{Enter}');
-      expect(document.activeElement).toBe(c.getByRole('group', { name: /but not later/ }));
+      expect(document.activeElement).toBe(c.getByRole('group', { name: /^Remove / }));
       expect(operations(r)).toEqual(['BookPage']);
     });
 
@@ -356,13 +369,13 @@ describe('removing a book from a shelf', () => {
       const user = userEvent.setup();
       const c = await card();
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
-      expect(c.getByText(/but not later/)).toBeTruthy();
+      expect(c.getByRole('group', { name: /^Remove / })).toBeTruthy();
       act(() => r.session.set(null));
       expect(await settingsLink()).toBeTruthy();
-      expect(screen.queryByText(/but not later/)).toBeNull();
+      expect(screen.queryByRole('group', { name: /^Remove / })).toBeNull();
       act(() => r.session.set({ token: 'parent', expiresAt: future() }));
       expect(await (await card()).findByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
-      expect(screen.queryByText(/but not later/)).toBeNull();
+      expect(screen.queryByRole('group', { name: /^Remove / })).toBeNull();
     });
 
     it('moves the focus to the Settings link, without scrolling, if the unlock runs out while it is in the panel', async () => {

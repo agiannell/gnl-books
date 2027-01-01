@@ -9,6 +9,7 @@ export default function Question({
   yes,
   no,
   about,
+  describedBy,
   busy = false,
   yesUnavailable = false,
   danger = false,
@@ -19,6 +20,7 @@ export default function Question({
   yes: string;
   no: string;
   about?: string;
+  describedBy?: string;
   busy?: boolean;
   yesUnavailable?: boolean;
   danger?: boolean;
@@ -40,7 +42,14 @@ export default function Question({
 
   return (
     // The question takes the focus rather than "yes", so that a second Enter answers nothing.
-    <div ref={group} className="below-header question" role="group" aria-labelledby={questionId} tabIndex={-1}>
+    <div
+      ref={group}
+      className="below-header question"
+      role="group"
+      aria-labelledby={questionId}
+      aria-describedby={describedBy}
+      tabIndex={-1}
+    >
       <Flex direction="column" gap="3" align="start">
         <Text as="p" size="3" id={questionId} color={danger ? 'red' : undefined}>
           {question}

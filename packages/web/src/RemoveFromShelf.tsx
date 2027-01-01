@@ -1,5 +1,5 @@
 import { Flex, Text } from '@radix-ui/themes';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
 import { useParentSession } from './ParentSessionProvider.tsx';
 import { RemoveFromShelfDocument } from './queries.generated.ts';
@@ -36,6 +36,7 @@ export default function RemoveFromShelf({
   const { edit, busy, error } = useEdit(inTurn);
   const [confirming, setConfirming] = useState(false);
   const removeButton = useRef<HTMLButtonElement>(null);
+  const warningId = useId();
 
   function keep() {
     focusBelowHeader(removeButton.current);
@@ -89,7 +90,10 @@ export default function RemoveFromShelf({
   return (
     <Panel id="remove-heading" title="Remove from shelf">
       <Flex direction="column" gap="3" align="start" ref={noteFocusOnRemoval}>
-        <Text color="gray">Take this book off {readerName}’s shelf, with its rating, review and reading history.</Text>
+        <Text color="gray" id={warningId}>
+          Take this book off {readerName}’s shelf, with its rating, review and reading history. You can undo this right
+          afterward, but not later.
+        </Text>
         <FocusKeepingButton
           ref={removeButton}
           type="button"
@@ -105,7 +109,8 @@ export default function RemoveFromShelf({
         </FocusKeepingButton>
         {confirming && (
           <Question
-            question={`Remove “${title}” from ${readerName}’s shelf? Its rating, review and reading history go too. You can undo this right afterward, but not later.`}
+            question={`Remove “${title}” from ${readerName}’s shelf?`}
+            describedBy={warningId}
             yes="Yes, remove it"
             no="Keep it"
             busy={busy}
