@@ -158,8 +158,8 @@ describe('BookPage', () => {
   describe('rating', () => {
     it('rates the book and shows the stars, then clears them', async () => {
       const api = renderAt(PATH, {
-        BookPage: bookPage(),
-        RateBook: [reply('rateBook', { rating: 4 }), reply('rateBook', { rating: null })],
+        BookPage: bookPage({ shelf: 'READ' }),
+        RateBook: [reply('rateBook', { shelf: 'READ', rating: 4 }), reply('rateBook', { shelf: 'READ' })],
       });
       const user = userEvent.setup();
       await screen.findByRole('heading', { name: 'Dog Man' });
@@ -257,8 +257,8 @@ describe('BookPage', () => {
 
     it('stop showing an earlier failure once the next one works', async () => {
       renderAt(PATH, {
-        BookPage: bookPage(),
-        RateBook: [failure('Shelf entry not found'), reply('rateBook', { rating: 5 })],
+        BookPage: bookPage({ shelf: 'READ' }),
+        RateBook: [failure('Shelf entry not found'), reply('rateBook', { shelf: 'READ', rating: 5 })],
       });
       const user = userEvent.setup();
       await screen.findByRole('heading', { name: 'Dog Man' });
@@ -356,7 +356,10 @@ describe('BookPage', () => {
     });
 
     it('keeps what was typed when saving fails, and says why', async () => {
-      renderAt(PATH, { BookPage: bookPage(), ReviewBook: failure('Review must be at most 5000 characters') });
+      renderAt(PATH, {
+        BookPage: bookPage({ shelf: 'READ' }),
+        ReviewBook: failure('Review must be at most 5000 characters'),
+      });
       const user = userEvent.setup();
       await user.type(await screen.findByLabelText(/what did you think/i), 'Good');
       await user.click(screen.getByRole('button', { name: 'Save review' }));
@@ -404,7 +407,10 @@ describe('BookPage', () => {
     const settled = () => screen.findByText('Review saved');
 
     it('keeps focus on the button after a save from the keyboard', async () => {
-      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: savedAs('Good') });
+      const { user, box, save } = await open({
+        BookPage: bookPage({ shelf: 'READ' }),
+        ReviewBook: reply('reviewBook', { shelf: 'READ', review: 'Good' }),
+      });
       await user.type(box, 'Good');
       await user.tab();
       await user.keyboard('{Enter}');
@@ -509,7 +515,10 @@ describe('BookPage', () => {
     });
 
     it('says why a save was refused inside its own panel, keeping focus in place', async () => {
-      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: failure('Too long') });
+      const { user, box, save } = await open({
+        BookPage: bookPage({ shelf: 'READ' }),
+        ReviewBook: failure('Too long'),
+      });
       await user.type(box, 'Good');
       await user.click(save);
       const panel = within(screen.getByRole('region', { name: 'Review' }));
@@ -520,7 +529,10 @@ describe('BookPage', () => {
 
     it('scrolls a refusal onto the screen, no further than needed', async () => {
       const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
-      const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: failure('Too long') });
+      const { user, box, save } = await open({
+        BookPage: bookPage({ shelf: 'READ' }),
+        ReviewBook: failure('Too long'),
+      });
       await user.type(box, 'Good');
       await user.click(save);
       const alert = await screen.findByRole('alert');
@@ -531,8 +543,8 @@ describe('BookPage', () => {
 
     it('drops the refusal on the next try', async () => {
       const { user, box, save } = await open({
-        BookPage: bookPage(),
-        ReviewBook: [failure('Too long'), savedAs('Good')],
+        BookPage: bookPage({ shelf: 'READ' }),
+        ReviewBook: [failure('Too long'), reply('reviewBook', { shelf: 'READ', review: 'Good' })],
       });
       await user.type(box, 'Good');
       await user.click(save);
@@ -670,13 +682,16 @@ describe('BookPage', () => {
 
       it('compares with a review that is still on its way', async () => {
         const saving = held();
-        const { user, box, save } = await open({ BookPage: bookPage(), ReviewBook: saving.handler });
+        const { user, box, save } = await open({
+          BookPage: bookPage({ shelf: 'READ' }),
+          ReviewBook: saving.handler,
+        });
         await write(user, box, LONG);
         await user.click(save);
         await write(user, box, 'Short');
         await user.click(save);
         expect(screen.getByRole('group', { name: SHORTEN })).toBeTruthy();
-        await act(async () => saving.release(savedAs(LONG)));
+        await act(async () => saving.release(reply('reviewBook', { shelf: 'READ', review: LONG })));
         await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
         expect(screen.getByRole('group', { name: SHORTEN })).toBeTruthy();
       });
@@ -818,10 +833,191 @@ describe('BookPage', () => {
     expect(inOrder.slice(1).map((later, index) => follows(inOrder[index]!, later))).not.toContain(false);
   });
 
+  describe('the rating and review panels', () => {
+    const panel = (name: string) => screen.queryByRole('region', { name });
+    const panels = () => ({ rating: panel('Rating') !== null, review: panel('Review') !== null });
+    const both = { rating: true, review: true };
+    const neither = { rating: false, review: false };
+    const columnOf = (name: string) => panel(name)!.closest('.book-column');
+    const moveButton = (name: string) => within(panel('Move to')!).getByRole('button', { name });
+    const reviewBox = () => screen.getByLabelText(/what did you think/i) as HTMLTextAreaElement;
+    const sharesMoveColumn = () => columnOf('Rating') === columnOf('Move to');
+
+    const open = async (entry: Record<string, unknown> = {}, handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const api = renderAt(PATH, {
+        BookPage: ({ bookId }: Record<string, unknown>) =>
+          bookId === 'b-2' ? bookPage({ id: 'e-2' }, { id: 'b-2', title: 'Cat Kid' }) : bookPage(entry),
+        ...handlers,
+      });
+      await screen.findByRole('heading', { name: 'Dog Man' });
+      return { api, user: userEvent.setup() };
+    };
+    const refresh = (api: ReturnType<typeof renderAt>) =>
+      act(() =>
+        api.client.query({
+          query: BookPageDocument,
+          variables: { id: 'p-2', bookId: 'b-1' },
+          fetchPolicy: 'network-only',
+        }),
+      );
+    const startHandlers = {
+      EntryBeforeMove: bookPage(),
+      AddToShelf: reply('addToShelf', { shelf: 'CURRENTLY_READING' }),
+      UndoMove: reply('undoMove'),
+    };
+    const start = async (handlers: Parameters<typeof fakeApi>[0] = startHandlers) => {
+      const page = await open({}, handlers);
+      await page.user.click(screen.getByRole('button', { name: 'Start reading' }));
+      await screen.findByRole('heading', { name: 'Progress' });
+      return page;
+    };
+    const openAgain = async (api: ReturnType<typeof renderAt>) => {
+      await act(() => api.router.navigate('/p/p-2/book/b-2'));
+      await screen.findByRole('heading', { name: 'Cat Kid' });
+      await act(() => api.router.navigate(PATH));
+      await screen.findByRole('heading', { name: 'Dog Man' });
+    };
+
+    it('are both left out on a “Want to read” book with nothing saved, which is sent nothing', async () => {
+      const { api } = await open();
+      expect(panels()).toEqual(neither);
+      expect(names(api)).toEqual(['BookPage']);
+    });
+
+    it.each([
+      ['a rating', { rating: 4 }, { rating: true, review: false }],
+      ['a review', { review: 'Fun' }, { rating: false, review: true }],
+    ])('show only the one for %s on a “Want to read” book', async (_saved, entry, shown) => {
+      await open(entry);
+      expect(panels()).toEqual(shown);
+      expect(columnOf(shown.rating ? 'Rating' : 'Review')).not.toBe(columnOf('Move to'));
+    });
+
+    it.each(['CURRENTLY_READING', 'READ'])('are both there on a %s book with nothing saved', async (shelf) => {
+      await open({ shelf });
+      expect(panels()).toEqual(both);
+    });
+
+    it('both appear when the book is started, beside “Move to” and below Progress', async () => {
+      await start();
+      expect(panels()).toEqual(both);
+      expect(columnOf('Progress')).toBe(columnOf('Move to'));
+      expect(sharesMoveColumn()).toBe(false);
+      expect(columnOf('Move to')!.compareDocumentPosition(columnOf('Rating')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('stay when the start is undone', async () => {
+      const { user } = await start();
+      await user.click(await screen.findByRole('button', { name: 'Undo' }));
+      await screen.findByText(/^Move undone\./);
+      expect(panel('Progress')).toBeNull();
+      expect(panels()).toEqual(both);
+    });
+
+    it('keep a half-typed review when the book is moved back to “Want to read”', async () => {
+      const { user } = await open(
+        { shelf: 'CURRENTLY_READING' },
+        { AddToShelf: reply('addToShelf', { shelf: 'TO_READ' }) },
+      );
+      const box = reviewBox();
+      await user.type(box, 'So far so');
+      await user.click(moveButton('Want to read'));
+      await screen.findByRole('button', { name: 'Start reading' });
+      expect(panels()).toEqual(both);
+      expect(reviewBox()).toBe(box);
+      expect(box.value).toBe('So far so');
+    });
+
+    it('keep the rating panel once its rating is cleared on a “Want to read” book', async () => {
+      const { user } = await open({ rating: 4 }, { RateBook: reply('rateBook') });
+      await user.click(screen.getByRole('button', { name: 'Clear rating' }));
+      await screen.findByText('Rating cleared');
+      expect(panels()).toEqual({ rating: true, review: false });
+    });
+
+    it('are not shown by a refused move, which leaves “Move to” where it was', async () => {
+      const { user } = await open({}, { AddToShelf: failure('Not that book') });
+      const column = columnOf('Move to');
+      await user.click(screen.getByRole('button', { name: 'Start reading' }));
+      await screen.findByRole('alert');
+      expect(panels()).toEqual(neither);
+      expect(columnOf('Move to')).toBe(column);
+    });
+
+    it('appear for a newer answer, leaving “Move to” and its focus and open question as they were', async () => {
+      const { api, user } = await open({}, { BookPage: [bookPage(), bookPage({ rating: 3 })] });
+      const read = moveButton('Read');
+      const column = columnOf('Move to');
+      await user.click(read);
+      const focused = document.activeElement;
+      await refresh(api);
+      await screen.findByText('3 out of 5 stars');
+      expect(panels()).toEqual({ rating: true, review: false });
+      expect(moveButton('Read')).toBe(read);
+      expect(columnOf('Move to')).toBe(column);
+      expect(sharesMoveColumn()).toBe(false);
+      expect(screen.getByRole('group', { name: 'When did you finish it?' })).toBeTruthy();
+      expect(document.activeElement).toBe(focused);
+    });
+
+    it('appear on a move to Read without remounting “Move to” or losing focus in it', async () => {
+      const { user } = await open({}, { AddToShelf: reply('addToShelf', { shelf: 'READ' }) });
+      const buttons = screen.getByRole('group', { name: 'Move to' });
+      await user.click(moveButton('Read'));
+      await user.click(screen.getByRole('button', { name: 'A while ago' }));
+      await screen.findByRole('region', { name: 'Review' });
+      expect(screen.getByRole('group', { name: 'Move to' })).toBe(buttons);
+      expect(document.activeElement).toBe(buttons);
+      expect(sharesMoveColumn()).toBe(false);
+    });
+
+    it('keep the “Move to” button and the focus where they were across a move', async () => {
+      const { user } = await open(
+        { shelf: 'READ' },
+        { AddToShelf: reply('addToShelf', { shelf: 'CURRENTLY_READING' }) },
+      );
+      const button = moveButton('Want to read');
+      const buttons = screen.getByRole('group', { name: 'Move to' });
+      await user.click(moveButton('Reading now'));
+      await user.click(screen.getByRole('button', { name: 'Move it' }));
+      await screen.findByRole('heading', { name: 'Progress' });
+      expect(moveButton('Want to read')).toBe(button);
+      expect(document.activeElement).toBe(buttons);
+    });
+
+    it('are hidden again when the page is opened after a move back with nothing saved', async () => {
+      const { api, user } = await start({
+        ...startHandlers,
+        AddToShelf: [reply('addToShelf', { shelf: 'CURRENTLY_READING' }), reply('addToShelf', { shelf: 'TO_READ' })],
+      });
+      await user.click(moveButton('Want to read'));
+      await screen.findByRole('button', { name: 'Start reading' });
+      expect(panels()).toEqual(both);
+      await openAgain(api);
+      expect(panels()).toEqual(neither);
+    });
+
+    it('are back in the first column when a started book’s page is opened again', async () => {
+      let shelf = 'TO_READ';
+      const { api } = await start({
+        ...startHandlers,
+        BookPage: ({ bookId }: Record<string, unknown>) =>
+          bookId === 'b-2' ? bookPage({ id: 'e-2' }, { id: 'b-2', title: 'Cat Kid' }) : bookPage({ shelf }),
+        AddToShelf: () => {
+          shelf = 'CURRENTLY_READING';
+          return startHandlers.AddToShelf;
+        },
+      });
+      await openAgain(api);
+      expect(columnOf('Rating')).toBe(columnOf('Progress'));
+      expect(sharesMoveColumn()).toBe(false);
+    });
+  });
+
   describe('starting a book', () => {
     const started = reply('addToShelf', { shelf: 'CURRENTLY_READING' });
-    const start = async (saved: unknown) => {
-      const api = renderAt(PATH, { BookPage: bookPage(), AddToShelf: saved });
+    const start = async (saved: unknown, entry: Record<string, unknown> = {}) => {
+      const api = renderAt(PATH, { BookPage: bookPage(entry), AddToShelf: saved });
       const user = userEvent.setup();
       const button = await screen.findByRole('button', { name: 'Start reading' });
       await user.click(button);
@@ -844,7 +1040,8 @@ describe('BookPage', () => {
 
     it('leaves focus with someone who has moved on while it saves', async () => {
       let release: (value: unknown) => void = () => {};
-      const { user } = await start(() => new Promise((resolve) => (release = resolve)));
+      // A saved review, so that there is a box to move to before the book is started.
+      const { user } = await start(() => new Promise((resolve) => (release = resolve)), { review: 'Fun' });
       const box = screen.getByLabelText(/what did you think/i);
       await user.click(box);
       release(started);

@@ -691,6 +691,23 @@ function Move({
   );
 }
 
+function useOnceTrue(now: boolean) {
+  const [wasTrue, setWasTrue] = useState(false);
+  if (now && !wasTrue) setWasTrue(true);
+  return now || wasTrue;
+}
+
+// Latched, so that nothing is taken from a reader who is on the page.
+function useRatingAndReview(entry: BookPageEntry | null | undefined) {
+  const begun = Boolean(entry && entry.shelf !== 'TO_READ');
+  const rating = useOnceTrue(begun || Boolean(entry?.rating));
+  const review = useOnceTrue(begun || Boolean(entry?.review));
+  // Set by the first entry only: a "Move to" that changed columns would jump from under the reader.
+  const [moveFirst, setMoveFirst] = useState<boolean | null>(null);
+  if (entry && moveFirst === null) setMoveFirst(!rating && !review);
+  return { rating, review, moveFirst };
+}
+
 /** A reader's copy of one book: where it is on their shelves, and everything they can change about it. */
 export default function BookPage() {
   const { profileId = '', bookId = '' } = useParams();
@@ -721,6 +738,7 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   const undo = useUndo(profileId, run);
   const readsList = useRef<HTMLUListElement>(null);
   const moveHeading = useRef<HTMLHeadingElement>(null);
+  const shown = useRatingAndReview(data?.profile?.entry);
 
   // An effect, because the finishing panel is only surely gone once React has rendered.
   useEffect(() => {
@@ -902,6 +920,61 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
   );
   const undoingFromCard = confirmation?.place === 'card' && (undo.undoing || Boolean(undo.undone ?? undo.problem));
 
+  const ratingAndReview = (
+    <>
+      {shown.rating && <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />}
+      {shown.review && <Review key={`review-${entry.id}`} entry={entry} inTurn={inTurn} />}
+    </>
+  );
+  const moveReadsAndDates = (
+    <>
+      <Move
+        key={`move-${entry.id}`}
+        entry={entry}
+        move={move}
+        readAgain={readAgain}
+        showReads={() => focusBelowHeader(readsList.current)}
+        headingRef={moveHeading}
+        busy={busy}
+        answered={answered}
+        confirmation={confirmationAt('panel')}
+        undo={undoAt('panel')}
+        onMoved={(shelf) => confirm('panel', shelf)}
+        onAsk={dropSettledConfirmation}
+      />
+      {/* After "Move to", so that moving a book to Read does not push that panel down. */}
+      <ReadsPanel
+        key={`reads-${entry.id}`}
+        entry={entry}
+        profileId={profileId}
+        edit={edit}
+        busy={busy}
+        answered={answered}
+        listRef={readsList}
+        onReadsChanging={closeCardInPlace}
+        onPanelGone={() => {
+          if (document.activeElement === document.body) focusBelowHeader(moveHeading.current);
+        }}
+      />
+      {/* Keyed by the shelf too, so that nothing typed for a field that was hidden comes back. */}
+      {entry.shelf !== 'TO_READ' && !readSeveralTimes && (
+        <EditDates
+          key={`dates-${entry.id}-${entry.shelf}`}
+          entry={entry}
+          profileId={profileId}
+          edit={edit}
+          busy={busy}
+          onFinishDateSaved={closeCardInPlace}
+        />
+      )}
+    </>
+  );
+  // Each group keeps its place in the tree for the whole visit, so no panel is ever remounted.
+  const [firstColumn, secondColumn] = shown.moveFirst
+    ? [moveReadsAndDates, ratingAndReview]
+    : [ratingAndReview, moveReadsAndDates];
+  const twoColumns = shown.rating || shown.review;
+
   return (
     <Flex direction="column" gap="5">
       {error && <ErrorAlert error={error} onRetry={refetch} />}
@@ -999,56 +1072,20 @@ function Book({ profileId, bookId }: { profileId: string; bookId: string }) {
             )}
           </div>
         )}
-        <Grid columns={{ initial: '1', md: 'minmax(0, 2fr) minmax(0, 1fr)' }} gap="4">
+        <Grid columns={twoColumns ? { initial: '1', md: 'minmax(0, 2fr) minmax(0, 1fr)' } : '1'} gap="4">
           <Flex direction="column" gap="4" className="book-column">
             {entry.shelf === 'CURRENTLY_READING' && (
               <Progress key={`progress-${entry.id}`} entry={entry} inTurn={inTurn} headingRef={focusStartedProgress} />
             )}
             {entry.shelf === 'CURRENTLY_READING' && <Finish key={`finish-${entry.id}`} finish={finish} busy={busy} />}
-            <Rating key={`rating-${entry.id}`} entry={entry} inTurn={inTurn} />
-            <Review key={`review-${entry.id}`} entry={entry} inTurn={inTurn} />
+            {firstColumn}
           </Flex>
-          <Flex direction="column" gap="4" className="book-column">
-            <Move
-              key={`move-${entry.id}`}
-              entry={entry}
-              move={move}
-              readAgain={readAgain}
-              showReads={() => focusBelowHeader(readsList.current)}
-              headingRef={moveHeading}
-              busy={busy}
-              answered={answered}
-              confirmation={confirmationAt('panel')}
-              undo={undoAt('panel')}
-              onMoved={(shelf) => confirm('panel', shelf)}
-              onAsk={dropSettledConfirmation}
-            />
-            {/* After "Move to", so that moving a book to Read does not push that panel down. */}
-            <ReadsPanel
-              key={`reads-${entry.id}`}
-              entry={entry}
-              profileId={profileId}
-              edit={edit}
-              busy={busy}
-              answered={answered}
-              listRef={readsList}
-              onReadsChanging={closeCardInPlace}
-              onPanelGone={() => {
-                if (document.activeElement === document.body) focusBelowHeader(moveHeading.current);
-              }}
-            />
-            {/* Keyed by the shelf too, so that nothing typed for a field that was hidden comes back. */}
-            {entry.shelf !== 'TO_READ' && !readSeveralTimes && (
-              <EditDates
-                key={`dates-${entry.id}-${entry.shelf}`}
-                entry={entry}
-                profileId={profileId}
-                edit={edit}
-                busy={busy}
-                onFinishDateSaved={closeCardInPlace}
-              />
-            )}
-          </Flex>
+          {/* Left out while empty, or a phone gets a gap after the first column. */}
+          {twoColumns && (
+            <Flex direction="column" gap="4" className="book-column">
+              {secondColumn}
+            </Flex>
+          )}
         </Grid>
       </Flex>
 
