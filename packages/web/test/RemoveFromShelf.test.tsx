@@ -91,24 +91,34 @@ const unlockReply = {
 const PATH = '/p/p-2/book/b-1';
 
 const card = async () => within(await screen.findByRole('region', { name: 'Remove from shelf' }));
+const lockedLine = async () => (await screen.findByText(/To take this book off the shelf/)).closest('p')!;
+const settingsLink = async () => within(await lockedLine()).getByRole('link', { name: 'Settings' });
 const operations = (r: ReturnType<typeof renderAt>) =>
   r.api.calls.map((c) => c.operationName).filter((n) => n !== 'RenewParentUnlock');
 
 describe('removing a book from a shelf', () => {
   describe('while the app is locked', () => {
-    it('has no PIN box, says a parent can unlock in Settings, and offers nothing to remove', async () => {
+    it('is one line that links to Settings, with no panel, button or PIN box', async () => {
       renderAt(PATH, { BookPage: bookPage(entry()) });
-      const c = await card();
-      expect(c.queryByLabelText('Parent PIN')).toBeNull();
-      expect(c.getByText(/Only a parent can take a book off a shelf/)).toBeTruthy();
-      expect(c.getByRole('link', { name: 'Go to Settings' }).getAttribute('href')).toBe('/settings');
-      expect(c.queryByRole('button', { name: 'Remove from shelf' })).toBeNull();
+      expect((await lockedLine()).textContent).toBe(
+        'To take this book off the shelf, a parent unlocks Settings first, then comes back here.',
+      );
+      expect((await settingsLink()).getAttribute('href')).toBe('/settings');
+      expect(screen.queryByRole('region', { name: 'Remove from shelf' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Remove from shelf' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Remove from shelf' })).toBeNull();
+      expect(screen.queryByLabelText('Parent PIN')).toBeNull();
+    });
+
+    it('leaves the focus alone when the page opens', async () => {
+      renderAt(PATH, { BookPage: bookPage(entry()) });
+      expect(document.activeElement).not.toBe(await settingsLink());
     });
 
     it('lets a parent unlock in Settings and come back to remove the book', async () => {
       const r = renderAt(PATH, { BookPage: bookPage(entry()), UnlockParent: unlockReply });
       const user = userEvent.setup();
-      await user.click((await card()).getByRole('link', { name: 'Go to Settings' }));
+      await user.click(await settingsLink());
       await user.type(await screen.findByLabelText('Parent PIN'), '1234');
       await user.click(screen.getByRole('button', { name: 'Unlock' }));
       await waitFor(() => expect(screen.queryByLabelText('Parent PIN')).toBeNull());
@@ -119,6 +129,15 @@ describe('removing a book from a shelf', () => {
   });
 
   describe('once unlocked', () => {
+    it('is a panel that says what goes with the book, and has no line about unlocking', async () => {
+      renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
+      const c = await card();
+      expect(c.getByRole('heading', { name: 'Remove from shelf' })).toBeTruthy();
+      expect(c.getByText(/with its rating, review and reading history/)).toBeTruthy();
+      expect(c.getByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
+      expect(screen.queryByText(/To take this book off the shelf/)).toBeNull();
+    });
+
     it('asks before it removes anything, naming the book and the reader, and sends nothing yet', async () => {
       const r = renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
       const user = userEvent.setup();
@@ -141,8 +160,8 @@ describe('removing a book from a shelf', () => {
       expect(operations(r)).toEqual(['BookPage']);
     });
 
-    const openUnlocked = async () => {
-      const r = renderAt(PATH, { BookPage: bookPage(entry()) }, { unlocked: true });
+    const openUnlocked = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const r = renderAt(PATH, { BookPage: bookPage(entry()), ...handlers }, { unlocked: true });
       const c = await card();
       const opener = await c.findByRole('button', { name: 'Remove from shelf' });
       return { r, c, opener, user: userEvent.setup() };
@@ -339,16 +358,72 @@ describe('removing a book from a shelf', () => {
       await user.click(await c.findByRole('button', { name: 'Remove from shelf' }));
       expect(c.getByText(/but not later/)).toBeTruthy();
       act(() => r.session.set(null));
-      expect(await c.findByRole('link', { name: 'Go to Settings' })).toBeTruthy();
-      expect(c.queryByText(/but not later/)).toBeNull();
+      expect(await settingsLink()).toBeTruthy();
+      expect(screen.queryByText(/but not later/)).toBeNull();
       act(() => r.session.set({ token: 'parent', expiresAt: future() }));
-      expect(await c.findByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
-      expect(c.queryByText(/but not later/)).toBeNull();
+      expect(await (await card()).findByRole('button', { name: 'Remove from shelf' })).toBeTruthy();
+      expect(screen.queryByText(/but not later/)).toBeNull();
+    });
+
+    it('moves the focus to the Settings link, without scrolling, if the unlock runs out while it is in the panel', async () => {
+      const { r, opener, user } = await openUnlocked();
+      await user.click(opener);
+      const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+      act(() => r.session.set(null));
+      const link = await settingsLink();
+      expect(document.activeElement).toBe(link);
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+      focus.mockRestore();
+    });
+
+    it('leaves the focus where it is if the unlock runs out while it is outside the panel', async () => {
+      const { r } = await openUnlocked();
+      const elsewhere = screen.getByRole('link', { name: 'Back to the shelves' });
+      elsewhere.focus();
+      act(() => r.session.set(null));
+      await lockedLine();
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
+    it('does not take the focus if the unlock runs out while nothing has it', async () => {
+      const { r } = await openUnlocked();
+      (document.activeElement as HTMLElement).blur();
+      act(() => r.session.set(null));
+      await lockedLine();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    const refusedAsUnlockRanOut = async () => {
+      let answer: (value: unknown) => void = () => {};
+      const held = new Promise((resolve) => (answer = resolve));
+      const { r, c, opener, user } = await openUnlocked({ RemoveFromShelf: () => held });
+      await user.click(opener);
+      await user.click(c.getByRole('button', { name: 'Yes, remove it' }));
+      const refuse = () => act(async () => answer(failure('Not authorized', 'FORBIDDEN')));
+      const lock = () => act(() => r.session.set(null));
+      return { refuse, lock };
+    };
+
+    it('shows the refusal with the line when the unlock ends before the answer', async () => {
+      const { refuse, lock } = await refusedAsUnlockRanOut();
+      lock();
+      await refuse();
+      expect((await screen.findByRole('alert')).textContent).toBe('Not authorized');
+      expect(document.activeElement).toBe(await settingsLink());
+    });
+
+    it('keeps the refusal with the line when the unlock ends after the answer', async () => {
+      const { refuse, lock } = await refusedAsUnlockRanOut();
+      await refuse();
+      await screen.findByRole('alert');
+      lock();
+      expect(screen.getByRole('alert').textContent).toBe('Not authorized');
+      expect(document.activeElement).toBe(await settingsLink());
     });
   });
 
   it('is on the page for a book on any shelf', async () => {
     renderAt(PATH, { BookPage: bookPage(entry('e-1', { shelf: 'READ', dateRead: '2026-02-14' })) });
-    expect(await (await card()).findByText(/Only a parent can take a book off a shelf/)).toBeTruthy();
+    expect(await settingsLink()).toBeTruthy();
   });
 });
