@@ -93,7 +93,7 @@ body {
 
 /* So that "Remove from shelf" can be mid-screen, and its question opens without a scroll. */
 main:has(#remove-heading) {
-  padding-bottom: calc(50vh - 6rem);
+  padding-bottom: calc(50vh - 3rem);
 }
 
 /* So that the focus ring does not touch the words and buttons inside it. */
@@ -615,6 +615,16 @@ input[type='checkbox'] {
 }
 .year[open] > summary {
   margin-bottom: var(--space-2);
+}
+
+/* Its tap area borrows from the space above and below, so two in a row touch without overlapping. */
+.back-link {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  margin-block: calc(-1 * var(--space-3));
 }
 
 /* A box that holds a single message in the middle of the screen: sign in, parents only. */

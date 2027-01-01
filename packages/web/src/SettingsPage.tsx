@@ -1,7 +1,7 @@
-import { Button, Flex, Text } from '@radix-ui/themes';
+import { Flex, Text } from '@radix-ui/themes';
 import { useAuth } from 'react-oidc-context';
-import { Link } from 'react-router';
 import AdultsSection from './AdultsSection.tsx';
+import BackLink from './BackLink.tsx';
 import ExportSection from './ExportSection.tsx';
 import GoalsSection from './GoalsSection.tsx';
 import JoinRequestsSection from './JoinRequestsSection.tsx';
@@ -15,6 +15,7 @@ export default function SettingsPage() {
   const email = useAuth().user?.profile.email;
   return (
     <Flex direction="column" gap="5">
+      <BackLink to="/">Back to who’s reading</BackLink>
       <ParentGate>
         <Flex direction="column" gap="1">
           <PageHeading titleParts={['Settings']} size={{ initial: '7', sm: '8' }}>
@@ -33,11 +34,6 @@ export default function SettingsPage() {
         <TimezoneSection />
         <ExportSection />
       </ParentGate>
-      <Flex>
-        <Button asChild variant="ghost" color="gray">
-          <Link to="/">Back to who’s reading</Link>
-        </Button>
-      </Flex>
     </Flex>
   );
 }
