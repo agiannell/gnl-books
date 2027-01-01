@@ -11,6 +11,7 @@ import {
   addToShelf,
   DateInFutureError,
   finishEntry,
+  getFamilyToday,
   listShelf,
   logProgress,
   ProgressRejectedError,
@@ -171,7 +172,7 @@ describe.skipIf(!endpoint && !localUrl)('undoing a move (live)', () => {
 
   it('takes the finish off the goal’s count', async () => {
     const f = await startedAt(40);
-    const year = new Date().getUTCFullYear();
+    const year = Number((await getFamilyToday(db, f.familyId)).slice(0, 4));
     await setGoal(db, f.familyId, f.kidId, year, 5);
     const before = await current(f);
     const after = await moveTo(f, 'read');
