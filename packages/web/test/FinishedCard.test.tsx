@@ -368,6 +368,7 @@ describe('the card for a finished book', () => {
       ['the date', { FinishDay: [never, finishDay()] }],
       ['the goal', { FinishGoal: never }],
       ['both', { FinishDay: [never, finishDay()], FinishGoal: never }],
+      ['Want to read', { NextBooks: never }],
     ])('sends the save after a second when %s never answers', async (_which, handlers) => {
       const { api } = await press(handlers);
       await wait(999);
@@ -416,6 +417,21 @@ describe('the card for a finished book', () => {
       noCard();
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Dog Man' }));
       expect(isOn(panel('Move to').getByRole('button', { name: 'Want to read' }))).toBe(true);
+    });
+
+    it('opens the card with no next books when Want to read never answers', async () => {
+      await press({ NextBooks: never });
+      await wait(1000);
+      const card = within(screen.getByRole('heading', { name: /you finished/i }).closest('section')!);
+      expect(card.queryByRole('list')).toBeNull();
+      expect(card.queryByRole('link', { name: 'Find a book' })).toBeNull();
+    });
+
+    it('adds no next books to the card when they answer too late', async () => {
+      await press({ NextBooks: after(1500, nextBooks(waiting('2', 'Second'))) });
+      await wait(2000);
+      expect(screen.getByRole('heading', { name: /you finished/i })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /start reading second/i })).toBeNull();
     });
 
     it('saves a press once', async () => {
@@ -509,15 +525,63 @@ describe('the card for a finished book', () => {
   describe('stars', () => {
     const rated = { data: { rateBook: saved({ rating: 4 }) } };
 
-    it('saves a rating and shows it in the card and the Rating panel', async () => {
+    const ratingPanel = () => screen.queryByRole('region', { name: 'Rating' });
+
+    it('saves a rating and shows it in the card', async () => {
       const { user } = await finished({ RateBook: rated });
       const stars = await card();
       await user.click(stars.getByRole('button', { name: '4 stars' }));
       await waitFor(() =>
         expect(stars.getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true'),
       );
-      expect(panel('Rating').getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true');
       expect(document.activeElement).toBe(stars.getByRole('button', { name: '4 stars' }));
+    });
+
+    it('are the only set on the page while the card asks', async () => {
+      await finished();
+      expect(screen.getAllByRole('button', { name: '4 stars' })).toHaveLength(1);
+      expect(ratingPanel()).toBeNull();
+    });
+
+    it('come back in the Rating panel, with the rating given, when the card closes', async () => {
+      const { user } = await finished({ RateBook: rated });
+      const stars = await card();
+      await user.click(stars.getByRole('button', { name: '4 stars' }));
+      await stars.findByText('Rating saved');
+      await user.click(stars.getByRole('button', { name: 'Close' }));
+      expect(panel('Rating').getByRole('button', { name: '4 stars' }).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('come back in the Rating panel when the book is moved off Read', async () => {
+      const { user } = await finished({ AddToShelf: moving({ shelf: 'TO_READ', dateRead: null }) });
+      await moveBack(user, 'Want to read');
+      await waitFor(noCard);
+      expect(ratingPanel()).toBeTruthy();
+    });
+
+    it('come back in the Rating panel when a finish date closes the card', async () => {
+      const { user } = await finished({ SetReadDates: { data: { setReadDates: saved({ dateRead: null }) } } });
+      const group = within(panel('Edit dates').getByRole('group', { name: 'Finish date' }));
+      await user.click(group.getByRole('button', { name: 'I don’t remember' }));
+      await user.click(panel('Edit dates').getByRole('button', { name: 'Clear it' }));
+      await waitFor(noCard);
+      expect(ratingPanel()).toBeTruthy();
+    });
+
+    it('stay out of the Rating panel while a refused finish date leaves the card', async () => {
+      const { user } = await finished({ SetReadDates: refused });
+      const group = within(panel('Edit dates').getByRole('group', { name: 'Finish date' }));
+      await user.click(group.getByRole('button', { name: 'I don’t remember' }));
+      await user.click(panel('Edit dates').getByRole('button', { name: 'Clear it' }));
+      await panel('Edit dates').findByRole('alert');
+      expect(ratingPanel()).toBeNull();
+    });
+
+    it('leave the other panels as they were while the Rating panel is away', async () => {
+      const { user } = await finished();
+      const review = screen.getByRole('region', { name: 'Review' });
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.getByRole('region', { name: 'Review' })).toBe(review);
     });
 
     it('says in the card why a rating was refused', async () => {
@@ -527,9 +591,10 @@ describe('the card for a finished book', () => {
       expect((await stars.findByRole('alert')).textContent).toContain('Not that day');
     });
 
-    it('are not offered for a book that already has a rating', async () => {
+    it('are not offered for a book that already has a rating, which keeps the Rating panel', async () => {
       await finished({}, { rating: 3 });
       expect((await card()).queryByRole('button', { name: '4 stars' })).toBeNull();
+      expect(panel('Rating').getByRole('button', { name: '3 stars' }).getAttribute('aria-pressed')).toBe('true');
     });
   });
 
@@ -547,36 +612,48 @@ describe('the card for a finished book', () => {
       ]);
     });
 
-    it('asks for Want to read only once the card opens', async () => {
+    it('asks for Want to read at the press, before the save', async () => {
       const page = renderAt(PATH, { BookPage: bookPage(), NextBooks: nextBooks(...four), FinishBook: finishing() });
       await screen.findByRole('button', { name: 'I finished it' });
       expect(sent(page.api, 'NextBooks')).toHaveLength(0);
       await finishIt(page.user);
       await screen.findByRole('button', { name: 'Start reading Second' });
-      expect(page.api.variables[page.api.calls.findIndex((call) => call.operationName === 'NextBooks')]).toEqual({
-        id: 'p-2',
-      });
+      const names = page.api.calls.map((call) => call.operationName);
+      expect(names.indexOf('NextBooks')).toBeLessThan(names.indexOf('FinishBook'));
+      expect(page.api.variables[names.indexOf('NextBooks')]).toEqual({ id: 'p-2' });
     });
 
-    it('shows the card without waiting for the next books, and offers nothing meanwhile', async () => {
-      await finished({ NextBooks: never });
+    it.each([1, 2, 3])('offers all %i when Want to read has no more', async (count) => {
+      await finished({}, {}, four.slice(0, count));
+      expect((await card()).getAllByRole('button', { name: /start reading/i })).toHaveLength(count);
+    });
+
+    it('never offers the book just finished, and still offers three others', async () => {
+      await finished({}, {}, [waiting('1', 'Dog Man'), ...four]);
+      const buttons = (await card()).getAllByRole('button', { name: /start reading/i });
+      expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+        'Start reading Second',
+        'Start reading Third',
+        'Start reading Fourth',
+      ]);
+    });
+
+    it('offers “Find a book” when only the book just finished was waiting', async () => {
+      await finished({}, {}, [waiting('1', 'Dog Man')]);
       const shown = await card();
-      expect(shown.getByRole('button', { name: '1 star' })).toBeTruthy();
+      expect(shown.getByRole('link', { name: 'Find a book' })).toBeTruthy();
       expect(shown.queryByRole('button', { name: /start reading/i })).toBeNull();
-      expect(shown.queryByRole('link', { name: 'Find a book' })).toBeNull();
-    });
-
-    it('keeps a place for them before they arrive', async () => {
-      await finished({ NextBooks: never });
-      const place = (await heading()).closest('section')!.querySelector('.next-books')!;
-      expect(place.childElementCount).toBe(0);
     });
 
     it('offers neither books nor “Find a book” when they cannot be read, and the card still works', async () => {
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
       const { user } = await finished({ NextBooks: refused, RateBook: { data: { rateBook: saved({ rating: 4 }) } } });
       const shown = await card();
-      await waitFor(() => expect(logged).toHaveBeenCalled());
+      expect(logged).toHaveBeenCalledWith(
+        'Could not read Want to read, so the card suggests no next book',
+        expect.anything(),
+      );
+      expect(shown.queryByRole('list')).toBeNull();
       expect(shown.queryByRole('button', { name: /start reading/i })).toBeNull();
       expect(shown.queryByRole('link', { name: 'Find a book' })).toBeNull();
       expect(shown.queryByRole('alert')).toBeNull();
