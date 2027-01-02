@@ -1,5 +1,5 @@
-import { LockClosedIcon, LockOpen1Icon } from '@radix-ui/react-icons';
-import { Button, Card, Flex, Text } from '@radix-ui/themes';
+import { LockClosedIcon } from '@radix-ui/react-icons';
+import { Card, Flex, Text } from '@radix-ui/themes';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { focusWithoutRing } from './focus.ts';
 import PageHeading from './PageHeading.tsx';
@@ -12,7 +12,7 @@ import PinForm from './PinForm.tsx';
  * (the API checks it too), so it asks again whenever the unlock runs out.
  */
 export default function ParentGate({ children }: { children: ReactNode }) {
-  const { unlocked, lock } = useParentSession();
+  const { unlocked } = useParentSession();
   const shown = useRef<HTMLDivElement>(null);
   const wasUnlocked = useRef(unlocked);
 
@@ -28,12 +28,6 @@ export default function ParentGate({ children }: { children: ReactNode }) {
   if (unlocked) {
     return (
       <Flex ref={shown} direction="column" gap="5">
-        <Flex justify="end">
-          <Button type="button" variant="soft" color="gray" onClick={lock}>
-            <LockClosedIcon aria-hidden="true" />
-            Lock
-          </Button>
-        </Flex>
         {children}
       </Flex>
     );
@@ -43,7 +37,7 @@ export default function ParentGate({ children }: { children: ReactNode }) {
     <Card ref={shown} size="4" className="centered-card">
       <Flex direction="column" gap="4" align="stretch">
         <Flex align="center" gap="3">
-          <LockOpen1Icon width={28} height={28} color="var(--accent-9)" aria-hidden="true" />
+          <LockClosedIcon width={28} height={28} color="var(--accent-9)" aria-hidden="true" />
           <PageHeading titleParts={['Parents only']} size="6">
             Parents only
           </PageHeading>
