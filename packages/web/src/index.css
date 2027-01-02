@@ -728,6 +728,16 @@ main input[type='date'] {
   min-height: var(--space-7);
 }
 
+.remove-goal-room {
+  visibility: hidden;
+}
+/* On a phone the button wraps to its own line, where held room would only be a gap. */
+@media (max-width: 479px) {
+  .remove-goal-room {
+    display: none;
+  }
+}
+
 .goal-track {
   height: 0.75rem;
   border-radius: 999px;

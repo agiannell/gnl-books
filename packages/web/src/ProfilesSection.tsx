@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { MAX_NAME_CHARACTERS } from '@gnl-books/limits';
-import { Badge, Button, Flex, Heading, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
+import { Badge, Button, Flex, Separator, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { focusBelowHeader, focusWithoutScrolling } from './focus.ts';
 import {
@@ -44,12 +44,25 @@ function ParentCheckbox({ checked, onChange }: { checked: boolean; onChange: (ch
   );
 }
 
-function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
+function AddForm({
+  edit,
+  busy,
+  onAdded,
+  onCancel,
+}: {
+  edit: Edit;
+  busy: boolean;
+  onAdded: (name: string) => void;
+  onCancel: () => void;
+}) {
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('');
   const [color, setColor] = useState('');
   const [isParent, setIsParent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => focusWithoutScrolling(nameInput.current), []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -58,28 +71,24 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
     const refused = emojiProblem(emoji);
     if (refused) return setProblem(refused);
     setProblem(null);
-    const added = await edit({
-      mutation: CreateProfileDocument,
-      variables: { input: { name: name.trim(), emoji: emoji.trim() || null, color: color || null, isParent } },
-      // The "who's reading" screen reads the same `family` data, so this refresh updates it too.
-      refetchQueries: [SettingsProfilesDocument],
-    });
-    if (added) {
-      setName('');
-      setEmoji('');
-      setColor('');
-      setIsParent(false);
-    }
+    const added = await edit(
+      {
+        mutation: CreateProfileDocument,
+        variables: { input: { name: name.trim(), emoji: emoji.trim() || null, color: color || null, isParent } },
+        // The "who's reading" screen reads the same `family` data, so this refresh updates it too.
+        refetchQueries: [SettingsProfilesDocument],
+      },
+      setProblem,
+    );
+    if (added) onAdded(name.trim());
   }
 
   return (
     <form onSubmit={(event) => void submit(event)}>
       <Flex direction="column" gap="3">
-        <Heading as="h3" size="3">
-          Add a reader
-        </Heading>
         <Field label="Name">
           <TextField.Root
+            ref={nameInput}
             size="3"
             value={name}
             maxLength={MAX_NAME_CHARACTERS}
@@ -104,14 +113,58 @@ function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
           </select>
         </Field>
         <ParentCheckbox checked={isParent} onChange={setIsParent} />
-        <Flex>
+        <Flex gap="3">
           <FocusKeepingButton type="submit" size="3" unavailable={busy}>
             Add reader
+          </FocusKeepingButton>
+          <FocusKeepingButton type="button" size="3" variant="soft" color="gray" unavailable={busy} onClick={onCancel}>
+            Cancel
           </FocusKeepingButton>
         </Flex>
         {problem && <Alert>{problem}</Alert>}
       </Flex>
     </form>
+  );
+}
+
+function AddProfile({ edit, busy }: { edit: Edit; busy: boolean }) {
+  const [adding, setAdding] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const addButton = useRef<HTMLButtonElement>(null);
+
+  function toggle() {
+    setAnnouncement('');
+    setAdding(!adding);
+  }
+
+  function close(message: string) {
+    setAdding(false);
+    setAnnouncement(message);
+    addButton.current?.focus({ preventScroll: true });
+  }
+
+  return (
+    <Flex direction="column" gap="3">
+      <Flex>
+        {/* Closing the form mid-save would lose a refusal's message. */}
+        <FocusKeepingButton
+          ref={addButton}
+          type="button"
+          size="3"
+          variant="soft"
+          highContrast
+          aria-expanded={adding}
+          unavailable={adding && busy}
+          onClick={toggle}
+        >
+          Add a reader
+        </FocusKeepingButton>
+      </Flex>
+      {adding && (
+        <AddForm edit={edit} busy={busy} onAdded={(name) => close(`Added ${name}.`)} onCancel={() => close('')} />
+      )}
+      <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
+    </Flex>
   );
 }
 
@@ -289,7 +342,7 @@ function Reader({
               title={onlyOne ? 'A family needs at least one reader' : undefined}
               onClick={() => (confirming ? keep() : setConfirming(true))}
             >
-              Delete {profile.name}
+              Delete <VisuallyHidden>{profile.name}</VisuallyHidden>
             </FocusKeepingButton>
           </Flex>
         </Flex>

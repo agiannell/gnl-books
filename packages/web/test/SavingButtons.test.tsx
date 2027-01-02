@@ -127,7 +127,8 @@ const FORMS: SavingForm[] = [
     field: 'Name',
     async open(reply) {
       const api = renderAt('/settings', { ...settings, CreateProfile: reply });
-      await userEvent.type(await screen.findByLabelText('Name'), 'Alex');
+      await userEvent.click(await screen.findByRole('button', { name: 'Add a reader' }));
+      await userEvent.type(box('Name'), 'Alex');
       return api;
     },
   },

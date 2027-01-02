@@ -121,69 +121,185 @@ const SAM = reader('p-2', 'Sam', { emoji: '🦊' });
 const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement;
 const addReader = (user: ReturnType<typeof userEvent.setup>) =>
   user.click(screen.getByRole('button', { name: 'Add reader' }));
+const openAddForm = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole('button', { name: 'Add a reader' }));
 
 describe('the readers section of the settings', () => {
   it('lists each reader with their emoji, and marks the parents', async () => {
     const api = renderAt('/settings', { SettingsProfiles: readers(PAT, SAM) });
     const section = await screen.findByRole('region', { name: 'Readers' });
-    await within(section).findByText('Delete Sam');
+    await within(section).findByRole('button', { name: 'Delete Sam' });
     const items = within(section).getAllByRole('listitem');
     // Each reader: their name, a "Parent" badge only for a parent, and buttons named for them.
     expect(items.map((li) => li.querySelector('strong')?.textContent)).toEqual(['Pat', 'Sam']);
     expect(items.map((li) => within(li).queryByText('Parent') !== null)).toEqual([true, false]);
-    expect(
-      items.map((li) =>
-        within(li)
-          .getAllByRole('button')
-          .map((b) => b.textContent),
-      ),
-    ).toEqual([
-      ['Edit', 'Delete Pat'],
-      ['Edit', 'Delete Sam'],
-    ]);
     // The word alone is shown; the name a screen reader hears says whose.
+    const shown = (button: HTMLElement) => {
+      const copy = button.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('span[style*="position: absolute"]').forEach((hidden) => hidden.remove());
+      return copy.textContent.trim();
+    };
+    expect(items.map((li) => within(li).getAllByRole('button').map(shown))).toEqual([
+      ['Edit', 'Delete'],
+      ['Edit', 'Delete'],
+    ]);
     expect(within(items[1]!).getByRole('button', { name: 'Edit Sam' })).toBeTruthy();
+    expect(within(items[1]!).getByRole('button', { name: 'Delete Sam' })).toBeTruthy();
     // The emoji is a picture beside the name, hidden from screen readers; a reader without one has none.
     expect(items[1]!.querySelector('.reader-avatar')?.textContent).toBe('🦊');
     expect(items[0]!.querySelector('.reader-avatar')?.textContent).toBe('');
     expect(names(api)).toEqual(['SettingsProfiles']);
   });
 
+  describe('the form for a new reader', () => {
+    const opener = () => screen.getByRole('button', { name: 'Add a reader' }) as HTMLButtonElement;
+    const cancel = () => screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+    const open = async (handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const api = renderAt('/settings', { SettingsProfiles: readers(PAT), ...handlers });
+      const user = userEvent.setup();
+      await openAddForm(user);
+      return { api, user };
+    };
+    const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.type(field(/^name/i), 'Kit');
+      await user.type(field(/^emoji/i), '🐱');
+      await user.selectOptions(screen.getByLabelText('Color'), 'Blue');
+      await user.click(screen.getByLabelText(/this reader is a parent/i));
+    };
+    const typed = () => [
+      field(/^name/i).value,
+      field(/^emoji/i).value,
+      (screen.getByLabelText('Color') as HTMLSelectElement).value,
+      (screen.getByLabelText(/this reader is a parent/i) as HTMLInputElement).checked,
+    ];
+
+    it('is closed at first', async () => {
+      renderAt('/settings', { SettingsProfiles: readers(PAT) });
+      await screen.findByRole('button', { name: 'Add a reader' });
+      expect(screen.queryByLabelText(/^name/i)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add reader' })).toBeNull();
+      expect(opener().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('opens from its button, with the focus on Name', async () => {
+      await open();
+      expect(opener().getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(field(/^name/i));
+    });
+
+    it.each([
+      ['Cancel', cancel],
+      ['a second press of its button', opener],
+    ])('is emptied and closed by %s, with the focus on “Add a reader”', async (_, button) => {
+      const { api, user } = await open();
+      await fill(user);
+      await user.click(button());
+      expect(screen.queryByLabelText(/^name/i)).toBeNull();
+      expect(document.activeElement).toBe(opener());
+      expect(opener().getAttribute('aria-expanded')).toBe('false');
+      expect(names(api)).toEqual(['SettingsProfiles']);
+      await user.click(opener());
+      expect(typed()).toEqual(['', '', '', false]);
+    });
+
+    it('closes once the reader is added, says so, and focuses “Add a reader”', async () => {
+      const { user } = await open({ CreateProfile: created });
+      await user.type(field(/^name/i), '  Kit ');
+      await addReader(user);
+      await waitFor(() => expect(screen.queryByLabelText(/^name/i)).toBeNull());
+      expect(document.activeElement).toBe(opener());
+      expect(screen.getByText('Added Kit.').getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('drops the “Added” words when it is opened again', async () => {
+      const { user } = await open({ CreateProfile: created });
+      await user.type(field(/^name/i), 'Kit');
+      await addReader(user);
+      await screen.findByText('Added Kit.');
+      await user.click(opener());
+      expect(screen.queryByText('Added Kit.')).toBeNull();
+    });
+
+    it('stays open with what was typed when the add is refused, saying why inside it', async () => {
+      const { user } = await open({ CreateProfile: failure('A family can have at most 20 profiles') });
+      await fill(user);
+      await addReader(user);
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain('at most 20 profiles');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(field(/^name/i).closest('form')!.contains(alert)).toBe(true);
+      expect(typed()).toEqual(['Kit', '🐱', '#3366cc', true]);
+      expect(screen.queryByText(/^Added/)).toBeNull();
+    });
+
+    it('takes a refusal away with it on Cancel', async () => {
+      const { user } = await open({ CreateProfile: failure('nope') });
+      await user.type(field(/^name/i), 'Kit');
+      await addReader(user);
+      await screen.findByRole('alert');
+      await user.click(cancel());
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each([
+      ['Cancel', cancel],
+      ['its button', opener],
+    ])('is not closed by %s while the add is on its way, so a refusal still shows', async (_, button) => {
+      let refuse!: () => void;
+      const refused = new Promise((resolve) => (refuse = () => resolve(failure('nope'))));
+      const { user } = await open({ CreateProfile: () => refused as never });
+      await user.type(field(/^name/i), 'Kit');
+      await addReader(user);
+      await waitFor(() => expect(button().getAttribute('aria-disabled')).toBe('true'));
+      await user.click(button());
+      expect(field(/^name/i).value).toBe('Kit');
+      expect(button().disabled).toBe(false);
+      await act(async () => refuse());
+      expect((await screen.findByRole('alert')).textContent).toBe('nope');
+    });
+
+    it('adds the reader on a second try after a refusal', async () => {
+      const { api, user } = await open({ CreateProfile: [failure('nope'), created] });
+      await user.type(field(/^name/i), 'Kit');
+      await addReader(user);
+      await screen.findByRole('alert');
+      await addReader(user);
+      expect(await screen.findByText('Added Kit.')).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(names(api).filter((name) => name === 'CreateProfile')).toHaveLength(2);
+    });
+  });
+
   describe('adding a reader', () => {
-    it('sends what was entered, trimmed, and then shows the new list and empties the form', async () => {
+    it('sends what was entered, trimmed, and then shows the new list', async () => {
       const api = renderAt('/settings', {
         SettingsProfiles: [readers(PAT), readers(PAT, reader('p-9', 'Kit', { emoji: '🐱' }))],
         CreateProfile: created,
       });
       const user = userEvent.setup();
-      await screen.findByText('Delete Pat');
+      await openAddForm(user);
       await user.type(field(/^name/i), '  Kit ');
       await user.type(field(/^emoji/i), ' 🐱 ');
       await user.selectOptions(screen.getByLabelText('Color'), 'Blue');
       await addReader(user);
-      expect(await screen.findByText('Delete Kit')).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Delete Kit' })).toBeTruthy();
       expect(variablesOf(api, 1)).toEqual({ input: { name: 'Kit', emoji: '🐱', color: '#3366cc', isParent: false } });
-      expect([field(/^name/i).value, field(/^emoji/i).value]).toEqual(['', '']);
-      expect((screen.getByLabelText('Color') as HTMLSelectElement).value).toBe('');
     });
 
     it('sends null for an empty emoji and no colour, and passes on "this reader is a parent"', async () => {
       const api = renderAt('/settings', { SettingsProfiles: [readers(PAT), readers(PAT)], CreateProfile: created });
       const user = userEvent.setup();
-      await screen.findByText('Delete Pat');
+      await openAddForm(user);
       await user.type(field(/^name/i), 'Lee');
       await user.click(screen.getByLabelText(/this reader is a parent/i));
       await addReader(user);
       await waitFor(() => expect(names(api)).toContain('CreateProfile'));
       expect(variablesOf(api, 1)).toEqual({ input: { name: 'Lee', emoji: null, color: null, isParent: true } });
-      await waitFor(() =>
-        expect((screen.getByLabelText(/this reader is a parent/i) as HTMLInputElement).checked).toBe(false),
-      );
     });
 
     it('says what marking a reader as a parent changes', async () => {
       renderAt('/settings', { SettingsProfiles: readers(PAT) });
-      await screen.findByText('Delete Pat');
+      await openAddForm(userEvent.setup());
       const note = screen.getByText('Only adds a Parent label. Anyone with the PIN can change settings.');
       expect(screen.getByLabelText(/this reader is a parent/i).getAttribute('aria-describedby')).toBe(note.id);
     });
@@ -191,7 +307,7 @@ describe('the readers section of the settings', () => {
     it('wants a name before it sends anything', async () => {
       const api = renderAt('/settings', { SettingsProfiles: readers(PAT) });
       const user = userEvent.setup();
-      await screen.findByText('Delete Pat');
+      await openAddForm(user);
       await user.type(field(/^name/i), '   ');
       await addReader(user);
       expect((await screen.findByRole('alert')).textContent).toBe('Give the reader a name');
@@ -201,7 +317,7 @@ describe('the readers section of the settings', () => {
     it('counts an emoji in characters, as the API does', async () => {
       const api = renderAt('/settings', { SettingsProfiles: [readers(PAT), readers(PAT)], CreateProfile: created });
       const user = userEvent.setup();
-      await screen.findByText('Delete Pat');
+      await openAddForm(user);
       await user.type(field(/^name/i), 'Kit');
       // Nine emoji are too many, however they are counted.
       await user.type(field(/^emoji/i), '🦊'.repeat(9));
@@ -216,33 +332,6 @@ describe('the readers section of the settings', () => {
       expect((variablesOf(api, names(api).indexOf('CreateProfile')) as { input: { emoji: string } }).input.emoji).toBe(
         '👨‍👩‍👧‍👦',
       );
-    });
-
-    it('shows the API’s reason, such as the limit, and keeps what was typed', async () => {
-      renderAt('/settings', {
-        SettingsProfiles: readers(PAT),
-        CreateProfile: failure('A family can have at most 20 profiles'),
-      });
-      const user = userEvent.setup();
-      await screen.findByText('Delete Pat');
-      await user.type(field(/^name/i), 'Kit');
-      await addReader(user);
-      expect((await screen.findByRole('alert')).textContent).toContain('at most 20 profiles');
-      expect(field(/^name/i).value).toBe('Kit');
-    });
-
-    it('clears an earlier problem once the next try works', async () => {
-      renderAt('/settings', {
-        SettingsProfiles: [readers(PAT), readers(PAT)],
-        CreateProfile: [failure('nope'), created],
-      });
-      const user = userEvent.setup();
-      await screen.findByText('Delete Pat');
-      await user.type(field(/^name/i), 'Kit');
-      await addReader(user);
-      await screen.findByRole('alert');
-      await addReader(user);
-      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     });
   });
 
@@ -476,7 +565,7 @@ describe('the readers section of the settings', () => {
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: 'Delete Sam' }));
       await user.click(screen.getByRole('button', { name: 'Yes, delete Sam' }));
-      await waitFor(() => expect(screen.queryByText('Delete Sam')).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete Sam' })).toBeNull());
       expect(variablesOf(api, 1)).toEqual({ profileId: 'p-2' });
       expect(names(api)).toEqual(['SettingsProfiles', 'DeleteProfile', 'SettingsProfiles']);
       expect(screen.queryByText(/cannot be undone/)).toBeNull();
@@ -593,7 +682,7 @@ describe('the readers section of the settings', () => {
       </ApolloProvider>,
     );
     const user = userEvent.setup();
-    await screen.findByText('Delete Pat');
+    await openAddForm(user);
     await user.type(field(/^name/i), 'Kit');
     await addReader(user);
     await waitFor(() => expect(names(api)).toContain('CreateProfile'));
@@ -610,11 +699,11 @@ describe('the readers section of the settings', () => {
       SettingsProfiles: [readers(PAT), readers(PAT, reader('p-9', 'Kit'))],
     });
     const user = userEvent.setup();
-    await screen.findByText('Delete Pat');
-    expect(screen.queryByText('Delete Kit')).toBeNull();
+    await screen.findByRole('button', { name: 'Delete Pat' });
+    expect(screen.queryByRole('button', { name: 'Delete Kit' })).toBeNull();
     await user.click(screen.getByRole('link', { name: 'Back to who’s reading' }));
     await user.click(await screen.findByRole('link', { name: 'Parent settings' }));
-    expect(await screen.findByText('Delete Kit')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Delete Kit' })).toBeTruthy();
   });
 
   it('shows the API’s message when the readers cannot be loaded', async () => {
@@ -658,9 +747,10 @@ describe('the readers section of the settings', () => {
     const user = userEvent.setup();
     await screen.findByRole('link', { name: 'Pat' });
     await user.click(screen.getByRole('link', { name: 'Parent settings' }));
-    await user.type(await screen.findByLabelText(/^name/i), 'Kit');
+    await openAddForm(user);
+    await user.type(field(/^name/i), 'Kit');
     await addReader(user);
-    await screen.findByText('Delete Kit');
+    await screen.findByRole('button', { name: 'Delete Kit' });
     await user.click(screen.getByRole('link', { name: 'Back to who’s reading' }));
     expect(await screen.findByRole('link', { name: 'Kit' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Pat' })).toBeTruthy();

@@ -404,6 +404,7 @@ describe('a change made while the settings are still being asked for again', () 
 
   it('keeps what is being typed when the refresh arrives', async () => {
     const app = await revisitHolding('SettingsGoals', goals(2026, 5), {});
+    await app.user.click(screen.getByRole('button', { name: 'Add a reader' }));
     await app.user.type(screen.getByLabelText('Name'), 'Robin');
     await app.user.type(screen.getByLabelText('Books to read in 2026 for Pat'), '0');
     await app.answerOld();
