@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import Home from '../src/Home.tsx';
+import { JoinRequestStatusDocument } from '../src/queries.generated.ts';
 import { fakeApi } from './fakeApi.ts';
 
 const account = (familyId: string | null) => ({ __typename: 'Account', familyId });
@@ -40,7 +41,7 @@ const renderHome = (handlers: Parameters<typeof fakeApi>[0]) => {
       </ApolloProvider>
     </MemoryRouter>,
   );
-  return api;
+  return { ...api, client };
 };
 
 const sentOf = (api: ReturnType<typeof fakeApi>, operationName: string) =>
@@ -564,6 +565,53 @@ describe('a signed-in user with no family', () => {
       await load.answer(family);
       await heading('Who’s reading?');
       expect(document.activeElement).toBe(headingNamed('Who’s reading?'));
+    });
+
+    // Long enough for a released answer to be drawn and acted on.
+    const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
+
+    it.each([
+      ['"Set up my own family instead"', ['Set up my own family instead']],
+      ['"Use a different email"', ['Use a different email']],
+      ['leaving and coming back', ['Set up my own family instead', 'Join someone else’s family instead']],
+    ])('moves nothing when "Check again" is answered after %s', async (_name, presses) => {
+      const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      onTestFinished(() => scroll.mockRestore());
+      const check = held();
+      renderHome({ JoinRequestStatus: [waiting, check.handler] });
+      await heading('Request sent');
+      const user = userEvent.setup();
+      await user.click(button('Check again'));
+      for (const name of presses) await user.click(button(name));
+      (document.activeElement as HTMLElement).blur();
+      scroll.mockClear();
+      await check.answer(denied);
+      await settle();
+      expect(document.activeElement).toBe(document.body);
+      expect(scroll).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Ask another family', 'Join a family'],
+      ['Set up my own family', 'Welcome to Family Library'],
+    ])('moves nothing when "Check again" is answered after "%s" on the denial', async (press, form) => {
+      const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      onTestFinished(() => scroll.mockRestore());
+      const check = held();
+      const { client } = renderHome({ JoinRequestStatus: [waiting, check.handler] });
+      await heading('Request sent');
+      const user = userEvent.setup();
+      await user.click(button('Check again'));
+      // Written straight to the cache, as another answer would be, while theirs is still out.
+      act(() => void client.writeQuery({ query: JoinRequestStatusDocument, data: denied.data }));
+      await user.click(await screen.findByRole('button', { name: press }));
+      (document.activeElement as HTMLElement).blur();
+      scroll.mockClear();
+      await check.answer(denied);
+      await settle();
+      expect(headingNamed(form)).toBeTruthy();
+      expect(document.activeElement).toBe(document.body);
+      expect(scroll).not.toHaveBeenCalled();
     });
 
     it('leaves focus where they moved it while "Check again" was out', async () => {

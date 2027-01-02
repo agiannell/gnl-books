@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { Button, Card, Flex, Text } from '@radix-ui/themes';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import CreateFamily from './CreateFamily.tsx';
 import JoinFamily from './JoinFamily.tsx';
 import PageHeading from './PageHeading.tsx';
@@ -20,9 +20,19 @@ export default function NoFamily({ focusNextHeading }: { focusNextHeading: (from
   // A request just went in but could not be read back, so what was read before says nothing about it.
   const [unconfirmed, setUnconfirmed] = useState(false);
   const confirm = useCallback(() => setUnconfirmed(false), []);
+  const choices = useRef(0);
   const choose = (form: 'join' | 'create' | null) => {
+    choices.current += 1;
     focusNextHeading();
     setChosen(form);
+  };
+  // An answer that arrives after they have switched forms must not move them.
+  const holdPlace = () => {
+    const choicesThen = choices.current;
+    const heading = document.querySelector('h1');
+    return () => {
+      if (choices.current === choicesThen) focusNextHeading(heading);
+    };
   };
   // A failed lookup is treated as no request: it must never stand between someone and setting up a family.
   const { data, loading } = useQuery(JoinRequestStatusDocument, {
@@ -82,7 +92,7 @@ export default function NoFamily({ focusNextHeading }: { focusNextHeading: (from
         email={sentTo}
         expiresAt={expiresAt}
         onChecked={confirm}
-        onAnswered={focusNextHeading}
+        onCheckAsked={holdPlace}
         onChangeEmail={() => choose('join')}
         onCreateInstead={() => choose('create')}
       />

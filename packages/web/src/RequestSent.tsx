@@ -14,7 +14,7 @@ export default function RequestSent({
   email,
   expiresAt,
   onChecked,
-  onAnswered,
+  onCheckAsked,
   onChangeEmail,
   onCreateInstead,
 }: {
@@ -22,8 +22,8 @@ export default function RequestSent({
   email: string | undefined;
   expiresAt: string | null;
   onChecked: () => void;
-  /** Only for a check they asked for, with the heading that was on screen when they did. */
-  onAnswered: (heading: Element | null) => void;
+  /** Only for a check they asked for: call what it returns if that check finds an answer. */
+  onCheckAsked: () => () => void;
   onChangeEmail: () => void;
   onCreateInstead: () => void;
 }) {
@@ -60,12 +60,12 @@ export default function RequestSent({
     setChecking(true);
     setNothingNewAt(undefined);
     setFailure(undefined);
-    const heading = document.querySelector('h1');
+    const answered = onCheckAsked();
     try {
       if (await check()) {
         // Apollo tells the page about an answer on a timer, so it is drawn only after one.
         await new Promise((drawn) => setTimeout(drawn));
-        onAnswered(heading);
+        answered();
       }
       setNothingNewAt(new Date());
     } catch (error) {
