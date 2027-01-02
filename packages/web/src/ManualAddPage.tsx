@@ -28,7 +28,7 @@ export default function ManualAddPage() {
   const [invalid, setInvalid] = useState<FieldProblem | null>(null);
   const [shelf, setShelf] = useState<ShelfName>('TO_READ');
   const { run, busy } = useEdit();
-  // Not the hook's `error`: what is refused before saving shows here too.
+  // Not the hook's `error`: a new press has to clear it, even one that saves nothing.
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
@@ -44,22 +44,17 @@ export default function ManualAddPage() {
   // details must reuse that book: manual books are not matched up, so a second save would be a duplicate.
   const saved = useRef<{ key: string; bookId: string } | null>(null);
 
-  function refuse(problem: FieldProblem) {
-    setError(problem.message);
-    setInvalid(problem);
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setAdded(null);
+    setError(null);
     closeCelebration();
     const typed = typedBook(fields);
     if ('problem' in typed) {
       setAsking(false);
-      return refuse(typed.problem);
+      return setInvalid(typed.problem);
     }
-    setError(null);
     setRefused(undefined);
     if (shelf === 'READ') setAsking(true);
     else void add(typed.book);
@@ -71,7 +66,7 @@ export default function ManualAddPage() {
     // The question is about to go; keep focus on this form.
     card.current?.focus();
     const typed = typedBook(fields);
-    if ('problem' in typed) return refuse(typed.problem);
+    if ('problem' in typed) return setInvalid(typed.problem);
     void add(typed.book, finishVariables(answer));
   }
 
@@ -129,7 +124,13 @@ export default function ManualAddPage() {
           {/* The question has its own form, so it sits outside this one. */}
           <form onSubmit={submit}>
             <Flex direction="column" gap="4">
-              <BookFields values={fields} onChange={setFields} problem={invalid} titleRef={titleInput} />
+              <BookFields
+                values={fields}
+                onChange={setFields}
+                problem={invalid}
+                onProblemRetyped={() => setInvalid(null)}
+                titleRef={titleInput}
+              />
               <Field label="Shelf">
                 <select
                   className="native"

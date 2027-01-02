@@ -10,6 +10,7 @@ import { routes } from '../src/routes.tsx';
 import { fakeApi } from './fakeApi.ts';
 import { finishReads } from './finishReads.ts';
 import { noProgress } from './noProgress.ts';
+import { box, expectNoBoxRefused, expectRefusedAt, REFUSED_BOXES, replaceText } from './refusedBoxes.ts';
 
 const renderAt = (path: string, handlers: Parameters<typeof fakeApi>[0]) => {
   const api = fakeApi({ ...finishReads, ...noProgress, ...handlers });
@@ -257,6 +258,52 @@ describe('EditBookPage', () => {
     await save(api.user);
     expect(screen.getByRole('alert').textContent).toBe('Give the book a title');
     expect(api.calls).toHaveLength(1);
+  });
+
+  describe('a refused box', () => {
+    const refusedAt = async (name: string, value: string) => {
+      const api = renderAt(EDIT_PATH, { EditBookPage: pageOf(zine) });
+      await formShown();
+      await replaceText(api.user, name, value);
+      await save(api.user);
+      return api;
+    };
+
+    it.each(REFUSED_BOXES)('has the message below it and the focus: $name', async ({ name, value, message }) => {
+      const api = await refusedAt(name, value);
+      expectRefusedAt(name, message);
+      expect(api.calls).toHaveLength(1);
+    });
+
+    it.each(REFUSED_BOXES)('takes the focus again on a second press: $name', async ({ name, value, message }) => {
+      const api = await refusedAt(name, value);
+      await save(api.user);
+      expectRefusedAt(name, message);
+    });
+
+    it.each(REFUSED_BOXES)('loses the message once typed in: $name', async ({ name, value }) => {
+      const api = await refusedAt(name, value);
+      await api.user.keyboard('a');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expectNoBoxRefused();
+      expect(document.activeElement).toBe(box(name));
+    });
+
+    it('gives way to what the server refuses, shown below the button', async () => {
+      const api = renderAt(EDIT_PATH, {
+        EditBookPage: pageOf(zine),
+        EditManualBook: refusal('Book not found', 'NOT_FOUND'),
+      });
+      await formShown();
+      await replaceText(api.user, 'Title', '');
+      await save(api.user);
+      await api.user.type(box('Title'), 'Mine');
+      await save(api.user);
+      const alert = await screen.findByRole('alert');
+      const button = screen.getByRole('button', { name: 'Save changes' });
+      expect(button.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expectNoBoxRefused();
+    });
   });
 
   it('keeps what was typed and says why when the API refuses it', async () => {
