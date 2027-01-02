@@ -114,7 +114,7 @@ describe('the goals section of the settings', () => {
   it('asks once for the readers and once for the goals on opening, with no repeats', async () => {
     const api = renderSettings({ SettingsGoals: goals(null) });
     await (await section()).findByText(row(/Sam: no goal/));
-    await screen.findByText('Delete Pat');
+    await screen.findByRole('button', { name: 'Delete Pat' });
     // Both sections read the same family; each asking once means Apollo merged them rather than overwriting.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(api.calls.filter((c) => c.operationName === 'SettingsProfiles')).toHaveLength(1);
@@ -290,6 +290,88 @@ describe('the goals section of the settings', () => {
       await user.click(s.getByRole('button', { name: 'Set goal for Pat' }));
       await waitFor(() => expect(s.queryByRole('alert')).toBeNull());
     });
+  });
+
+  describe('how much “Set goal” stands out', () => {
+    const label = `Books to read in ${thisYear} for Pat`;
+    const emphasis = (button: HTMLElement) =>
+      ['solid', 'soft'].filter((variant) => button.classList.contains(`rt-variant-${variant}`));
+    const open = async (saved: unknown, handlers: Parameters<typeof fakeApi>[0] = {}) => {
+      const api = renderSettings({ SettingsGoals: goals(saved), ...handlers });
+      const user = userEvent.setup();
+      const s = await section();
+      const box = (await s.findByLabelText(label)) as HTMLInputElement;
+      const button = s.getByRole('button', { name: 'Set goal for Pat' });
+      const type = async (text: string) => {
+        await user.clear(box);
+        if (text) await user.type(box, text);
+      };
+      return { api, user, s, box, button, type };
+    };
+
+    it.each([
+      { saved: goal(thisYear, 12), text: '12', variant: 'soft' },
+      { saved: goal(thisYear, 12), text: ' 12 ', variant: 'soft' },
+      { saved: goal(thisYear, 12), text: '012', variant: 'soft' },
+      { saved: goal(thisYear, 12), text: '13', variant: 'solid' },
+      { saved: goal(thisYear, 12), text: '12a', variant: 'solid' },
+      { saved: goal(thisYear, 12), text: '', variant: 'solid' },
+      { saved: null, text: '', variant: 'soft' },
+      { saved: null, text: '  ', variant: 'soft' },
+      { saved: null, text: '5', variant: 'solid' },
+      { saved: null, text: '0', variant: 'solid' },
+    ])('is $variant for "$text" with the goal $saved.target', async ({ saved, text, variant }) => {
+      const { button, type } = await open(saved);
+      await type(text);
+      expect(emphasis(button)).toEqual([variant]);
+    });
+
+    it('can be pressed while soft, and an empty box gets the message', async () => {
+      const { user, s, button } = await open(null);
+      expect(button.getAttribute('aria-disabled')).toBe('false');
+      await user.click(button);
+      expect((await s.findByRole('alert')).textContent).toBe('The goal must be a whole number from 1 to 1000');
+    });
+
+    it('goes back to soft once the goal is saved, as the same button with the focus', async () => {
+      const { user, button, type } = await open(null, {
+        SettingsGoals: [goals(null), goals(goal(thisYear, 5))],
+        SetGoal: { data: { setGoal: goal(thisYear, 5) } },
+      });
+      await type('5');
+      await user.click(button);
+      await waitFor(() => expect(emphasis(button)).toEqual(['soft']));
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('stays solid, with what was typed, after a refusal, and goes soft on a retry that works', async () => {
+      const { user, s, box, button, type } = await open(goal(thisYear, 12), {
+        SettingsGoals: [goals(goal(thisYear, 12)), goals(goal(thisYear, 20))],
+        SetGoal: [failure('Profile not found'), { data: { setGoal: goal(thisYear, 20) } }],
+      });
+      await type('20');
+      await user.click(button);
+      await s.findByRole('alert');
+      expect([box.value, ...emphasis(button)]).toEqual(['20', 'solid']);
+      await user.click(button);
+      await waitFor(() => expect(emphasis(button)).toEqual(['soft']));
+    });
+  });
+
+  it('shows the words alone on the label and buttons', async () => {
+    renderSettings({ SettingsGoals: goals(goal(thisYear, 12)) });
+    const s = await section();
+    const button = await s.findByRole('button', { name: 'Remove goal for Pat' });
+    const shown = (element: Element) => {
+      const copy = element.cloneNode(true) as Element;
+      copy.querySelectorAll('span[style*="position: absolute"]').forEach((hidden) => hidden.remove());
+      return copy.textContent.trim();
+    };
+    expect(shown(s.getByLabelText(`Books to read in ${thisYear} for Pat`).closest('label')!)).toBe(
+      `Books to read in ${thisYear}`,
+    );
+    expect(shown(s.getByRole('button', { name: 'Set goal for Pat' }))).toBe('Set goal');
+    expect(shown(button)).toBe('Remove goal');
   });
 
   describe('removing a goal', () => {

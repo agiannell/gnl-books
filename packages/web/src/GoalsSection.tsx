@@ -1,7 +1,7 @@
 import type { ApolloCache } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { MAX_GOAL_YEAR, MIN_GOAL_YEAR } from '@gnl-books/limits';
-import { Button, Flex, Strong, Text, TextField } from '@radix-ui/themes';
+import { Button, Flex, Strong, Text, TextField, VisuallyHidden } from '@radix-ui/themes';
 import { type FormEvent, type ReactNode, useRef, useState } from 'react';
 import { focusBelowHeader } from './focus.ts';
 import type { GoalSummary } from './GoalProgress.tsx';
@@ -46,6 +46,7 @@ function GoalForm({
   const savedText = goal ? String(goal.target) : '';
   const [text, setText] = useState(savedText);
   const [problem, setProblem] = useState<string | null>(null);
+  const changed = text.trim() === '' ? goal !== null : parseTarget(text) !== goal?.target;
 
   // Reset in place: a new `key` would rebuild the form and drop the focus inside it.
   const [resetFor, setResetFor] = useState({ year, savedText });
@@ -73,7 +74,13 @@ function GoalForm({
     <form onSubmit={(event) => void save(event)}>
       <Flex gap="3" align="end" wrap="wrap">
         <div style={{ flex: '1 1 10rem' }}>
-          <Field label={`Books to read in ${year} for ${name}`}>
+          <Field
+            label={
+              <>
+                Books to read in {year} <VisuallyHidden>for {name}</VisuallyHidden>
+              </>
+            }
+          >
             <TextField.Root
               size="3"
               value={text}
@@ -82,8 +89,14 @@ function GoalForm({
             />
           </Field>
         </div>
-        <FocusKeepingButton type="submit" size="3" unavailable={busy}>
-          Set goal for {name}
+        <FocusKeepingButton
+          type="submit"
+          size="3"
+          variant={changed ? 'solid' : 'soft'}
+          highContrast={!changed}
+          unavailable={busy}
+        >
+          Set goal <VisuallyHidden>for {name}</VisuallyHidden>
         </FocusKeepingButton>
         {children}
       </Flex>
@@ -140,7 +153,7 @@ function Goal({
         </Text>
         <GoalForm profileId={id} name={name} year={year} goal={goal} edit={edit} busy={busy} onSaving={onClearProblem}>
           {/* Stays while asking, or "Set goal" would slide under a second press. */}
-          {goal && (
+          {goal ? (
             <FocusKeepingButton
               ref={removeButton}
               type="button"
@@ -151,8 +164,15 @@ function Goal({
               unavailable={busy}
               onClick={() => (asking ? keep() : ask())}
             >
-              Remove goal for {name}
+              Remove goal <VisuallyHidden>for {name}</VisuallyHidden>
             </FocusKeepingButton>
+          ) : (
+            // Holds the button's room, so that the boxes line up from one reader to the next.
+            <Button asChild size="3" variant="soft" color="gray">
+              <span className="remove-goal-room" aria-hidden="true">
+                Remove goal
+              </span>
+            </Button>
           )}
         </GoalForm>
         {goal && asking && (
