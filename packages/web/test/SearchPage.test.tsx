@@ -491,7 +491,7 @@ describe('SearchPage', () => {
       await screen.findByText('Added to Read');
       const next = within(screen.getByText('Title s-2').closest('li')!);
       await user.click(next.getByRole('button', { name: 'Read' }));
-      const choices = within(next.getByRole('group'))
+      const choices = within(next.getByRole('group', { name: 'When did you finish it?' }))
         .getAllByRole('button')
         .map((button) => button.textContent);
       expect(choices).toEqual(['A while ago', 'Just now', 'Pick a date', 'Cancel']);
@@ -510,8 +510,15 @@ describe('SearchPage', () => {
       expect((next.getByLabelText('Year') as HTMLInputElement).value).toBe('');
     });
 
-    it('is skipped for a book being read now', async () => {
-      const { api } = await open({ SearchShelf: shelfOf(['s-1', 'CURRENTLY_READING']) });
+    it('is skipped for a book being read now, whose “Finished” saves it as read', async () => {
+      const api = renderAt('/p/p-2/search', {
+        SearchShelf: shelfOf(['s-1', 'CURRENTLY_READING']),
+        SearchBooks: results(hit('s-1')),
+        ImportBook: imported,
+        AddToShelf: addedAs('READ'),
+      });
+      const user = await search('title');
+      await user.click(await screen.findByRole('button', { name: 'Finished' }));
       await screen.findByText('Moved to Read');
       expect(sent(api)).toEqual([added]);
     });
@@ -520,6 +527,81 @@ describe('SearchPage', () => {
       const { api } = await open({ SearchShelf: shelfOf(['s-1', 'TO_READ', '2004-06-01']) });
       expect(screen.getByRole('group', { name: 'When did you finish it?' })).toBeTruthy();
       expect(sent(api)).toEqual([]);
+    });
+  });
+
+  describe('saying what the shelf buttons do', () => {
+    const buttonsOf = async (name: string) =>
+      within(await screen.findByRole('group', { name }))
+        .getAllByRole('button')
+        .map((button) => button.textContent);
+
+    it('offers to add a book that is not on the shelf, naming it', async () => {
+      renderAt('/p/p-2/search?q=title', { SearchBooks: results(hit('s-1')) });
+
+      expect(await buttonsOf('Add to shelf Title s-1')).toEqual(['Want to read', 'Reading now', 'Read']);
+      expect(screen.getByText('Add to shelf')).toBeTruthy();
+    });
+
+    it.each(['TO_READ', 'READ'])('offers to move a book that is on %s, and keeps “Read”', async (shelf) => {
+      renderAt('/p/p-2/search?q=title', { SearchShelf: shelfOf(['s-1', shelf]), SearchBooks: results(hit('s-1')) });
+
+      expect(await buttonsOf('Move to Title s-1')).toEqual(['Want to read', 'Reading now', 'Read']);
+    });
+
+    it('says “Finished” for a book being read', async () => {
+      renderAt('/p/p-2/search?q=title', {
+        SearchShelf: shelfOf(['s-1', 'CURRENTLY_READING']),
+        SearchBooks: results(hit('s-1')),
+      });
+
+      expect(await buttonsOf('Move to Title s-1')).toEqual(['Want to read', 'Reading now', 'Finished']);
+    });
+
+    it('says “Add to shelf” while the shelf is loading', async () => {
+      renderAt('/p/p-2/search?q=title', {
+        SearchShelf: () => new Promise(() => {}),
+        SearchBooks: results(hit('s-1')),
+      });
+
+      expect(await buttonsOf('Add to shelf Title s-1')).toEqual(['Want to read', 'Reading now', 'Read']);
+    });
+
+    it('follows the shelf the book was just added to', async () => {
+      renderAt('/p/p-2/search?q=title', {
+        SearchBooks: results(hit('s-1')),
+        ImportBook: imported,
+        AddToShelf: addedAs('CURRENTLY_READING'),
+      });
+      const user = userEvent.setup();
+      const button = await screen.findByRole('button', { name: 'Reading now' });
+      await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+
+      await user.click(button);
+
+      expect(await buttonsOf('Move to Title s-1')).toEqual(['Want to read', 'Reading now', 'Finished']);
+    });
+
+    it('stays as it was when a move is refused, until a retry works', async () => {
+      const refused = { errors: [{ message: 'Not that book', extensions: { code: 'BAD_USER_INPUT' } }] };
+      renderAt('/p/p-2/search?q=title', {
+        SearchShelf: shelfOf(['s-1', 'CURRENTLY_READING']),
+        SearchBooks: results(hit('s-1')),
+        ImportBook: imported,
+        AddToShelf: [refused, addedAs('READ')],
+      });
+      const user = userEvent.setup();
+      const finished = await screen.findByRole('button', { name: 'Finished' });
+      await waitFor(() => expect((finished as HTMLButtonElement).disabled).toBe(false));
+
+      await user.click(finished);
+      await screen.findByRole('alert');
+      expect(await buttonsOf('Move to Title s-1')).toEqual(['Want to read', 'Reading now', 'Finished']);
+
+      await waitFor(() => expect((finished as HTMLButtonElement).disabled).toBe(false));
+      await user.click(finished);
+      await screen.findByText('Moved to Read');
+      expect(await buttonsOf('Move to Title s-1')).toEqual(['Want to read', 'Reading now', 'Read']);
     });
   });
 

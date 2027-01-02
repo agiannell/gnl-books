@@ -3,7 +3,7 @@ import { useApolloClient, useQuery } from '@apollo/client/react';
 import { MAX_SEARCH_CHARACTERS } from '@gnl-books/limits';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import { Button, Card, Flex, Strong, Text, TextField } from '@radix-ui/themes';
-import { type FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { NEVER_REREAD } from './apollo.ts';
 import BackLink from './BackLink.tsx';
@@ -95,6 +95,8 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
   const [keptHeight, setKeptHeight] = useState<number | null>(null);
   const currentShelf = shelved?.shelf;
   const seriesText = seriesLabel(hit);
+  const titleId = useId();
+  const buttonsWordsId = useId();
 
   // A question asked about the book as it was on the shelf must not be answered once that has changed.
   const onShelfNow = shelved && `${shelved.shelf} ${shelved.dateRead} ${shelved.readCount}`;
@@ -235,7 +237,7 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
           <Cover url={hit.coverUrl} />
           <div className="book-body">
             <Flex direction="column" gap="1">
-              <Text as="div" size="4" ref={title} tabIndex={-1} className="below-header">
+              <Text as="div" size="4" id={titleId} ref={title} tabIndex={-1} className="below-header">
                 <Strong>{hit.title}</Strong>
               </Text>
               <Text as="div" size="2" color="gray">
@@ -263,31 +265,36 @@ function Hit({ hit, profileId, readerName, shelved, firstChoice, onChoice, shelf
                   )}
                 </Text>
               )}
-              <Flex gap="2" wrap="wrap" mt="2">
-                {READING_ORDER.map((shelf) => (
-                  <FocusKeepingButton
-                    key={shelf}
-                    ref={(button) => {
-                      shelfButtons.current[shelf] = button;
-                    }}
-                    type="button"
-                    size="2"
-                    variant="soft"
-                    highContrast
-                    disabled={!hit.sourceId || !shelfLoaded || shelf === currentShelf}
-                    aria-expanded={
-                      moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined
-                    }
-                    // While undoing, the shelf on screen may be the one being undone.
-                    unavailable={adding || undo.undoing}
-                    onClick={() => {
-                      if (pending?.kind === 'move' && pending.shelf === shelf) cancel();
-                      else choose(shelf);
-                    }}
-                  >
-                    {SHELF_NAMES[shelf]}
-                  </FocusKeepingButton>
-                ))}
+              <Flex direction="column" gap="1" mt="2">
+                <Text as="div" size="2" color="gray" id={buttonsWordsId}>
+                  {shelved ? 'Move to' : 'Add to shelf'}
+                </Text>
+                <Flex gap="2" wrap="wrap" role="group" aria-labelledby={`${buttonsWordsId} ${titleId}`}>
+                  {READING_ORDER.map((shelf) => (
+                    <FocusKeepingButton
+                      key={shelf}
+                      ref={(button) => {
+                        shelfButtons.current[shelf] = button;
+                      }}
+                      type="button"
+                      size="2"
+                      variant="soft"
+                      highContrast
+                      disabled={!hit.sourceId || !shelfLoaded || shelf === currentShelf}
+                      aria-expanded={
+                        moveQuestionFor(shelf) ? pending?.kind === 'move' && pending.shelf === shelf : undefined
+                      }
+                      // While undoing, the shelf on screen may be the one being undone.
+                      unavailable={adding || undo.undoing}
+                      onClick={() => {
+                        if (pending?.kind === 'move' && pending.shelf === shelf) cancel();
+                        else choose(shelf);
+                      }}
+                    >
+                      {shelf === 'READ' && currentShelf === 'CURRENTLY_READING' ? 'Finished' : SHELF_NAMES[shelf]}
+                    </FocusKeepingButton>
+                  ))}
+                </Flex>
               </Flex>
               {pending?.kind === 'move' && (
                 <Flex direction="column" mt="2">
