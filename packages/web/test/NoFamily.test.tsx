@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApolloClient } from '../src/apollo.ts';
 import Home from '../src/Home.tsx';
+import { JoinRequestStatusDocument } from '../src/queries.generated.ts';
 import { fakeApi } from './fakeApi.ts';
 
 const account = (familyId: string | null) => ({ __typename: 'Account', familyId });
@@ -40,7 +41,7 @@ const renderHome = (handlers: Parameters<typeof fakeApi>[0]) => {
       </ApolloProvider>
     </MemoryRouter>,
   );
-  return api;
+  return { ...api, client };
 };
 
 const sentOf = (api: ReturnType<typeof fakeApi>, operationName: string) =>
@@ -496,6 +497,181 @@ describe('a signed-in user with no family', () => {
       await check.answer(waiting);
       await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Nothing new yet'));
       expect(document.activeElement).toBe(button('Check again'));
+    });
+
+    it.each([
+      ['"Join someone else’s family instead"', nothing, 'Join someone else’s family instead', 'Join a family'],
+      ['"Set up my own family" after a denial', denied, 'Set up my own family', 'Welcome to Family Library'],
+      ['"Ask another family"', denied, 'Ask another family', 'Join a family'],
+      [
+        '"Set up my own family instead" on a request',
+        waiting,
+        'Set up my own family instead',
+        'Welcome to Family Library',
+      ],
+    ])('goes to the new heading, at the top, after %s', async (_name, first, press, next) => {
+      const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      onTestFinished(() => scroll.mockRestore());
+      renderHome({ JoinRequestStatus: first });
+      await userEvent.setup().click(await screen.findByRole('button', { name: press }));
+      expect(document.activeElement).toBe(headingNamed(next));
+      expect(document.activeElement!.hasAttribute('data-no-ring')).toBe(true);
+      expect(scroll).toHaveBeenCalledWith(0, 0);
+    });
+
+    it('goes to the heading after "Set up my own family instead" and back to the request', async () => {
+      renderHome({ JoinRequestStatus: waiting });
+      await heading('Request sent');
+      const user = userEvent.setup();
+      await user.click(button('Set up my own family instead'));
+      await user.click(button('Join someone else’s family instead'));
+      expect(document.activeElement).toBe(headingNamed('Request sent'));
+    });
+
+    it('goes to the "Welcome" heading after "Set up my own family instead" on the join form', async () => {
+      renderHome({});
+      const user = await openJoin();
+      await user.click(button('Set up my own family instead'));
+      expect(document.activeElement).toBe(headingNamed('Welcome to Family Library'));
+    });
+
+    it('moves nothing when the page opens', async () => {
+      renderHome({ JoinRequestStatus: waiting });
+      await heading('Request sent');
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it.each([
+      ['a denial', [waiting, denied], 'Request declined'],
+      ['a request that ran out', [waiting, nothing], 'Welcome to Family Library'],
+      ['a denial between the two lookups', [waiting, nothing, denied], 'Request declined'],
+    ])('goes to the new heading when "Check again" brings %s', async (_name, replies, next) => {
+      renderHome({ JoinRequestStatus: replies });
+      await heading('Request sent');
+      await userEvent.setup().click(button('Check again'));
+      await waitFor(() => expect(document.activeElement).toBe(headingNamed(next)));
+    });
+
+    it('goes to the family’s heading, once it has loaded, when "Check again" brings an approval', async () => {
+      const load = held();
+      renderHome({
+        JoinRequestStatus: [waiting, approved],
+        Family: load.handler,
+        CurrentReads: failure('Something broke'),
+      });
+      await heading('Request sent');
+      await userEvent.setup().click(button('Check again'));
+      await screen.findByText('Loading…');
+      await load.answer(family);
+      await heading('Who’s reading?');
+      expect(document.activeElement).toBe(headingNamed('Who’s reading?'));
+    });
+
+    // Long enough for a released answer to be drawn and acted on.
+    const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)));
+
+    it.each([
+      ['"Set up my own family instead"', ['Set up my own family instead']],
+      ['"Use a different email"', ['Use a different email']],
+      ['leaving and coming back', ['Set up my own family instead', 'Join someone else’s family instead']],
+    ])('moves nothing when "Check again" is answered after %s', async (_name, presses) => {
+      const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      onTestFinished(() => scroll.mockRestore());
+      const check = held();
+      renderHome({ JoinRequestStatus: [waiting, check.handler] });
+      await heading('Request sent');
+      const user = userEvent.setup();
+      await user.click(button('Check again'));
+      for (const name of presses) await user.click(button(name));
+      (document.activeElement as HTMLElement).blur();
+      scroll.mockClear();
+      await check.answer(denied);
+      await settle();
+      expect(document.activeElement).toBe(document.body);
+      expect(scroll).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Ask another family', 'Join a family'],
+      ['Set up my own family', 'Welcome to Family Library'],
+    ])('moves nothing when "Check again" is answered after "%s" on the denial', async (press, form) => {
+      const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+      onTestFinished(() => scroll.mockRestore());
+      const check = held();
+      const { client } = renderHome({ JoinRequestStatus: [waiting, check.handler] });
+      await heading('Request sent');
+      const user = userEvent.setup();
+      await user.click(button('Check again'));
+      // Written straight to the cache, as another answer would be, while theirs is still out.
+      act(() => void client.writeQuery({ query: JoinRequestStatusDocument, data: denied.data }));
+      await user.click(await screen.findByRole('button', { name: press }));
+      (document.activeElement as HTMLElement).blur();
+      scroll.mockClear();
+      await check.answer(denied);
+      await settle();
+      expect(headingNamed(form)).toBeTruthy();
+      expect(document.activeElement).toBe(document.body);
+      expect(scroll).not.toHaveBeenCalled();
+    });
+
+    it('leaves focus where they moved it while "Check again" was out', async () => {
+      const check = held();
+      renderHome({ JoinRequestStatus: [waiting, check.handler] });
+      await heading('Request sent');
+      await userEvent.setup().click(button('Check again'));
+      const elsewhere = document.body.appendChild(document.createElement('button'));
+      onTestFinished(() => elsewhere.remove());
+      elsewhere.focus();
+      await check.answer(denied);
+      await heading('Request declined');
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
+    it.each([
+      ['found nothing new', waiting, 'status'],
+      ['failed', unreachable, 'alert'],
+    ])('moves nothing for an automatic answer after "Check again" %s', async (_name, reply, role) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      // An approval, which renders Home: a move left due by the check would happen then.
+      renderHome({ JoinRequestStatus: [waiting, reply, approved], Family: family, CurrentReads: failure('Broke') });
+      await heading('Request sent');
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(button('Check again'));
+      await waitFor(() => expect(screen.getByRole(role).textContent).not.toBe(''));
+      (document.activeElement as HTMLElement).blur();
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      await heading('Who’s reading?');
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('moves nothing when an automatic check runs alongside one that finds nothing new', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      const check = held();
+      renderHome({
+        JoinRequestStatus: [waiting, check.handler, approved],
+        Family: family,
+        CurrentReads: failure('Broke'),
+      });
+      await heading('Request sent');
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(button('Check again'));
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      await check.answer(waiting);
+      await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Nothing new yet'));
+      (document.activeElement as HTMLElement).blur();
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      await heading('Who’s reading?');
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('moves nothing when an automatic check finds an approval', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      renderHome({ JoinRequestStatus: [waiting, approved], Family: family, CurrentReads: failure('Something broke') });
+      await heading('Request sent');
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      await heading('Who’s reading?');
+      expect(document.activeElement).toBe(document.body);
     });
 
     it('checks once for a second press of "Check again" while it is out', async () => {
