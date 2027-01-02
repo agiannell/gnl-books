@@ -688,7 +688,7 @@ describe('undoing in the search results', () => {
   });
 
   it('is offered on the finished-book card, and keeps its space once used', async () => {
-    const api = await moveFromSearch({ shelf: 'CURRENTLY_READING' }, justFinished, 'Read');
+    const api = await moveFromSearch({ shelf: 'CURRENTLY_READING' }, justFinished, 'Finished');
     await api.user.click(await screen.findByRole('button', { name: 'Undo' }));
 
     const words = await screen.findByText('Move undone. Back on Reading now');
