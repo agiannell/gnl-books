@@ -29,12 +29,11 @@ export const DETAIL_LIMITS = {
   description: MAX_DESCRIPTION_CHARACTERS,
 };
 
-export type DetailField = keyof typeof DETAIL_LIMITS;
+type DetailField = keyof typeof DETAIL_LIMITS;
 
 export interface FieldProblem {
+  field: keyof BookFieldValues;
   message: string;
-  /** Set when the box is one that can be out of sight. */
-  detail?: DetailField;
 }
 
 export interface TypedBook {
@@ -62,17 +61,19 @@ export function typedBook(fields: BookFieldValues): { book: TypedBook } | { prob
     .filter(Boolean);
   const pages = wholeNumber(fields.pages);
   const releaseYear = wholeNumber(fields.year);
-  if (!title) return { problem: { message: 'Give the book a title' } };
-  if (authors.length === 0) return { problem: { message: 'Give at least one author' } };
-  if (pages === undefined) return { problem: { message: 'Pages must be a whole number' } };
-  if (releaseYear === undefined) return { problem: { message: 'Year must be a whole number' } };
+  if (!title) return { problem: { field: 'title', message: 'Give the book a title' } };
+  if (authors.length === 0) return { problem: { field: 'authors', message: 'Give at least one author' } };
+  if (pages === undefined) return { problem: { field: 'pages', message: 'Pages must be a whole number' } };
+  if (releaseYear === undefined) return { problem: { field: 'year', message: 'Year must be a whole number' } };
 
   const book: TypedBook = { title, authors, pages, releaseYear };
   for (const detail of Object.keys(DETAIL_LIMITS) as DetailField[]) {
     const text = fields[detail].trim();
     const limit = DETAIL_LIMITS[detail];
     const label = detail[0]!.toUpperCase() + detail.slice(1);
-    if (text.length > limit) return { problem: { message: `${label} must be at most ${limit} characters`, detail } };
+    if (text.length > limit) {
+      return { problem: { field: detail, message: `${label} must be at most ${limit} characters` } };
+    }
     if (text) book[detail] = text;
   }
   return { book };

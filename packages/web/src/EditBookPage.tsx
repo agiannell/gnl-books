@@ -35,10 +35,7 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
     if (busy) return;
     setError(null);
     const typed = typedBook(fields);
-    if ('problem' in typed) {
-      setInvalid(typed.problem);
-      return setError(typed.problem.message);
-    }
+    if ('problem' in typed) return setInvalid(typed.problem);
     const change = {
       mutation: EditManualBookDocument,
       variables: { bookId: idOfShelvedBook(book), input: typed.book },
@@ -57,7 +54,12 @@ function EditForm({ book, bookPath, readerName }: { book: EditableBook; bookPath
       <Card size="3">
         <form onSubmit={(event) => void submit(event)}>
           <Flex direction="column" gap="4">
-            <BookFields values={fields} onChange={setFields} problem={invalid} />
+            <BookFields
+              values={fields}
+              onChange={setFields}
+              problem={invalid}
+              onProblemRetyped={() => setInvalid(null)}
+            />
             <Flex>
               <FocusKeepingButton type="submit" size="3" unavailable={busy} onClick={focusClicked}>
                 Save changes
