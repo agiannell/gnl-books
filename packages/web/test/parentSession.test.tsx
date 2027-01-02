@@ -127,6 +127,27 @@ describe('the PIN screen at /settings', () => {
     expect(pinBox().type).toBe('password');
   });
 
+  it('draws and asks for nothing from Settings after a refused PIN', async () => {
+    signedIn.email = 'pat@example.com';
+    onTestFinished(() => void (signedIn.email = undefined));
+    const refusal = failure('PIN_INCORRECT', 'Incorrect PIN', { attemptsRemaining: 4 });
+    const { api } = renderSettings({ UnlockParent: refusal });
+    await enterPin(userEvent.setup(), '1234');
+    await screen.findByRole('alert');
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Parents only']);
+    expect(screen.queryByRole('button', { name: 'Lock' })).toBeNull();
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
+    expect(api.calls.map((call) => call.operationName)).toEqual(['UnlockParent']);
+  });
+
+  it('puts Lock after the Settings heading', async () => {
+    renderSettings({ UnlockParent: unlockReply() });
+    await enterPin(userEvent.setup(), '1234');
+    const heading = await screen.findByRole('heading', { name: 'Settings' });
+    const lockButton = screen.getByRole('button', { name: 'Lock' });
+    expect(heading.compareDocumentPosition(lockButton)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('unlocks with the right PIN, shows the settings, and sends the PIN as typed', async () => {
     const { api, session } = renderSettings({ UnlockParent: unlockReply('parent-1') });
     const user = userEvent.setup();
